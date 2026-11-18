@@ -426,23 +426,23 @@
   <h2><span class="no">13</span>Enforcement</h2>
   <ul class="rules">
     <li><code>design/tokens.css</code> is the only place for values. <code>clients/web/build.py</code> inlines it into the app, and the app's own <code>:root</code> block goes. Map and the documentation site take the same file.</li>
-    <li>A new e2e test <code>26-contract</code> checks the computed styles of the running app on a phone (390 px) and on a desktop (1440 px), for the list, month, detail, panel, settings and every dialog:</li>
+    <li>The e2e test <code>clients/web/e2e/33-contract.test.mjs</code> (0.9.51) checks the computed styles of the running app on a phone (390 px) and on a desktop (1440 px): list, detail, month, panel, panel while editing a view, the four tabs of the settings, the add sheet, the reschedule sheet and the journal dialog:</li>
   </ul>
   <table>
     <thead><tr><th>Check</th><th>Rule</th></tr></thead>
     <tbody>
       <tr><td>Corners</td><td><code>border-radius</code> 6 for controls, 8 for dialogs, 0 for fields, tabs and rows, 50 % for dots and rings</td></tr>
       <tr><td>Type</td><td><code>font-size</code> one of 12, 14, 15, 17, 22. <code>font-weight</code> one of 400, 500, 600. Family one of the four</td></tr>
-      <tr><td>Colours</td><td>text, background and border colours from the token set only</td></tr>
+      <tr><td>Colours</td><td>text, background and border colours from the token set only <span class="badge">not yet checked</span></td></tr>
       <tr><td>Controls</td><td>every visible button and field 44 px high, or 32 px with the small modifier</td></tr>
-      <tr><td>Lines</td><td>border widths 0, 0.5, 1, 2, 3 or 6 px</td></tr>
-      <tr><td>Centre line</td><td>icons, dots and labels of the header and of rows: vertical centres within 1 px</td></tr>
+      <tr><td>Lines</td><td>border widths 0, 0.5, 1, 2, 3 or 6 px <span class="badge">not yet checked</span></td></tr>
+      <tr><td>Centre line</td><td>the symbols of the header buttons: vertical centres within 1.5 px (the sync dot follows the first line of the status text, the caret the name of the view)</td></tr>
       <tr><td>Contrast</td><td>every text at least 4.5 : 1 against its computed ground</td></tr>
-      <tr><td>Same on both</td><td>the same control computes to the same size, frame and surface on phone and desktop</td></tr>
-      <tr><td>Texts</td><td>no “…” except Loading …, no “;” in buttons, labels and dialogs</td></tr>
+      <tr><td>Neighbours</td><td>buttons of one block (panel, section, dialog, sheet, detail column) whose rows are less than 70 px apart have the same height and type size; rows that span the block do not count</td></tr>
+      <tr><td>Texts</td><td>no “…” except Loading …, no “;” in buttons, labels and dialogs <span class="badge">not yet checked</span></td></tr>
     </tbody>
   </table>
-  <p>Until all deviations are removed, the test reports them and fails only on new ones (a list of known deviations in the test, shrinking with every fix).</p>
+  <p>Deviations that existed when the test was written stand in <code>contract-baseline.json</code> (713 on 29 November 2026, most of them type sizes outside the scale and contrast). The test fails on every new one and names those that are gone; <code>UPDATE_CONTRACT=1 node run.mjs 33-contract</code> shortens the list after a fix. A change to the interface is checked against this contract before it is built, and the test runs before it is shown.</p>
 </section>
 
 <section id="state">

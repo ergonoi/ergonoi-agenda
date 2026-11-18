@@ -795,7 +795,7 @@
   #sheet .panel { background:var(--bg); width:100%; max-width:540px; border-top:.5px solid var(--line); padding:8px 16px calc(16px + env(safe-area-inset-bottom)); }
   #sheet .title { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); margin:14px 0 8px; }
   #sheet .grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:12px; }
-  #sheet .grid .sheetpick { margin:0; }
+  #sheet .grid .sheetpick { margin:0; font-size:15px; } /* as the steps beside it (design contract 8) */
   #sheet .sheetpick { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; width:100%; min-height:var(--tap); margin:0 0 12px; border:1px solid var(--line); border-radius:6px; background:var(--wisteria); border-color:var(--wisteria); color:#1A1A1A; font-size:16px; cursor:pointer; }
   #sheet .sheetpick, #sheet .sheetpick input, #sheet .sheetpick input::-webkit-calendar-picker-indicator, #sheet .sheetpick input::-webkit-datetime-edit { cursor:pointer; } /* a button like the others */
   #sheet .sheetpick input { position:absolute; inset:0; opacity:0; width:100%; height:100%; min-width:0; max-width:100%; border:0; padding:0; margin:0; font-size:16px; -webkit-appearance:none; appearance:none; }
@@ -1076,7 +1076,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.50</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.51</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span id="aboutProject">οὐθείς Agenda is an <b>ergonoi</b> project: </span><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1108,7 +1108,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.50</span>
+    <span class="ver">v0.9.51</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -6620,7 +6620,7 @@ $("btnLogSave").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.50, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.51, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -6837,7 +6837,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.50";
+const APP_VERSION = "0.9.51";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
