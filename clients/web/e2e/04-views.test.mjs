@@ -58,7 +58,7 @@ export default async function ({ b }) {
   // edit: rename and delete
   await p.evaluate(() => { panelEdit = true; renderPanel(); }); await sleep(200);
   await p.evaluate(() => document.querySelector('#fpanel [data-vsel="Everything"]').click()); await sleep(300);
-  await p.evaluate(() => { const i = document.querySelector('#fpanel [data-vren="Everything"]'); i.value = "All"; i.dispatchEvent(new Event("change", { bubbles: true })); }); await sleep(300);
+  await p.evaluate(() => { const i = document.querySelector('#fpanel [data-vren="Everything"]'); i.value = "All"; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector('#fpanel [data-vsavesel="Everything"]').click(); }); await sleep(300);
   check(await p.evaluate(() => !!viewByName("All") && !viewByName("Everything")), "rename");
   await p.evaluate(() => document.querySelector('#fpanel [data-vdel="All"]').click()); await sleep(300);
   check(await p.evaluate(() => !viewByName("All")), "delete");

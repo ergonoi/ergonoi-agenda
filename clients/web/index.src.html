@@ -132,8 +132,15 @@
   #fpanel .vals button.off { opacity:var(--off); }
   #fpanel .vals .n { color:var(--muted); font-size:12px; }
   #fpanel .vedit { display:flex; align-items:center; gap:8px; padding:4px 18px; }
-  #fpanel .vedit input { flex:1; min-width:0; }
   #fpanel .vedit button { min-height:var(--bs); padding:0 10px; font-size:14px; }
+  /* The selected view: its name as a single-line field (design contract 8), the actions below. */
+  #fpanel .vedit.sel { flex-direction:column; align-items:stretch; gap:8px; padding:8px 18px 12px; }
+  #fpanel .vedit.sel .vname2 { display:flex; align-items:center; gap:10px; }
+  #fpanel .vedit.sel input { flex:1; min-width:0; min-height:var(--tap); padding:0; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font:inherit; font-size:17px; color:var(--fg); outline:none; }
+  #fpanel .vedit.sel input:focus { border-bottom:1px solid var(--fg); }
+  #fpanel .vedit.sel .vbtns { display:flex; gap:8px; justify-content:flex-end; }
+  #fpanel .vedit.sel .vbtns button { min-height:var(--bm); padding:0 14px; font-size:15px; }
+  #fpanel .vedit.sel .vbtns button:disabled { opacity:var(--off); cursor:default; }
   #fpanel .hint { padding:0 18px; }
   @media (min-width: 1240px) {
     #fpanel { transform:none; z-index:4; top:var(--hh, 61px); width:280px; background:var(--side, var(--bg)); transition:none; }
@@ -255,7 +262,7 @@
     #setHead { display:flex; align-items:center; gap:4px; min-height:52px; margin:0 -16px 4px; padding:0 8px; border-bottom:.5px solid var(--line); }
     #setHead button { border:0; background:transparent; min-width:var(--tap); min-height:var(--tap); padding:0; display:inline-flex; align-items:center; justify-content:center; color:var(--fg); }
     #setTitle { font:600 20px "Inter", var(--font, sans-serif); }
-    html #viewSettings h3 { font:600 17px "Inter", var(--font, sans-serif); letter-spacing:0; text-transform:none; color:var(--fg); margin:24px 0 6px; }
+    html #viewSettings h3 { margin:24px 0 6px; }
     #viewSettings label.check { flex-direction:row-reverse; justify-content:space-between; align-items:center; gap:16px; min-height:52px; margin:0; border-bottom:.5px solid var(--line); font-size:17px; }
     #viewSettings label.check .ld { display:block; font-size:13px; color:var(--muted); line-height:1.4; margin-top:2px; }
     #viewSettings label.check .ld::before { content:none; }
@@ -316,7 +323,9 @@
   section[data-g="past"] .item .text { color:var(--fg2); }
   section[data-g="past"] .item.overdue .when { color:var(--fg2); } /* calmer than an overdue task */
   #viewSettings { padding:4px 16px 40px; }
-  #viewSettings h3 { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); font-weight:500; margin:22px 0 4px; }
+  /* Section headings of the settings: the same on every width (design contract 4, 10). */
+  #viewSettings h3 { font:600 17px "Inter", var(--font, sans-serif); letter-spacing:0; text-transform:none; color:var(--fg); margin:28px 0 8px; }
+  #viewSettings .slbl { margin:16px 0 0; font-size:14px; color:var(--fg2); }
   #viewSettings hr { border:0; border-top:.5px solid var(--line); margin:24px 0 0; }
   /* Settings in four tabs (ui.md 4.12): Data, Account, Device, System; the last one open is kept. */
   .stabs { display:flex; flex-wrap:wrap; border-bottom:.5px solid var(--line); margin:4px 0 6px; }
@@ -1050,10 +1059,10 @@
     <section data-st="device">
       <h3>Display</h3>
       <label class="check"><input type="checkbox" id="cfgCompact"><span><span class="lt">Compact layout</span><span class="ld">smaller type and buttons, entries with the time on the left, a quiet surface for the input area. This device only.</span></span></label>
-      <p style="margin:14px 0 0">Date format:</p>
+      <p class="slbl">Date format</p>
       <div class="tog" id="dateFmt" role="radiogroup" aria-label="Date format"></div>
       <div class="hint" id="dateFmtHint"></div>
-      <p style="margin:14px 0 0">Header colour:</p>
+      <p class="slbl">Header colour</p>
       <div class="tog" id="hdrColor" role="radiogroup" aria-label="Header colour"></div>
       <div class="hint">For you in this browser, so that it shows at a glance whose agenda is open.</div>
       <label class="check"><input type="checkbox" id="cfgMinimal"><span><span class="lt">ergonoi theme</span><span class="ld">the name ergonoi Agenda with its wordmark; colour only where it points to something (facets, overdue, now, danger), a light Wisteria header and grey buttons. This device only.</span></span></label>
@@ -2026,7 +2035,7 @@ async function syncOne() {
     await fetchJournal();
     if (!derive(false).changed) rebuildWorkingCopy(); // local changes stay in the working copy
     const msg = "The journal " + journalName(CUR) + " uses features of version " + journalVersion() + "; this app is " + APP_VERSION + ". Reload the page to update; until then the journal is only read and changes to it are not sent.";
-    if (!S.notices.includes(msg)) addNotice(msg);
+    if (!hasNotice(msg)) addNotice(msg);
     return;
   }
   // A guest only reads (architecture 8.11e): nothing is sent or compacted.
@@ -2215,10 +2224,33 @@ async function maybeCompact(force) {
 
 // A notice may name its cause; it goes when the cause is resolved (audit U4).
 const NOTICE_KEY = /^\u0001([^\u0001]*)\u0001/;
+// A notice carries the time it was given after \u0002 and goes by itself after 30 minutes
+// (ui.md 4.12): what it says is of no interest any more by then.
+const NOTICE_TTL = 30 * 60 * 1000, NOTICE_AT = /\u0002(\d+)$/;
+const noticeText = m => m.replace(NOTICE_AT, "");
+const hasNotice = msg => S.notices.some(m => noticeText(m) === msg);
 function addNotice(msg, cause) {
   if (cause) { dropNotice(cause); msg = "\u0001" + cause + "\u0001" + msg; }
-  S.notices = S.notices.concat([msg]);
+  S.notices = S.notices.concat([msg + "\u0002" + Date.now()]);
 }
+// Drops the notices of every journal that are older than NOTICE_TTL; one without a time
+// (given before 0.9.47) gets one now.
+function expireNotices() {
+  let changed = false;
+  for (const j of journals()) withJ(j, () => {
+    const now = Date.now(), keep = [];
+    let mod = false;
+    for (const m of S.notices) {
+      const at = NOTICE_AT.exec(m);
+      if (!at) { keep.push(m + "\u0002" + now); mod = true; }
+      else if (now - Number(at[1]) < NOTICE_TTL) keep.push(m);
+      else mod = true;
+    }
+    if (mod) { S.notices = keep; changed = true; }
+  });
+  return changed;
+}
+setInterval(() => { if (expireNotices()) renderNotices(); }, 60 * 1000);
 function dropNotice(cause) {
   const n = S.notices.filter(m => (NOTICE_KEY.exec(m) || [])[1] !== cause);
   if (n.length !== S.notices.length) S.notices = n;
@@ -2328,6 +2360,7 @@ function renderStatus() {
 }
 
 function renderNotices() {
+  expireNotices();
   const n = S.notices;
   // Computed notices about journals (architecture 8.11): entries whose facet another journal declares.
   const res = reservations();
@@ -2335,7 +2368,7 @@ function renderNotices() {
   let html = "";
   // A value defined twice in a journal with different descriptions: keep one.
   html += differingDefinitions().map((x, i) => `<div class="notice">#${esc(x.dim)}-${esc(x.val)} is defined ${x.defs.length} times${x.j ? " in <i>" + esc(journalName(x.j)) + "</i>" : ""}. Keep:<br>${x.defs.map((d, k) => `<button class="ghost" style="margin:8px 8px 0 0" data-defkeep="${i}|${k}">${esc(d.e.text.replace(/^Tag definition:\s*/, ""))}</button>`).join("")}</div>`).join("");
-  html += n.map((m, i) => `<div class="notice">${esc(m.replace(NOTICE_KEY, ""))} <button class="ghost" data-dismiss="${i}">dismiss</button></div>`).join("");
+  html += n.map((m, i) => `<div class="notice">${esc(noticeText(m).replace(NOTICE_KEY, ""))} <button class="ghost" data-dismiss="${i}">dismiss</button></div>`).join("");
   $("notices").innerHTML = html;
 }
 
@@ -3330,8 +3363,6 @@ function filterState() {
 function saveFilter(f, asView = false) {
   LS.setItem("agenda.filter", JSON.stringify(f));
   if (asView) LS.setItem("agenda.fview", "1"); else LS.removeItem("agenda.fview");
-  // While a view is being edited, the change goes into it at once.
-  if (!asView && typeof editingView === "function" && editingView()) writeView(vEdit, vEdit);
 }
 // The value of an item for one kind; time and recurring only distinguish present and absent.
 function filterValue(e, dim) {
@@ -3668,10 +3699,9 @@ function renderPanel() {
   const vs = viewLines(), cur = LS.getItem("agenda.view");
   let h = `<h3>Views${vs.length ? `<button type="button" class="ghost" data-vedit="1">${panelEdit ? "Done" : "Edit"}</button>` : ""}</h3>`;
   if (panelEdit) h += vs.map(v => v.name === vEdit
-    ? `<div class="vedit sel">${viewSw(v)}<input data-vren="${esc(v.name)}" value="${esc(v.name)}" maxlength="40" aria-label="Name of the view"><button type="button" class="warn" data-vdel="${esc(v.name)}">Delete</button></div>`
+    ? `<div class="vedit sel"><div class="vname2">${viewSw(v)}<input data-vren="${esc(v.name)}" value="${esc(v.name)}" maxlength="40" aria-label="Name of the view"></div><div class="vbtns">${viewDiff(v, filterState()) ? `<button type="button" class="sec" data-vrev="1">Revert</button>` : ""}<button type="button" class="danger" data-vdel="${esc(v.name)}">Delete</button><button type="button" class="primary" data-vsavesel="${esc(v.name)}"${viewDiff(v, filterState()) ? "" : " disabled"}>Save</button></div></div>`
     : `<div class="vedit">${viewSw(v)}<span class="vn">${esc(v.name)}</span><button type="button" class="sec" data-vsel="${esc(v.name)}">Select</button></div>`).join("");
-  else h += `<button type="button" class="vrow${viewByName(cur) ? "" : " on"}" data-vall="1"><span class="vsw"></span>Show all</button>`
-    + vs.map(v => `<button type="button" class="vrow${v.name === cur ? " on" : ""}" data-view="${esc(v.name)}">${viewSw(v)}${esc(v.name)}</button>`).join("");
+  else h += vs.map(v => `<button type="button" class="vrow${v.name === cur ? " on" : ""}" data-view="${esc(v.name)}">${viewSw(v)}${esc(v.name)}</button>`).join("");
   h += panelNaming
     ? `<form class="vname" data-vnew="1"><input id="panelNewName" placeholder="Name of the view" autocomplete="off" maxlength="40"><button type="submit">Save</button></form>`
     : `<button type="button" class="vact" data-vsave="1">+ Save current as view</button>`;
@@ -3789,7 +3819,6 @@ function filterUndo(label, before) {
   $("toast").classList.remove("hidden");
   $("toastUndo").onclick = () => {
     LS.setItem("agenda.filter", before);
-    if (editingView()) writeView(vEdit, vEdit);
     // Back to the view as chosen: it stands for itself again.
     const v = activeView(); if (v && JSON.stringify(filterOfView(v)) === before) LS.setItem("agenda.fview", "1");
     hideToast(); render();
@@ -3831,6 +3860,12 @@ for (const id of ["fpanel", "fline"]) {
     if (b && b.dataset.vedit) { panelEdit = !panelEdit; vEdit = ""; renderPanel(); return; }
     if (b && b.dataset.vsave) { panelNaming = true; renderPanel(); return; }
     if (b && b.dataset.vdel) { deleteView(b.dataset.vdel); return; }
+    // Changed facets go into the selected view with Save only (ui.md 4.14); a changed name too.
+    if (b && b.dataset.vsavesel) {
+      const old = b.dataset.vsavesel, inp = document.querySelector(`#fpanel [data-vren="${CSS.escape(old)}"]`), nn = inp ? inp.value.trim() : old;
+      if (nn && nn !== old) renameView(old, nn);
+      const name = nn || old; vEdit = name; writeView(name, name); LS.setItem("agenda.fview", "1"); showInfo("View saved: " + name); renderPanel(); render(); return;
+    }
     if (b && b.dataset.vsel) { vEdit = b.dataset.vsel; applyView(vEdit); renderPanel(); return; }
     if (b && b.dataset.vupd) { const v = activeView(); if (v) { writeView(v.name, v.name); showInfo("View saved: " + v.name); } return; }
     if (b && b.dataset.vrev) { const v = activeView(); if (v) applyView(v.name); return; }
@@ -3846,7 +3881,9 @@ for (const id of ["fpanel", "fline"]) {
     toggleFilter(t.dim, t.v, false);
   });
 }
-$("fpanel").addEventListener("change", ev => { const i = ev.target.closest("[data-vren]"); if (i) renameView(i.dataset.vren, i.value); });
+// The name changes with Save (or Enter), like the facets of the view.
+$("fpanel").addEventListener("input", ev => { const i = ev.target.closest("[data-vren]"); if (!i) return; const sb = document.querySelector("#fpanel [data-vsavesel]"); const v = viewByName(i.dataset.vren); if (sb) sb.disabled = !(i.value.trim() !== i.dataset.vren || (v && viewDiff(v, filterState()))); });
+$("fpanel").addEventListener("keydown", ev => { const i = ev.target.closest("[data-vren]"); if (i && ev.key === "Enter") { ev.preventDefault(); document.querySelector("#fpanel [data-vsavesel]")?.click(); } });
 $("fpanel").addEventListener("submit", ev => {
   ev.preventDefault();
   const n = $("panelNewName").value.trim(); if (!n) return;
