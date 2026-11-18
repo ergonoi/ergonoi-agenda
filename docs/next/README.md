@@ -6,6 +6,18 @@ Plans for what comes next: one document per topic, written before anything is bu
 - Each starts with **Status** (Draft, Agreed, In progress, Implemented in x.y.z, Dropped), **Scope** (agenda, map), **Date** and **Related**.
 - A plan is worked out here until it is Agreed. Whoever builds it sets the status to *Implemented in x.y.z* and records the decision in `docs/decisions.md`; the architecture follows in `docs/architecture.md`. The plan itself stays as written, as the reasoning behind the decision.
 
+## Working on plans
+
+Two agents work on this repository: one writes plans, the other builds them. These rules keep their work apart, so that nothing gets lost.
+
+- **Separate files.** The planning side writes only in `docs/next/`, and only plans in status Draft or Agreed. It does not touch code, tests, workflows, `architecture.md`, `decisions.md`, or anything else on GitHub outside this folder, workflow runs included.
+- **Status as handover.** A plan goes to the building side when the owner of the project sets it to *Agreed*. The building side sets it to *In progress* and then to *Implemented in x.y.z*. From *In progress* on, the planning side no longer changes the plan.
+- **Deviations.** Whatever turns out differently while building is added by the building side under a heading *Implementation notes* at the end of the plan; the plan above stays as it was agreed.
+- **Questions.** A question of the building side about a plan goes into that plan under *Questions*. The planning side answers there, below the question.
+- **Before every write** each side fetches the current state first and never overwrites the other's changes by force. If something collides, the owner of the project decides.
+
+## Plans
+
 | No. | Plan | Status |
 |---|---|---|
 | 001 | [Journal kinds](001-journal-kinds.md) | Draft |
