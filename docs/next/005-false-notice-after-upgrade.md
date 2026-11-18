@@ -2,7 +2,7 @@
 
 - **Status:** Agreed
 - **Scope:** agenda
-- **Date:** 2026-12-05
+- **Date:** 2026-12-05 (log of the second device added)
 - **Related:** architecture 8.11h (upgrade from version 2 to version 3); e2e 37-upgrade-v3
 
 ## What the user sees
@@ -38,6 +38,28 @@ else if (broken.length) addNotice(broken.length + " stored line(s) cannot be dec
 
 - `37-upgrade-v3`: after an upgrade, the owner's device shows no notice about lines that cannot be decrypted, and a later fetch of the old journal shows none either.
 - A line that really cannot be decrypted (another key) still produces the notice.
+
+## Also observed: version lines written before the first fetch
+
+From the diagnostic log of a second device (Windows, Chrome, 0.9.60) that followed the upgrade done on the phone:
+
+```
+22:52:46.426 journal 1e6e: upgraded to journal c25f (owner); hidden
+22:52:49.189 journal c25f: journal version 0.6.0
+22:52:49.190 journal c25f: journal version 0.9.55
+22:52:49.220 journal c25f: GET /journal 200
+22:52:49.231 journal c25f: received 122 lines
+22:52:49.276 journal c25f: POST /append 1 lines, 204
+(the same for journal 22fb)
+22:53:46.099 closed 4 surplus Journal version line(s)
+```
+
+The following device writes `Journal version` lines into the version 3 journal it has just added, before it has fetched that journal for the first time: its working copy is still empty, so it believes the lines are missing. The journal already has them (the upgrading device wrote them), and a minute later the client closes the surplus lines again. Nothing is lost, but every follow writes and closes lines for nothing, and offline the duplicates would stay until the next sync.
+
+- **Fix:** a journal's version is ensured only after its first successful fetch (`S.etag` set), never on an empty working copy of a journal that exists on the server.
+- **Test:** following an upgrade on a second device writes no `Journal version` line into the version 3 journal.
+
+The log shows no error on this device: both journals were followed and hidden as intended.
 
 ## For the building side
 
