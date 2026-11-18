@@ -30,3 +30,4 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 | 006 | [Plain-text export from the journal dialog](006-plain-export-per-journal.md) | Draft |
 | 007 | [Absent owner: lost words, succession by an ally](007-absent-owner.md) | Draft |
 | 008 | [View the diagnostic log](008-view-log.md) | Implemented in 0.9.61 |
+| 009 | [Storage targets, rights, signatures and compaction](009-storage-rights-signatures.md) | Draft |
