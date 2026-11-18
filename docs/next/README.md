@@ -28,3 +28,4 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 | 005 | [False notice after upgrading a journal](005-false-notice-after-upgrade.md) (bug) | Agreed |
 | 006 | [Plain-text export from the journal dialog](006-plain-export-per-journal.md) | Draft |
 | 007 | [Absent owner: lost words, succession by an ally](007-absent-owner.md) | Draft |
+| 008 | [View the diagnostic log](008-view-log.md) | Draft |

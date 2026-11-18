@@ -61,7 +61,20 @@ The following device writes `Journal version` lines into the version 3 journal i
 
 The log shows no error on this device: both journals were followed and hidden as intended.
 
+## Also observed: the notice keeps coming back
+
+Reported by the user on 2026-12-05 after upgrading the default journal on the phone: the yellow notice stays, although notices go after 30 minutes (0.9.47, `NOTICE_TTL`).
+
+The expiry works. The notice is given anew at the end of every fetch that returns a changed file (`index.src.html`, `addNotice(broken.length + " stored line(s) …")`), so after every start of the app and every change in the old, hidden journal, each time with a new time. Two differences from the notice about vanished lines in the same function:
+
+- It has no cause, so a new notice does not replace the old one but is added beside it.
+- It is also given for hidden journals (here the old default journal after the upgrade), which the user does not see in the list and cannot act on.
+
+- **Fix:** the notice gets the cause `broken:<journal>`. It is given only when the number of lines that cannot be decrypted has risen since the last notice for that journal, and dropped when the number is 0. For a hidden journal the case is only logged.
+- **Test:** a journal with one line that cannot be decrypted gives the notice once. Further fetches, a restart of the app and changes to the journal do not give it again while the number stays the same. A hidden journal gives no notice.
+
 ## For the building side
 
 - `architecture.md` 8.11h: one sentence that the owner's client recognises the ally pointer and does not report it.
+- Design contract (ergonoi-design), notices: a notice about lines that cannot be decrypted is given once per journal and again only when their number rises, not on every fetch.
 - No entry in `decisions.md` is needed; the commit message names this plan.
