@@ -231,6 +231,8 @@ def main():
     for lang in LANGS:
         build_lang(lang, default_tpl, hero_tpl)
     shutil.copytree(SITE / "assets", OUT / "assets")
+    # The design contract (design/) is served as it is, at /design/.
+    shutil.copytree(SITE.parent / "design", OUT / "design")
     (OUT / ".nojekyll").write_text("")
     print("Done:", OUT)
 

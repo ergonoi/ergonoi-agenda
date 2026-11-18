@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["facet","date","time","recurring","skip","rank","size","action","type","anchor","topic","done","moved","review","source","ref","decision","cal","id","rev"];
+const DIM_ORDER = ["facet","date","time","recurring","skip","rank","size","action","type","anchor","color","topic","done","moved","review","source","ref","decision","cal","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -163,6 +163,8 @@ function checkTag(dim, v) {
     // Kind of entry (architecture 3.2); "fix" and "flex" are the older spelling of #anchor.
     case "type": return ["event", "task", "memo", "meta", "fix", "flex"].includes(v);
     case "anchor": return v === "fix" || v === "flex";
+    // Colour of a facet on its Tag definition or in a Facet colour line (architecture 3.4).
+    case "color": return /^[0-9a-f]{6}$/.test(v);
     case "skip": return validDate(v);
     case "moved": return /^[0-9a-f]{12}$/.test(v);
   }
@@ -193,11 +195,11 @@ function validate(e) {
   else if (!has(e, "facet") && !has(e, "review")) addTag(e, "review", "needed");
 }
 
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
-const PRIVATE_RE = /^(Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved):/;
+const PRIVATE_RE = /^(Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour):/;
 
 const TE = new TextEncoder(), TD = new TextDecoder();
 

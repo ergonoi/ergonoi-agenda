@@ -648,6 +648,14 @@
   .ln { display:inline-block; flex:none; width:22px; height:3px; border-radius:1px; background:var(--line); }
   #dlgRename .vals button:focus-visible, .valbtns button:focus-visible, #facetSheet .facets button.tag:focus-visible, .tog button:focus-visible { outline:0; text-decoration:underline; text-underline-offset:4px; }
   #jFixFacets button .anc { margin-left:4px; display:inline-flex; color:var(--line); }
+  #jColFacets button { opacity:1; }
+  #jColFacets button .csw { width:14px; height:14px; border-radius:50%; flex:none; margin-right:6px; }
+  #jColFacets button[aria-pressed="true"] { text-decoration:underline; text-underline-offset:4px; }
+  #jColPick { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 4px; }
+  #jColPick .cs { width:32px; height:32px; min-height:32px; padding:0; border:0; border-radius:6px; }
+  #jColPick .cs.on { outline:2px solid var(--fg); outline-offset:2px; }
+  #jColPick .other { position:relative; display:inline-flex; align-items:center; min-height:32px; padding:0 12px; font-size:14px; border-radius:6px; background:var(--btn); color:var(--fg); overflow:hidden; cursor:pointer; }
+  #jColPick .other input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; border:0; padding:0; }
   #jFixFacets button[aria-pressed="true"] .anc { color:var(--fg); }
   #dlgRename .row { display:flex; }
   .jchoice { padding:8px 16px 12px; grid-column:1 / -1; }
@@ -1271,6 +1279,12 @@
         </div>
         <div class="btnrow"><button type="button" class="sec hidden" id="jRmGo">Remove</button></div>
         <p class="hint" id="jRmMsg">Its entries keep their place: they get another facet of this journal first.</p>
+      </div>
+      <div id="jColRow">
+        <label id="jColLabel">Facet colours</label>
+        <div class="valbtns" id="jColFacets"></div>
+        <div id="jColPick" class="colpick hidden"></div>
+        <p class="hint" id="jColHint">The colour belongs to the facet and is the same on every device and for everyone who shares the journal.</p>
       </div>
       <div id="jFixRow">
         <label>Facets with fixed dates</label>
@@ -2027,6 +2041,7 @@ async function syncOne() {
   }
   if (parseLines(S.wc).some(e => has(e, "type") || has(e, "skip") || JTYPE_RE.test(e.text))) ensureVersion(BINDING_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "anchor") || ["event", "task", "memo", "meta"].includes(get(e, "type")))) ensureVersion(ANCHOR_FORMAT);
+  if (parseLines(S.wc).some(e => has(e, "color") || /^Facet colour:/.test(e.text))) ensureVersion(COLOR_FORMAT);
   // A journal of version 2, or one whose key lines hold ally, guest or handover codes,
   // which clients before 0.6.0 would take for phrases: those clients only read it.
   if (S.keys.v === KEY_V2 || parseLines(S.wc).some(e => { const m = !has(e, "done") && KEY_RE.exec(e.text); return (m && codeKind(m[3]) !== "phrase") || /^Journal handover:/.test(e.text); })) ensureVersion(V2_FORMAT);
@@ -3179,10 +3194,31 @@ function facetKeys() {
   }
   return out;
 }
+// Colour of a facet (architecture 3.4), the same on every device: the user's own Facet colour
+// line for a journal they read, else #color on the facet's Tag definition, else a colour from
+// the facet's place among the facets of its journal in alphabetical order. Until 0.9.43 the
+// place among all facets the device knew decided, so colours differed between devices.
+const FCOLOR_RE = /^Facet colour:\s*([0-9a-f]{12})\s+(\S+)\s*$/;
+function facetColorOverlays() {
+  const m = new Map();
+  withJ("", () => { for (const e of parseLines(S.wc)) { const x = !has(e, "done") && FCOLOR_RE.exec(e.text); if (x && get(e, "color")) m.set(x[1] + "|" + x[2], "#" + get(e, "color")); } });
+  return m;
+}
+function definedColors(j) {
+  const m = new Map();
+  withJ(j, () => { for (const e of parseLines(S.wc)) if (/^Tag definition:/.test(e.text) && !has(e, "done") && get(e, "color")) for (const t of e.tags) if (t.dim === "facet" && t.val) m.set(t.val, "#" + get(e, "color")); });
+  return m;
+}
 function facetColor(k) {
   if (!facetColorCache) {
     facetColorCache = new Map();
-    facetKeys().forEach((v, i) => facetColorCache.set(v, PALETTE[i % PALETTE.length]));
+    const over = facetColorOverlays(), byJ = new Map();
+    const colorIn = (f, j) => {
+      if (!byJ.has(j)) byJ.set(j, { def: definedColors(j), order: [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b)) });
+      const x = byJ.get(j), i = x.order.indexOf(f);
+      return over.get(j + "|" + f) || x.def.get(f) || PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
+    };
+    for (const k2 of facetKeys()) facetColorCache.set(k2, colorIn(keyName(k2), keyJ(k2)));
   }
   return facetColorCache.get(k) || facetColorCache.get(keyName(k)) || "";
 }
@@ -5830,6 +5866,7 @@ const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
 const ANCHOR_FORMAT = "0.5.0"; // #anchor, #type-event/-task/-memo/-meta, meta lines and memos without date
+const COLOR_FORMAT = "0.9.44"; // #color on Tag definitions and Facet colour lines (older clients would show the latter as entries)
 const V2_FORMAT = "0.6.0"; // journals of version 2, and journals holding their codes (architecture 8.11e)
 const VERSION_RE = /^Journal version:\s*(\d+\.\d+\.\d+)\s*$/;
 function cmpVersion(a, b) { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
@@ -6336,6 +6373,52 @@ function jFacetsOf(j) {
 function jRmCarried(j, fs) {
   return withJ(j, () => parseLines(S.wc).filter(e => !has(e, "done") && !isMeta(e) && e.tags.some(t => t.dim === "facet" && fs.has(t.val))).length);
 }
+// The colours offered first: those of ergonoi Map (the Agenda's own among them), then the
+// stronger ones after the festival poster; any other through the system's colour chooser.
+const CHOOSER = [["#218380", "Teal"], ["#460A46", "Amethyst"], ["#C490D1", "Wisteria"], ["#FF2E00", "Scarlet"], ["#FFB400", "Amber"], ["#97EAD2", "Robin"], ["#2B3BD6", "Blue"],
+  ["#2B8A3E", "Green"], ["#F76707", "Orange"], ["#D6336C", "Raspberry"], ["#7048E8", "Violet"], ["#8D5524", "Brown"], ["#74B816", "Lime"], ["#1098AD", "Cyan"], ["#495057", "Slate"],
+  ["#A47DA3", "Poster violet"], ["#3BAE76", "Poster green"], ["#FB6263", "Poster red"], ["#6880B0", "Poster blue"]];
+const JCOL = new Map(); let JCOL_OPEN = "";
+function renderJCol() {
+  const j = jEditing, fs = [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b));
+  $("jColFacets").innerHTML = fs.map(v => { const c = JCOL.has(v) ? JCOL.get(v) : facetColor(facetKey(v, j)); return `<button type="button" data-colf="${esc(v)}" aria-pressed="${JCOL_OPEN === v}"><span class="csw" style="background:${esc(c || "var(--line)")}"></span><span>${esc(v)}</span></button>`; }).join("") || `<p class="hint">This journal has no facets.</p>`;
+  $("jColPick").classList.toggle("hidden", !JCOL_OPEN);
+  if (!JCOL_OPEN) { $("jColPick").innerHTML = ""; return; }
+  const cur = (JCOL.has(JCOL_OPEN) ? JCOL.get(JCOL_OPEN) : facetColor(facetKey(JCOL_OPEN, j)) || "").toUpperCase();
+  $("jColPick").innerHTML = CHOOSER.map(([c, n]) => `<button type="button" class="cs${c === cur ? " on" : ""}" data-col="${c}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${c}"></button>`).join("")
+    + `<label class="sec other">Other colour<input type="color" id="jColOther" value="${/^#[0-9A-F]{6}$/.test(cur) ? cur.toLowerCase() : "#218380"}"></label>`;
+}
+$("jColFacets").addEventListener("click", ev => { const b = ev.target.closest("[data-colf]"); if (!b) return; JCOL_OPEN = JCOL_OPEN === b.dataset.colf ? "" : b.dataset.colf; renderJCol(); });
+$("jColPick").addEventListener("click", ev => { const b = ev.target.closest("[data-col]"); if (!b || !JCOL_OPEN) return; JCOL.set(JCOL_OPEN, b.dataset.col); renderJCol(); });
+$("jColPick").addEventListener("change", ev => { if (ev.target.id === "jColOther" && JCOL_OPEN) { JCOL.set(JCOL_OPEN, ev.target.value.toUpperCase()); renderJCol(); } });
+// Writes the chosen colours: #color on the facet's own Tag definition where the journal is
+// written (a definition that defines several facets is left alone; the facet gets its own),
+// otherwise a private Facet colour line in the user's default journal.
+function setFacetColors(j, cols) {
+  if (!cols.size) return;
+  checkpoint("Facet colours");
+  const hex = c => c.replace("#", "").toLowerCase();
+  if (!readOnly(j)) withJ(j, () => {
+    const ls = S.wc.split("\n"), facetsIn = e => e.tags.filter(t => t.dim === "facet" && t.val).map(t => t.val);
+    for (const [f, c] of cols) {
+      const i = ls.findIndex(l => { const e = parse(l); return e && /^Tag definition:/.test(e.text) && !has(e, "done") && facetsIn(e).length === 1 && facetsIn(e)[0] === f; });
+      if (i >= 0) { const e = parse(ls[i]); addTag(e, "color", hex(c)); ls[i] = toLine(e); }
+      else ls.push(`Tag definition: ${f} #type-meta #facet-${f} #color-${hex(c)}`);
+    }
+    S.wc = ls.join("\n");
+  });
+  else withJ("", () => {
+    const ls = S.wc.split("\n");
+    for (const [f, c] of cols) {
+      const i = ls.findIndex(l => { const e = parse(l), x = e && !has(e, "done") && FCOLOR_RE.exec(e.text); return x && x[1] === j && x[2] === f; });
+      if (i >= 0) { const e = parse(ls[i]); addTag(e, "color", hex(c)); ls[i] = toLine(e); }
+      else ls.push(`Facet colour: ${j} ${f} #type-meta #color-${hex(c)}`);
+    }
+    S.wc = ls.join("\n");
+  });
+  log(jl(j) + ": facet colours " + [...cols.keys()].join(","));
+  facetColorCache = null; render(); sync();
+}
 const JFIX = new Set();
 function renderJFix() {
   const j = jEditing, fs = [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b));
@@ -6520,6 +6603,16 @@ function openJournal(j) {
   // and written with Save.
   $("jFixRow").classList.toggle("hidden", adding || gone || readOnly(j));
   JFIX.clear(); if (!adding && !gone && !readOnly(j)) { for (const f of withJ(j, () => fixedFacetsOf(parseLines(S.wc)))) JFIX.add(f); renderJFix(); }
+  // Facet colours (architecture 3.4): on the Tag definition where the journal is written,
+  // otherwise for this user only; chosen here and written with Save.
+  JCOL.clear(); JCOL_OPEN = "";
+  $("jColRow").classList.toggle("hidden", adding || gone);
+  if (!adding && !gone) {
+    const ro = readOnly(j);
+    $("jColLabel").textContent = ro ? "Facet colours, for you only" : "Facet colours";
+    $("jColHint").textContent = ro ? "You read this journal: the colours you choose are kept in your own journal and shown to you only." : "The colour belongs to the facet and is the same on every device and for everyone who shares the journal.";
+    renderJCol();
+  }
   $("jDefaultRow").classList.toggle("hidden", adding || !j || gone || !v2 || keys.level !== "owner" || S.cfg.mode === "local");
   $("jNewFacet").value = "";
   $("jFacetMsg").textContent = "Everyone who shares the journal sees it; it can be chosen at once, before any entry uses it.";
@@ -7362,6 +7455,7 @@ $("jOk").onclick = async () => {
     if (name && name !== journalOwnName(jEditing)) setJournalName(jEditing, name);
     if (!$("jTypeRow").classList.contains("hidden") && $("jType").checked !== journalFixed(jEditing)) setJournalType(jEditing, $("jType").checked);
     if (!$("jFixRow").classList.contains("hidden")) setFixedFacets(jEditing, new Set(JFIX));
+    if (!$("jColRow").classList.contains("hidden")) setFacetColors(jEditing, new Map(JCOL));
     if (jEditing && !$("jOvRow").classList.contains("hidden") && jOvSel !== (journalOverlay(jEditing)[0] || "")) setJournalOverlay(jEditing, jOvSel ? [jOvSel] : []);
     $("dlgJournal").close();
     return;
