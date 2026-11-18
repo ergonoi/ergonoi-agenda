@@ -26,7 +26,7 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 | 002 | [Projections](002-projections.md) | Draft |
 | 003 | [Links, sets and facets](003-links-sets-facets.md) | Draft |
 | 004 | [Name](004-name.md) | Draft |
-| 005 | [False notice after upgrading a journal](005-false-notice-after-upgrade.md) (bug) | Partly implemented (version lines open) |
+| 005 | [False notice after upgrading a journal](005-false-notice-after-upgrade.md) (bug) | Partly implemented in 0.9.61 (version lines open) |
 | 006 | [Plain-text export from the journal dialog](006-plain-export-per-journal.md) | Draft |
 | 007 | [Absent owner: lost words, succession by an ally](007-absent-owner.md) | Draft |
-| 008 | [View the diagnostic log](008-view-log.md) | Implemented, not yet released |
+| 008 | [View the diagnostic log](008-view-log.md) | Implemented in 0.9.61 |

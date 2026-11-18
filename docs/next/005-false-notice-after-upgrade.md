@@ -1,6 +1,6 @@
 # 005 False notice after upgrading a journal (bug)
 
-- **Status:** Partly implemented, not yet released (after 0.9.60): notice yes, version lines no
+- **Status:** Partly implemented in 0.9.61: notice yes, version lines no
 - **Scope:** agenda
 - **Date:** 2026-12-05 (log of the second device added)
 - **Related:** architecture 8.11h (upgrade from version 2 to version 3); e2e 37-upgrade-v3

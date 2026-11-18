@@ -551,6 +551,16 @@ No separate sync timestamp is stored. Whether the local state is current can onl
 
 A synchronisation that finds the working copy changed after it derived its outgoing lines (a change made while it waited for the network) does not rebuild the working copy; it requests another synchronisation, which sends the change.
 
+### 7.7a Slow and unreliable connections
+
+A connection that is slow, drops out or hangs without an error is the normal case on the road, not an exception. Nothing in the app may wait for it longer than a few seconds, and nothing may be stored twice because an answer was lost.
+
+- **The app starts from the device.** The service worker tries the network for the page itself for three seconds at most when it holds a cached copy, and uses the copy otherwise; an answer of the network that comes later renews the copy for the next start. The PIN is checked on the device alone. After it, the app shows the entries of the local copy at once; the first sync runs behind them.
+- **Every request has a time limit.** The answer must begin within 20 seconds, plus one second for every 10 KB sent; while it arrives, it may pause for 20 seconds at most. Requests to a further server are bounded in the same way. A request that fails for want of a connection marks its server as unreachable for the rest of the sync, so the further requests of that sync to the same server fail at once instead of waiting one after the other.
+- **Operations do not wait for a hanging sync.** An operation that must not run beside a sync (switching the journal of a request, applying a code, upgrading, taking over, restoring) cancels a running sync and runs at once; the sync follows afterwards. Capturing and editing never depended on the sync.
+- **Retry.** A sync that found no connection is tried again after 5, 15 and then every 60 seconds, not only at the next regular sync. The state says so: *waiting for a connection; next attempt in 15 s*, or *offline* when the device itself reports that it has no network.
+- **Lost answers.** If lines reached the service but the answer did not reach the device, they stay in the outbox (7.7, step 4). Before sending, the client fetches the journal and drops every outbox line whose `#id`/`#rev` is already stored, so the next sync does not store it a second time.
+
 ### 7.8 Relation to version control
 
 The procedure implements the functional core of a version control system in minimal form: a local working copy, a shared state identified by a hash, changes that are transferred as batches and count as confirmed only once they appear in the shared state, and a deterministic rule for merging concurrent changes.

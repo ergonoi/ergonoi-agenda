@@ -1848,13 +1848,58 @@ async function myMemberId(j) {
   }
   return memberIds.get(j);
 }
+// Requests to the service on a slow or unreliable connection (architecture 7.7a): every
+// request has a time limit, so that a hanging connection never blocks the app. The limit
+// for the answer to start grows with the size of what is sent; while the answer arrives,
+// it may pause for NET_IDLE at most. Once a request of a sync to a server has failed for want
+// of a connection, the further requests of that sync to the same server fail at once (netDown), and an operation
+// of the user cancels a running sync (syncCtl) instead of waiting for it.
+const NET_BASE = 20000, NET_IDLE = 20000, NET_RATE = 10000; // ms, ms, bytes per second
+const netDown = new Set(); let syncCtl = null; // netDown: origins without connection in this sync
+class NetError extends Error {}
+const isNetError = e => e instanceof NetError || e instanceof TypeError;
+async function netFetch(url, opts = {}) {
+  const origin = new URL(url, location.href).origin;
+  if (syncing && netDown.has(origin)) throw new NetError("no connection");
+  const ctl = new AbortController(), size = typeof opts.body === "string" ? opts.body.length : 0;
+  const stop = () => ctl.abort();
+  if (opts.signal) opts.signal.addEventListener("abort", stop);
+  const viaSync = syncing && syncCtl ? syncCtl.signal : null;
+  if (viaSync && viaSync.aborted) throw new NetError("cancelled");
+  if (viaSync) viaSync.addEventListener("abort", stop);
+  let timer = setTimeout(stop, NET_BASE + size * 1000 / NET_RATE);
+  const done = () => { clearTimeout(timer); if (opts.signal) opts.signal.removeEventListener("abort", stop); if (viaSync) viaSync.removeEventListener("abort", stop); };
+  const fail = err => { done(); if (syncing && !(viaSync && viaSync.aborted)) netDown.add(origin); return new NetError(ctl.signal.aborted ? (viaSync && viaSync.aborted ? "cancelled" : "no answer in time") : "no connection" + (err && err.message ? " (" + err.message + ")" : "")); };
+  let r;
+  try { r = await fetch(url, { ...opts, signal: ctl.signal }); }
+  catch (err) { throw fail(err); }
+  // The body: read in pieces, each within NET_IDLE.
+  const read = async () => {
+    try {
+      if (!r.body || !r.body.getReader) { clearTimeout(timer); timer = setTimeout(stop, NET_IDLE); return await r.clone().text(); }
+      const rd = r.body.getReader(), parts = [], dec = new TextDecoder();
+      for (;;) {
+        clearTimeout(timer); timer = setTimeout(stop, NET_IDLE);
+        const { done: end, value } = await rd.read();
+        if (end) break;
+        parts.push(dec.decode(value, { stream: true }));
+      }
+      parts.push(dec.decode());
+      return parts.join("");
+    } catch (err) { throw fail(err); }
+    finally { done(); }
+  };
+  let body = null;
+  const text = () => body || (body = read());
+  return { ok: r.ok, status: r.status, headers: r.headers, text, json: async () => JSON.parse(await text()), body: r.body };
+}
 const serverBackend = {
   base() { return (S.cfg.server || location.origin).replace(/\/$/, ""); },
   // Headers of every request for the current journal; CUR is read before the first await.
   // The token of the level held (architecture 8.4, 8.11e).
   async auth() { const j = CUR, keys = S.keys; return { ...authHeaders(keys), "X-Agenda-Member": await myMemberId(j) }; },
   async get(etag) {
-    const r = await fetch(this.base() + "/journal", { headers: { ...(await this.auth()), ...(etag ? { "If-None-Match": etag } : {}) }, cache: "no-store" });
+    const r = await netFetch(this.base() + "/journal", { headers: { ...(await this.auth()), ...(etag ? { "If-None-Match": etag } : {}) }, cache: "no-store" });
     log(jl(CUR) + ": GET /journal " + r.status);
     if (r.status === 304) return { changed: false, etag };
     // Deleted by its owner (architecture 8.4b): nobody else may read it any more.
@@ -1866,7 +1911,7 @@ const serverBackend = {
     return { changed: true, text, etag: r.headers.get("ETag") || "" };
   },
   async append(lines) {
-    const r = await fetch(this.base() + "/append", { method: "POST", headers: { ...(await this.auth()), "Content-Type": "text/plain" }, body: lines.join("\n") + "\n" });
+    const r = await netFetch(this.base() + "/append", { method: "POST", headers: { ...(await this.auth()), "Content-Type": "text/plain" }, body: lines.join("\n") + "\n" });
     log(jl(CUR) + ": POST /append " + lines.length + " lines, " + r.status);
     if (r.status === 410) { S.gone = true; throw new Error("the journal was deleted by its owner"); }
     if (r.status === 429) noteRetryAfter(r);
@@ -1875,7 +1920,7 @@ const serverBackend = {
     mirrorQueue(lines);
   },
   async replace(lines, etag) {
-    const r = await fetch(this.base() + "/journal", { method: "PUT", headers: { ...replaceHeaders(S.keys), "X-Agenda-Member": await myMemberId(CUR), "Content-Type": "text/plain", "If-Match": etag }, body: lines.join("\n") + "\n" });
+    const r = await netFetch(this.base() + "/journal", { method: "PUT", headers: { ...replaceHeaders(S.keys), "X-Agenda-Member": await myMemberId(CUR), "Content-Type": "text/plain", "If-Match": etag }, body: lines.join("\n") + "\n" });
     log(jl(CUR) + ": PUT /journal " + lines.length + " lines, " + r.status);
     if (r.status === 412) return false;
     if (!r.ok) throw new Error("replace failed: " + r.status);
@@ -2036,14 +2081,18 @@ async function sync() {
   if (syncing) { resyncWanted = true; return; }
   if (!withJ("", () => S.keys)) { serverState = "not set up"; render(); return; }
   syncing = true;
+  netDown.clear(); syncCtl = new AbortController();
   syncSpin(true);
   const errors = [];
-  let defaultFailed = false;
+  let defaultFailed = false, netFailed = false;
   closeIdenticalDefinitions(); // architecture 3.4: one definition per value and journal
   try {
     for (const j of journals()) {
       try { await withJAsync(j, async () => { await syncOne(); await mirrorFlush(); }); }
-      catch (err) { errors.push((j ? journalName(j) + ": " : "") + err.message); log(jl(j) + ": sync failed: " + err.message); if (!j) defaultFailed = true; }
+      catch (err) {
+        if (syncCtl.signal.aborted) { log(jl(j) + ": sync cancelled for an operation"); defaultFailed = true; break; }
+        errors.push((j ? journalName(j) + ": " : "") + err.message); log(jl(j) + ": sync failed: " + err.message); if (!j) defaultFailed = true; if (isNetError(err)) netFailed = true;
+      }
     }
     await localBackups();
     storageCheck();
@@ -2075,12 +2124,16 @@ async function sync() {
     if (S.cfg.mode !== "local" && !defaultFailed) clipCheck();
     if (S.cfg.mode !== "local" && !defaultFailed) cleanOverlays();
     if (S.cfg.mode !== "local" && !errors.length) { restoreWrongTombstones(); healMoves(); }
+    if (netFailed) netRetry = Math.min(netRetry + 1, NET_RETRY.length); else netRetry = 0;
     serverState = errors.length
-      ? (navigator.onLine ? "unreachable (" + errors.join("; ") + ")" : "offline")
+      ? (navigator.onLine === false ? "offline" : netFailed ? "waiting for a connection; next attempt in " + NET_RETRY[netRetry - 1] + " s" : "unreachable (" + errors.join("; ") + ")")
       : (S.cfg.mode === "local" ? (withJ("", () => S.unsaved) ? "local file, not saved to disk" : "local file saved") : "in sync") + " " + fmtDT(new Date(), { timeStyle: "medium" });
   } finally {
-    syncing = false;
+    syncing = false; syncCtl = null;
     syncSpin(false, errors.length > 0);
+    // Without a connection the next attempt follows after 5, 15 and then every 60 s
+    // (architecture 7.7a), not only at the next regular sync.
+    if (netFailed) { resyncWanted = false; clearTimeout(netRetryTimer); netRetryTimer = setTimeout(() => { if (!uiBusy) sync(); }, NET_RETRY[netRetry - 1] * 1000); log("no connection; next attempt in " + NET_RETRY[netRetry - 1] + " s"); }
     render();
     // The journal list in the settings shows what the sync has just read.
     if (view === "settings" && !$("dlgJournal").open) renderJournalList();
@@ -2159,6 +2212,13 @@ async function syncOne() {
     // A journal the owner has deleted must not be created again by sending to it:
     // a shared journal is checked before anything is sent (architecture 8.11a).
     if (S.outbox.length) { await fetchJournal(); if (S.gone) return; }
+    // Lines that already reached the server, although its answer was lost on the way
+    // (architecture 7.7a), are not sent again.
+    if (S.outbox.length) {
+      const stored = new Set(parseLines(S.snap).map(e => e.id + "/" + e.rev));
+      const left = S.outbox.filter(l => { const e = parse(l); return !(e && e.id && stored.has(e.id + "/" + e.rev)); });
+      if (left.length < S.outbox.length) { log(jl(CUR) + ": " + (S.outbox.length - left.length) + " line(s) already stored, not sent again"); S.outbox = left; }
+    }
 
     // 2. Encrypt and send the outbox as one batch.
     if (S.outbox.length) {
@@ -2692,8 +2752,7 @@ function mirrorMarkFull() {
   if (urls.length) saveMirrorState(st);
 }
 async function mirrorFetch(u, path, opts) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
-  try { return await fetch(u + path, { ...opts, signal: ctl.signal, cache: "no-store" }); } finally { clearTimeout(t); }
+  return netFetch(u + path, { ...opts, cache: "no-store" });
 }
 // The whole file of the main server onto a further server (owner).
 async function mirrorCopyFull(u) {
@@ -2817,11 +2876,11 @@ const UNDO_KEY = "agenda.undo";
 const undoList = () => { try { return JSON.parse(LS.getItem(UNDO_KEY) || "[]").filter(u => Date.parse(u.until) > Date.now()); } catch { return []; } };
 const saveUndo = l => { if (l.length) LS.setItem(UNDO_KEY, JSON.stringify(l)); else LS.removeItem(UNDO_KEY); };
 async function undoDelete(u) {
-  const r = await fetch(serverBackend.base() + "/undelete", { method: "POST", headers: { ...u.dh, "X-Agenda-Member": "0".repeat(64) } });
+  const r = await netFetch(serverBackend.base() + "/undelete", { method: "POST", headers: { ...u.dh, "X-Agenda-Member": "0".repeat(64) } });
   log("undo deletion of " + u.name + ": POST /undelete " + r.status);
   if (r.status === 410) throw new Error("too late, the journal is deleted for good");
   if (!r.ok) throw new Error(String(r.status));
-  for (const m of u.mirrors || []) { try { await fetch(m + "/undelete", { method: "POST", headers: { ...u.dh, "X-Agenda-Member": "0".repeat(64) } }); } catch {} }
+  for (const m of u.mirrors || []) { try { await netFetch(m + "/undelete", { method: "POST", headers: { ...u.dh, "X-Agenda-Member": "0".repeat(64) } }); } catch {} }
   saveUndo(undoList().filter(x => x.acct !== u.acct));
   const e = await joinJournal(u.phrase);
   if (e) throw new Error(e);
@@ -2872,7 +2931,7 @@ async function renderBackups(j) {
   try { for (const b of await BK.list(acct)) rows.push({ where: "this browser", time: b.time, size: b.size, text: b.text }); } catch {}
   if (S.cfg.mode !== "local" || j) {
     try {
-      const r = await fetch(serverBackend.base() + "/backups", { headers: await withJ(j, () => serverBackend.auth()), cache: "no-store" });
+      const r = await netFetch(serverBackend.base() + "/backups", { headers: await withJ(j, () => serverBackend.auth()), cache: "no-store" });
       if (r.ok) for (const b of (await r.json()).backups || []) rows.push({ where: "server", time: b.time, size: b.size, slot: b.slot });
     } catch {}
   }
@@ -2885,7 +2944,7 @@ async function renderBackups(j) {
 }
 async function backupText(j, b) {
   if (b.text) return b.text;
-  const r = await fetch(serverBackend.base() + "/backups/" + b.slot, { headers: await withJ(j, () => serverBackend.auth()), cache: "no-store" });
+  const r = await netFetch(serverBackend.base() + "/backups/" + b.slot, { headers: await withJ(j, () => serverBackend.auth()), cache: "no-store" });
   if (!r.ok) throw new Error(String(r.status));
   return r.text();
 }
@@ -2982,7 +3041,7 @@ async function keysFromCode(code, wantId, created) {
   const own = withJ("", () => S.keys);
   for (const k of [v3, v2]) {
     let r;
-    try { r = await fetch(serverBackend.base() + "/journal", { headers: { ...authHeaders(k), "X-Agenda-Member": own ? await memberId(own.enc, k.acct, own.v) : "0".repeat(64) }, cache: "no-store" }); }
+    try { r = await netFetch(serverBackend.base() + "/journal", { headers: { ...authHeaders(k), "X-Agenda-Member": own ? await memberId(own.enc, k.acct, own.v) : "0".repeat(64) }, cache: "no-store" }); }
     catch { throw new Error("The server cannot be reached; try again when online."); }
     if (r.ok && (await r.text()).trim()) return k;
   }
@@ -3355,7 +3414,8 @@ const ADDABLE = ["date", "time", "recurring", "facet", "type", "anchor", "focus"
 
 let uiBusy = false;
 const openItems = new Set();
-let syncTimer = null, syncPause = 0;
+let syncTimer = null, syncPause = 0, netRetry = 0, netRetryTimer = null;
+const NET_RETRY = [5, 15, 60]; // seconds until the next attempt without a connection
 // The service says after how many seconds to ask again (Retry-After); the client waits.
 function noteRetryAfter(r) {
   const s = Number(r.headers.get("Retry-After")) || 60;
@@ -5879,7 +5939,7 @@ async function showMembers(j, box = $("jMembers")) {
   if (S.cfg.mode === "local") { box.textContent = "Not available for a local file."; return; }
   box.textContent = "…";
   try {
-    const r = await fetch(serverBackend.base() + "/members", { headers: await withJ(j, () => serverBackend.auth()), cache: "no-store" });
+    const r = await netFetch(serverBackend.base() + "/members", { headers: await withJ(j, () => serverBackend.auth()), cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
     const { since, members } = await r.json(), mine = (await myMemberId(j)).slice(0, 16);
     const when = t => { const d = new Date(t), t0 = new Date(); return (d.toDateString() === t0.toDateString() ? "today" : fmtDT(d, { day: "2-digit", month: "2-digit", year: "numeric" })) + " " + fmtTimeOfDay(d); };
@@ -6971,12 +7031,12 @@ twoTap($("jRemove"), "Remove from my journals", () => "Tap again: remove from al
 async function deleteOnServer(j) {
   const keys = withJ(j, () => S.keys), dh = deleteHeaders(keys);
   if (!dh) throw new Error("only the owner can delete this journal");
-  const r = await fetch(serverBackend.base() + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j) } });
+  const r = await netFetch(serverBackend.base() + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j) } });
   log(jl(j) + ": DELETE /journal " + r.status);
   if (!r.ok) throw new Error(String(r.status));
   // The deletion reaches every further server too (decisions 6.4).
   for (const u of mirrorServers(j)) {
-    try { const m = await fetch(u + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j) } }); log(jl(j) + ": DELETE /journal on " + u + " " + m.status); }
+    try { const m = await netFetch(u + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j) } }); log(jl(j) + ": DELETE /journal on " + u + " " + m.status); }
     catch (err) { log(jl(j) + ": DELETE /journal on " + u + " failed: " + err.message); }
   }
 }
@@ -7419,7 +7479,7 @@ function clipSet(blob, meta, etag) {
 async function clipCheck() {
   if (!clipUsable()) { clipShow(); return; }
   try {
-    const r = await fetch(serverBackend.base() + "/clip", { method: "HEAD", headers: { ...(await clipHeaders()), ...(CLIP.etag ? { "If-None-Match": CLIP.etag } : {}) }, cache: "no-store" });
+    const r = await netFetch(serverBackend.base() + "/clip", { method: "HEAD", headers: { ...(await clipHeaders()), ...(CLIP.etag ? { "If-None-Match": CLIP.etag } : {}) }, cache: "no-store" });
     if (r.status === 304) return;
     if (r.status === 404) { if (CLIP.filled) clipSet(null, null, ""); return; }
     if (r.ok) { const e = r.headers.get("ETag") || ""; if (e !== CLIP.etag) { clipSet(null, null, e); } }
@@ -7648,7 +7708,7 @@ $("clipShare").onclick = async () => {
 };
 twoTap($("clipClear"), "Clear", () => "Tap again to clear", async () => {
   try {
-    const r = await fetch(serverBackend.base() + "/clip", { method: "DELETE", headers: await clipHeaders() });
+    const r = await netFetch(serverBackend.base() + "/clip", { method: "DELETE", headers: await clipHeaders() });
     if (!r.ok) throw new Error(String(r.status));
     clipSet(null, null, ""); clipMsg("Cleared.");
   } catch (err) { clipMsg("Not cleared: " + err.message); }
@@ -8031,7 +8091,7 @@ let setupStep = null, pendingPhrase = "", checkIdx = [], setupOther = "", setupO
 let setupUndoFor = "";
 async function peekJournal(server, phrase) {
   for (const keys of [await deriveKeysV(phrase, KEY_V3), await deriveKeysV(phrase, KEY_V2)]) {
-    const r = await fetch(server + "/journal", { headers: { ...authHeaders(keys), "X-Agenda-Member": "0".repeat(64) }, cache: "no-store" });
+    const r = await netFetch(server + "/journal", { headers: { ...authHeaders(keys), "X-Agenda-Member": "0".repeat(64) }, cache: "no-store" });
     if (r.status === 410) return { exists: false, deleted: await r.json().catch(() => ({})), keys };
     if (!r.ok) return null;
     const text = await r.text();
@@ -8144,7 +8204,7 @@ async function testConnection(base, out, withAccount) {
   const keys = withJ("", () => S.keys);
   if (!keys) return done("bad", "No account on this device yet.");
   try {
-    const g = await fetch(base + "/journal", { headers: { ...authHeaders(keys), "X-Agenda-Member": await myMemberId("") }, cache: "no-store" });
+    const g = await netFetch(base + "/journal", { headers: { ...authHeaders(keys), "X-Agenda-Member": await myMemberId("") }, cache: "no-store" });
     if (g.status === 404) return done("bad", "The server does not know this account: wrong server, or the account was deleted.");
     if (g.status === 401 || g.status === 403) return done("bad", "The server refuses the access token (HTTP " + g.status + ").");
     if (!g.ok) return done("bad", "HTTP " + g.status);
@@ -8289,7 +8349,7 @@ $("setupOk").onclick = async () => {
       if (peek.deleted.restorable && dh) {
         $("setupMsg").textContent = "Restoring the account";
         try {
-          const r = await fetch(serverInput() + "/undelete", { method: "POST", headers: { ...dh, "X-Agenda-Member": "0".repeat(64) } });
+          const r = await netFetch(serverInput() + "/undelete", { method: "POST", headers: { ...dh, "X-Agenda-Member": "0".repeat(64) } });
           if (!r.ok) throw new Error(String(r.status));
           log("account restored after its deletion");
         } catch (err) { $("setupMsg").textContent = "Restoring failed: " + err.message; return; }
@@ -8812,6 +8872,9 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 // running sync has finished, and a sync asked for meanwhile follows it. Otherwise a slow
 // answer of the server would let one of them read or write the other's journal.
 async function exclusive(fn) {
+  // A running sync is cancelled, so that the operation does not wait for a slow connection;
+  // the sync follows again afterwards.
+  if (syncing && syncCtl) { syncCtl.abort(); resyncWanted = true; }
   while (syncing) await new Promise(r => setTimeout(r, 100));
   syncing = true;
   try { return await fn(); }

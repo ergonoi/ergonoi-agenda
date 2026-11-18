@@ -1,6 +1,6 @@
 # 008 View the diagnostic log
 
-- **Status:** Implemented, not yet released (after 0.9.60)
+- **Status:** Implemented in 0.9.61
 - **Scope:** agenda (web client)
 - **Date:** 2026-12-05
 - **Related:** design contract 28 (diagnostic log); `Copy log`, `Save log`, `Flush log` in *Settings*
