@@ -1,6 +1,6 @@
 # 002 Projections
 
-- **Status:** Draft
+- **Status:** Agreed (2026-12-05, by the owner of the project, with the decisions under *Decisions for the first step*)
 - **Scope:** agenda
 - **Date:** 2026-12-04
 - **Related:** plan 001 (journal kinds); architecture 5.5 (date binding), 8.11c (overlays), 8.11e (private lines, guest codes), 8.11g (aggregators)
@@ -56,3 +56,12 @@ Map journals (`#journal-map`) are shared as a whole for now. Partial sharing of 
 - A mode that shares only "busy" with date and time, without text.
 - Whether a projection can have allies who comment via `#link-refer`.
 - Compaction of the projection: it follows the source's revisions; whether it needs its own compaction or follows the source's.
+
+## Decisions for the first step (owner of the project, 2026-12-05)
+
+- No mode that shares only "busy".
+- No allies in a projection: recipients get guest codes only.
+- The projection compacts itself by the same rules as every journal.
+- No `#journal-agenda` tag (plan 001) for now: a client recognises a projection by its private `Projection:` line, so that the journal format version stays untouched until plan 009.
+- Built before plan 009: recipients only read, so the projection needs no signatures. When 009 comes, the copies are signed by the owner's device in the common write path, like every line.
+

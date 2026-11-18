@@ -23,7 +23,7 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 | No. | Plan | Status |
 |---|---|---|
 | 001 | [Journal kinds](001-journal-kinds.md) | Draft |
-| 002 | [Projections](002-projections.md) | Draft |
+| 002 | [Projections](002-projections.md) | Agreed |
 | 003 | [Links, sets and facets](003-links-sets-facets.md) | Draft |
 | 004 | [Name](004-name.md) | Draft |
 | 005 | [False notice after upgrading a journal](005-false-notice-after-upgrade.md) (bug) | Implemented in 0.9.61 and 0.9.62 |
