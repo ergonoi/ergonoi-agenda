@@ -8,12 +8,13 @@ Plans for what comes next: one document per topic, written before anything is bu
 
 ## Working on plans
 
-Two agents work on this repository: one writes plans, the other builds them. These rules keep their work apart, so that nothing gets lost.
+Two agents work on this repository: one writes plans (the planning side), the other builds them (the building side, called Smiley). These rules keep their work apart, so that nothing gets lost.
 
 - **Separate files.** The planning side writes only in `docs/next/`, and only plans in status Draft or Agreed. It does not touch code, tests, workflows, `architecture.md`, `decisions.md`, or anything else on GitHub outside this folder, workflow runs included.
 - **Status as handover.** A plan goes to the building side when the owner of the project sets it to *Agreed*. The building side sets it to *In progress* and then to *Implemented in x.y.z*. From *In progress* on, the planning side no longer changes the plan.
 - **Deviations.** Whatever turns out differently while building is added by the building side under a heading *Implementation notes* at the end of the plan; the plan above stays as it was agreed.
 - **Questions.** A question of the building side about a plan goes into that plan under *Questions*. The planning side answers there, below the question.
+- **Documentation.** Each plan says under *For the building side* where its rules go in `architecture.md` and `decisions.md`. A plan counts as implemented only when they are there.
 - **Before every write** each side fetches the current state first and never overwrites the other's changes by force. If something collides, the owner of the project decides.
 
 ## Plans
@@ -22,3 +23,4 @@ Two agents work on this repository: one writes plans, the other builds them. The
 |---|---|---|
 | 001 | [Journal kinds](001-journal-kinds.md) | Draft |
 | 002 | [Projections](002-projections.md) | Draft |
+| 003 | [Links, sets and facets](003-links-sets-facets.md) | Draft |
