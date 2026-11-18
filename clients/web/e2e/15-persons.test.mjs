@@ -1,5 +1,5 @@
 // Several persons on one browser (contract 28): each keeps its journals apart under a PIN of
-// its own; the chooser comes after Switch person (Settings, Device); every person chooses a PIN, any PIN will do;
+// its own; the chooser comes after Log out (Settings, Device); every person chooses a PIN, any PIN will do;
 // clearing removes only the current person.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 
@@ -21,8 +21,8 @@ export default async function ({ svc, b }) {
   const first = await A.evaluate(() => S.phrase);
 
   // Someone new; the first time, the person here gives a name.
-  await A.evaluate(() => document.getElementById("btnSwitchPerson").click());
-  check(await A.evaluate(() => !!document.getElementById("personFirstName")), "the first switch asks for the name of the person here");
+  await A.evaluate(() => document.getElementById("btnLogout").click());
+  check(await A.evaluate(() => !!document.getElementById("personFirstName")), "the first log out asks for the name of the person here");
   A.evaluate(() => { $("personFirstName").value = "Markus"; document.getElementById("personFirst").requestSubmit(); }).catch(() => {});
   await A.waitForFunction(() => document.getElementById("dlgPerson")?.open, { timeout: 20000 });
   await A.evaluate(() => { const g = id => document.getElementById(id); g("personAdd").click(); g("personName").value = "Lena"; g("personGo").click(); });
@@ -34,7 +34,7 @@ export default async function ({ svc, b }) {
   check(await A.evaluate(p => S.phrase === p, lena), "Lena has her own account");
 
   // Back to the first person: her own PIN opens her journals.
-  A.evaluate(() => switchPerson()).catch(() => {});
+  A.evaluate(() => logOut()).catch(() => {});
   const names = await choose(A, "Markus").catch(() => []);
   check(names.length === 2, "the chooser lists both persons: " + names.join(" | "));
   await A.waitForFunction(() => document.getElementById("dlgPin")?.open && /Enter your PIN/.test(document.getElementById("pinTitle").textContent), { timeout: 20000 });
@@ -47,13 +47,13 @@ export default async function ({ svc, b }) {
   check(store.plainKeys === 0 && store.vault > 0 && store.lena > 0, "both are kept encrypted, apart " + JSON.stringify(store));
 
   // Lena again: her PIN is asked, the first person's key is gone with the switch.
-  A.evaluate(() => switchPerson()).catch(() => {});
+  A.evaluate(() => logOut()).catch(() => {});
   await choose(A, "Lena");
   await A.waitForFunction(() => document.getElementById("dlgPin")?.open && /Enter your PIN/.test(document.getElementById("pinTitle").textContent), { timeout: 20000 });
   await A.evaluate(() => { document.getElementById("pin1").value = "333333"; document.getElementById("pinOk").click(); });
   await A.waitForFunction(() => typeof S !== "undefined" && S.keys, { timeout: 20000 });
   check(await A.evaluate(p => S.phrase === p, lena), "Lena unlocks hers with her PIN");
-  check(await A.evaluate(() => { openViewMenu(); return /Switch view/.test($("viewMenu").textContent) && !/Switch person/.test($("viewMenu").textContent) && !!document.getElementById("btnSwitchPerson"); }), "the title menu switches views, Switch person is in the device settings");
+  check(await A.evaluate(() => { openViewMenu(); return /Switch view/.test($("viewMenu").textContent) && !/Switch person/.test($("viewMenu").textContent) && !!document.getElementById("btnLogout"); }), "the title menu switches views, Log out is in the device settings");
 
   // Clearing removes Lena only.
   A.evaluate(() => clearThisBrowser(null)).catch(() => {});

@@ -269,7 +269,7 @@
     #setTitle { font:600 20px "Inter", var(--font, sans-serif); }
     html #viewSettings h3 { margin:24px 0 6px; }
     #viewSettings label.check { flex-direction:row-reverse; justify-content:space-between; align-items:center; gap:16px; min-height:52px; margin:0; border-bottom:.5px solid var(--line); font-size:17px; }
-    #viewSettings label.check .ld { display:block; font-size:13px; color:var(--muted); line-height:1.4; margin-top:2px; }
+    #viewSettings label.check .ld { display:block; font-size:14px; color:var(--fg2); line-height:1.4; margin-top:2px; }
     #viewSettings label.check .ld::before { content:none; }
     #viewSettings label.check .ld::first-letter { text-transform:uppercase; }
     #viewSettings label.check input { appearance:none; -webkit-appearance:none; flex:none; width:51px !important; height:31px !important; margin:0 !important; border-radius:16px; background:#DAD7D7; position:relative; transition:background .15s; cursor:pointer; }
@@ -1051,11 +1051,10 @@
       <div class="hint" id="pinState"></div>
       <div class="btnrow">
         <button type="button" class="sec" id="btnPinChange">Change PIN</button>
-        <button type="button" class="sec hidden" id="btnLockNow">Lock</button>
-        <button type="button" class="sec" id="btnSwitchPerson">Switch person</button>
+        <button type="button" class="sec" id="btnLogout">Log out</button>
       </div>
       <form class="vname hidden" id="personFirst"><input id="personFirstName" placeholder="Your name on this browser" autocomplete="off" maxlength="30"><button type="submit">Continue</button></form>
-      <p class="hint hidden" id="lockHint">Lock closes your journals in this browser until the PIN is entered again; with several persons the choice of person follows.</p>
+      <p class="hint" id="lockHint">Log out closes your journals in this browser until your PIN is entered again. Whoever opens the app next chooses who is using it, or adds someone new.</p>
       <p class="hint">Removes words, journals, settings, PIN and unsent changes from this browser. The server is not touched.</p>
       <div class="btnrow">
         <button type="button" id="cfgReset" class="danger">Clear data in this browser</button>
@@ -1079,7 +1078,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.55</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.56</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1111,7 +1110,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.55</span>
+    <span class="ver">v0.9.56</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -2470,7 +2469,9 @@ function entriesToICS(entries, name, now = new Date()) {
     // the event runs from the first to the last date (architecture 4.4a).
     const first = mode === "series" ? (firstOn(dates[0], pat, dates[0]) || dates[0]) : dates[0];
     const last = mode === "series" ? first : dates[dates.length - 1];
-    out.push("BEGIN:VEVENT", "UID:" + (e.id || hex(TE.encode(contentKey(e))).slice(0, 32)) + "@ergonoi-agenda", "DTSTAMP:" + stamp);
+    // The UID keeps the form of the first exports, so that a calendar that imported one
+    // recognises the entries again (decisions 6.11).
+    out.push("BEGIN:VEVENT", "UID:" + (e.id || hex(TE.encode(contentKey(e))).slice(0, 32)) + "@outheis-agenda", "DTSTAMP:" + stamp);
     if (m) {
       out.push("DTSTART:" + icsUTC(first, m[1]));
       if (m[2]) out.push("DTEND:" + icsUTC(last, m[2]));
@@ -4559,10 +4560,11 @@ function renderViewTitle() {
   $("homeLink").title = v ? "View: " + v.name + (d ? " (changed)" : "") : "Switch view";
 }
 let viewNaming = false;
-// Switching to someone else (contract 28).
-function switchPerson(firstName) {
+// Logging out (contract 28): the journals close until the PIN, and the next opening asks
+// who is using the browser.
+function logOut(firstName) {
   if (!Persons.list().length) Persons.ensureFirst(firstName);
-  log("switch person");
+  log("logged out");
   Vault.flush().then(() => {
     try { sessionStorage.removeItem(pinSkey()); sessionStorage.setItem("agenda.person", "?"); } catch {}
     location.reload();
@@ -6671,7 +6673,7 @@ $("btnLogSave").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.55, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.56, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -6888,7 +6890,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.55";
+const APP_VERSION = "0.9.56";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -7016,9 +7018,8 @@ const lockable = () => multiPerson() || (Vault.mode === "on" && Vault.level() !=
 function renderLock() {
   const on = lockable();
   $("btnLock").classList.toggle("hidden", !on);
-  $("btnLockNow").classList.toggle("hidden", !on);
-  $("lockHint").classList.toggle("hidden", !on);
-  $("btnLock").title = multiPerson() ? "Lock and switch person" : "Lock";
+  $("btnLock").title = multiPerson() ? "Log out" : "Lock";
+  $("btnLock").setAttribute("aria-label", $("btnLock").title);
 }
 function lockNow() {
   log("locked");
@@ -7028,13 +7029,13 @@ function lockNow() {
   });
 }
 $("btnLock").onclick = lockNow;
-$("btnLockNow").onclick = lockNow;
-// Switching person lives with the PIN (contract 28); the first time, the person here gives a name.
-$("btnSwitchPerson").onclick = () => {
+// Log out lives with the PIN (contract 28); the first time, the person here gives a name, so
+// that the list of who uses the browser can show it.
+$("btnLogout").onclick = () => {
   if (!Persons.list().length) { $("personFirst").classList.remove("hidden"); $("personFirstName").focus(); return; }
-  switchPerson();
+  logOut();
 };
-$("personFirst").addEventListener("submit", ev => { ev.preventDefault(); const n = $("personFirstName").value.trim(); if (n) switchPerson(n); });
+$("personFirst").addEventListener("submit", ev => { ev.preventDefault(); const n = $("personFirstName").value.trim(); if (n) logOut(n); });
 function renderPinRow() {
   renderLock();
   const cur = pinLevelNow();
@@ -9956,7 +9957,7 @@ document.addEventListener("visibilitychange", () => {
 addEventListener("pagehide", () => Vault.flush());
 (async () => {
   // Who is using this browser (contract 28): asked when there are several persons and this
-  // tab has none yet, or after Switch person.
+  // tab has none yet, or after Log out.
   const plist = Persons.list();
   let who = Persons.cur();
   if (who === "?" || (plist.length > 1 && !plist.some(x => x.id === who))) who = plist.length ? await personChooser() : "";

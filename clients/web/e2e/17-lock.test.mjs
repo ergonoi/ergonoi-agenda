@@ -30,11 +30,11 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => { setView("settings"); settingsTab("device"); document.querySelector('#pinLevel [data-v="silent"]').click(); });
   await A.waitForFunction(() => document.getElementById("dlgPin")?.open, { timeout: 15000 });
   await A.evaluate(() => { document.getElementById("pin1").value = "111111"; document.getElementById("pinOk").click(); }); await sleep(2500);
-  check(await A.evaluate(() => document.getElementById("btnLock").classList.contains("hidden") && document.getElementById("btnLockNow").classList.contains("hidden")), "no lock with the silent PIN");
+  check(await A.evaluate(() => document.getElementById("btnLock").classList.contains("hidden") && !document.getElementById("btnLogout").classList.contains("hidden")), "no lock in the header with the silent PIN; Log out stays in the settings");
 
   // Phone: never in the header.
   const P = await device(b, { phone: true });
   await newAccount(P, svc.url);
-  check(await P.evaluate(() => getComputedStyle(document.getElementById("btnLock")).display === "none" && !document.getElementById("btnLockNow").classList.contains("hidden")), "phone: no lock in the header, but in the settings");
+  check(await P.evaluate(() => getComputedStyle(document.getElementById("btnLock")).display === "none" && !document.getElementById("btnLogout").classList.contains("hidden")), "phone: no lock in the header, Log out in the settings");
   check(!A.errors.length && !P.errors.length, "no page errors " + A.errors.concat(P.errors).join(" | "));
 }

@@ -269,7 +269,7 @@
     #setTitle { font:600 20px "Inter", var(--font, sans-serif); }
     html #viewSettings h3 { margin:24px 0 6px; }
     #viewSettings label.check { flex-direction:row-reverse; justify-content:space-between; align-items:center; gap:16px; min-height:52px; margin:0; border-bottom:.5px solid var(--line); font-size:17px; }
-    #viewSettings label.check .ld { display:block; font-size:13px; color:var(--muted); line-height:1.4; margin-top:2px; }
+    #viewSettings label.check .ld { display:block; font-size:14px; color:var(--fg2); line-height:1.4; margin-top:2px; }
     #viewSettings label.check .ld::before { content:none; }
     #viewSettings label.check .ld::first-letter { text-transform:uppercase; }
     #viewSettings label.check input { appearance:none; -webkit-appearance:none; flex:none; width:51px !important; height:31px !important; margin:0 !important; border-radius:16px; background:#DAD7D7; position:relative; transition:background .15s; cursor:pointer; }
@@ -1051,11 +1051,10 @@
       <div class="hint" id="pinState"></div>
       <div class="btnrow">
         <button type="button" class="sec" id="btnPinChange">Change PIN</button>
-        <button type="button" class="sec hidden" id="btnLockNow">Lock</button>
-        <button type="button" class="sec" id="btnSwitchPerson">Switch person</button>
+        <button type="button" class="sec" id="btnLogout">Log out</button>
       </div>
       <form class="vname hidden" id="personFirst"><input id="personFirstName" placeholder="Your name on this browser" autocomplete="off" maxlength="30"><button type="submit">Continue</button></form>
-      <p class="hint hidden" id="lockHint">Lock closes your journals in this browser until the PIN is entered again; with several persons the choice of person follows.</p>
+      <p class="hint" id="lockHint">Log out closes your journals in this browser until your PIN is entered again. Whoever opens the app next chooses who is using it, or adds someone new.</p>
       <p class="hint">Removes words, journals, settings, PIN and unsent changes from this browser. The server is not touched.</p>
       <div class="btnrow">
         <button type="button" id="cfgReset" class="danger">Clear data in this browser</button>
@@ -3642,10 +3641,11 @@ function renderViewTitle() {
   $("homeLink").title = v ? "View: " + v.name + (d ? " (changed)" : "") : "Switch view";
 }
 let viewNaming = false;
-// Switching to someone else (contract 28).
-function switchPerson(firstName) {
+// Logging out (contract 28): the journals close until the PIN, and the next opening asks
+// who is using the browser.
+function logOut(firstName) {
   if (!Persons.list().length) Persons.ensureFirst(firstName);
-  log("switch person");
+  log("logged out");
   Vault.flush().then(() => {
     try { sessionStorage.removeItem(pinSkey()); sessionStorage.setItem("agenda.person", "?"); } catch {}
     location.reload();
@@ -6099,9 +6099,8 @@ const lockable = () => multiPerson() || (Vault.mode === "on" && Vault.level() !=
 function renderLock() {
   const on = lockable();
   $("btnLock").classList.toggle("hidden", !on);
-  $("btnLockNow").classList.toggle("hidden", !on);
-  $("lockHint").classList.toggle("hidden", !on);
-  $("btnLock").title = multiPerson() ? "Lock and switch person" : "Lock";
+  $("btnLock").title = multiPerson() ? "Log out" : "Lock";
+  $("btnLock").setAttribute("aria-label", $("btnLock").title);
 }
 function lockNow() {
   log("locked");
@@ -6111,13 +6110,13 @@ function lockNow() {
   });
 }
 $("btnLock").onclick = lockNow;
-$("btnLockNow").onclick = lockNow;
-// Switching person lives with the PIN (contract 28); the first time, the person here gives a name.
-$("btnSwitchPerson").onclick = () => {
+// Log out lives with the PIN (contract 28); the first time, the person here gives a name, so
+// that the list of who uses the browser can show it.
+$("btnLogout").onclick = () => {
   if (!Persons.list().length) { $("personFirst").classList.remove("hidden"); $("personFirstName").focus(); return; }
-  switchPerson();
+  logOut();
 };
-$("personFirst").addEventListener("submit", ev => { ev.preventDefault(); const n = $("personFirstName").value.trim(); if (n) switchPerson(n); });
+$("personFirst").addEventListener("submit", ev => { ev.preventDefault(); const n = $("personFirstName").value.trim(); if (n) logOut(n); });
 function renderPinRow() {
   renderLock();
   const cur = pinLevelNow();
@@ -9039,7 +9038,7 @@ document.addEventListener("visibilitychange", () => {
 addEventListener("pagehide", () => Vault.flush());
 (async () => {
   // Who is using this browser (contract 28): asked when there are several persons and this
-  // tab has none yet, or after Switch person.
+  // tab has none yet, or after Log out.
   const plist = Persons.list();
   let who = Persons.cur();
   if (who === "?" || (plist.length > 1 && !plist.some(x => x.id === who))) who = plist.length ? await personChooser() : "";

@@ -893,7 +893,9 @@ function entriesToICS(entries, name, now = new Date()) {
     // the event runs from the first to the last date (architecture 4.4a).
     const first = mode === "series" ? (firstOn(dates[0], pat, dates[0]) || dates[0]) : dates[0];
     const last = mode === "series" ? first : dates[dates.length - 1];
-    out.push("BEGIN:VEVENT", "UID:" + (e.id || hex(TE.encode(contentKey(e))).slice(0, 32)) + "@ergonoi-agenda", "DTSTAMP:" + stamp);
+    // The UID keeps the form of the first exports, so that a calendar that imported one
+    // recognises the entries again (decisions 6.11).
+    out.push("BEGIN:VEVENT", "UID:" + (e.id || hex(TE.encode(contentKey(e))).slice(0, 32)) + "@outheis-agenda", "DTSTAMP:" + stamp);
     if (m) {
       out.push("DTSTART:" + icsUTC(first, m[1]));
       if (m[2]) out.push("DTEND:" + icsUTC(last, m[2]));
