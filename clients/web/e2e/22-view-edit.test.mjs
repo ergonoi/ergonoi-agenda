@@ -29,7 +29,10 @@ export default async function ({ svc, b }) {
   await fac(A, "home"); await sleep(300);
   await A.evaluate(() => document.querySelector('#fpanel [data-vsavesel="Work"]').click()); await sleep(300);
   check(/home@/.test(await onOf(A, "Work")) && /sport@/.test(await onOf(A, "Home")), "the next view selected takes the next change with Save: " + await onOf(A, "Work"));
-  await A.evaluate(() => document.querySelector("#fpanel [data-vedit]").click()); await sleep(200);
+  await fac(A, "sport"); await sleep(300);
+  const before = await onOf(A, "Work");
+  await A.evaluate(() => document.querySelector("#fpanel [data-vedit]").click()); await sleep(300);
+  check(await onOf(A, "Work") === before && await A.evaluate(() => !viewDiff(activeView(), filterState())), "Done without Save drops the change: the view and the filter are as saved");
   await fac(A, "work"); await sleep(300);
   check(/work@/.test(await onOf(A, "Work")) && await A.evaluate(() => document.getElementById("fline").textContent.includes("changed")), "after Done a change is reported, not written");
   await A.evaluate(() => { openPanel(false); setView("settings"); settingsTab("system"); }); await sleep(200);

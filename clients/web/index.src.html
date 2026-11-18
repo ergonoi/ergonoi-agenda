@@ -3678,7 +3678,12 @@ function openPanel(on) {
   $("fdim").classList.toggle("hidden", !on || panelDocked());
   $("tabFilter").setAttribute("aria-pressed", String(on));
   if (on) renderPanel();
-  else { panelEdit = false; panelNaming = false; vEdit = ""; }
+  else {
+    // Closing the panel ends editing as Done does: unsaved changes go back to the view.
+    const ed = typeof editingView === "function" ? editingView() : "", v = ed && viewByName(ed);
+    panelEdit = false; panelNaming = false; vEdit = "";
+    if (v && viewDiff(v, filterState())) applyView(ed);
+  }
 }
 $("tabFilter").onclick = () => openPanel(!$("fpanel").classList.contains("open"));
 $("fdim").onclick = () => openPanel(false);
@@ -3858,7 +3863,13 @@ for (const id of ["fpanel", "fline"]) {
     if (b && b.dataset.vall) { showAll(); if (!panelDocked()) openPanel(false); return; }
     if (b && b.dataset.view !== undefined) { applyView(b.dataset.view); if (!panelDocked()) openPanel(false); return; }
     if (b && b.dataset.mset) { openPanel(false); setView("settings"); settingsTab(b.dataset.mset); return; }
-    if (b && b.dataset.vedit) { panelEdit = !panelEdit; vEdit = ""; renderPanel(); return; }
+    // Done ends editing; what was not saved goes back to the view as it is (ui.md 4.14).
+    if (b && b.dataset.vedit) {
+      const ed = editingView(), v = ed && viewByName(ed);
+      panelEdit = !panelEdit; vEdit = "";
+      if (v && viewDiff(v, filterState())) { applyView(ed); return; }
+      renderPanel(); return;
+    }
     if (b && b.dataset.vsave) { panelNaming = true; renderPanel(); return; }
     if (b && b.dataset.vdel) { deleteView(b.dataset.vdel); return; }
     // Changed facets go into the selected view with Save only (ui.md 4.14); a changed name too.
