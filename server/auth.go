@@ -1,15 +1,9 @@
 package main
 
-// Authorisation (docs/architecture.md, 8.4 and 8.11e). Two derivations are accepted
-// side by side, so that journals can be converted from the first to the second:
+// Authorisation (docs/architecture.md, 8.4 and 8.11e). The account ID combines the
+// fingerprint of the owner's delete token D with the hash of the read token R,
 //
-// Version 1 (one level of access): "Authorization: Bearer <token>",
-// account = SHA-256(token). Whoever has the token may read, write and delete.
-//
-// Version 2 (owner, ally, guest): the account ID combines the fingerprint of the
-// owner's delete token D with the hash of the read token R,
-//
-//	R       = HMAC-SHA256(key = W, "outheis-agenda/read")
+//	R       = HMAC-SHA256(key = W, read label)
 //	F       = the first 11 bytes of SHA-256(D)  (fingerprint; 88 bits, so that an
 //	          ally code of M and F fits into 16 words)
 //	account = SHA-256( F || SHA-256(R) )
@@ -17,8 +11,13 @@ package main
 // and each request proves one level:
 //
 //	Authorization: Read <R>     + X-Agenda-Fingerprint: <F>            read
-//	Authorization: Write <W>    + X-Agenda-Fingerprint: <F>            read and write
+//	Authorization: Write3 <W>   + X-Agenda-Fingerprint: <F>            read and write (version 3)
+//	Authorization: Write <W>    + X-Agenda-Fingerprint: <F>            read and write (version 2)
 //	Authorization: Delete <D>   + X-Agenda-Read-Hash: <SHA-256(R)>     delete
+//
+// Journals of version 2 and 3 differ only in the label with which R is derived from W;
+// both are accepted until every journal is upgraded (architecture 8.11h). The label of
+// version 2 is the name under which those journals were created.
 //
 // Replacing the whole file (compaction) is the owner's: a write request that also
 // carries X-Agenda-Owner: <D>, whose fingerprint must be F. An ally, who holds W but
@@ -28,8 +27,7 @@ package main
 // The service stores nothing for this beyond the file: every check is a
 // recomputation of the account ID. Tokens and hashes are 32 bytes, sent as 64
 // lowercase hex digits; the fingerprint is 11 bytes, 22 hex digits. Finding a D'
-// with the same fingerprint takes about 2^88 hash computations. A version 1 token cannot address a version 2 account: it would have
-// to be the 64 bytes hashed there.
+// with the same fingerprint takes about 2^88 hash computations.
 
 import (
 	"crypto/hmac"
@@ -45,16 +43,16 @@ const (
 	accessNone access = iota
 	accessRead
 	accessWrite
-	accessOwnerWrite // version 2: writing and replacing
-	accessDelete     // version 2: deleting only; version 1: everything
-	accessAll        // version 1 token
+	accessOwnerWrite // writing and replacing
+	accessDelete     // deleting only
 )
 
 const (
 	fingerprintHeader = "X-Agenda-Fingerprint"
 	readHashHeader    = "X-Agenda-Read-Hash"
 	ownerHeader       = "X-Agenda-Owner"
-	readLabel         = "outheis-agenda/read"
+	readLabelV2       = "outheis-agenda/read"
+	readLabelV3       = "ergonoi-agenda/v3/read"
 )
 
 const fingerprintBytes = 11
@@ -81,15 +79,15 @@ func sha(b ...[]byte) []byte {
 	return h.Sum(nil)
 }
 
-// readTokenOf derives R from W.
-func readTokenOf(w []byte) []byte {
+// readTokenOf derives R from W with the label of the version.
+func readTokenOf(w []byte, label string) []byte {
 	m := hmac.New(sha256.New, w)
-	m.Write([]byte(readLabel))
+	m.Write([]byte(label))
 	return m.Sum(nil)
 }
 
-// accountV2 is SHA-256( F || SHA-256(R) ).
-func accountV2(fingerprint, readHash []byte) string {
+// accountID is SHA-256( F || SHA-256(R) ).
+func accountID(fingerprint, readHash []byte) string {
 	return hex.EncodeToString(sha(fingerprint, readHash))
 }
 
@@ -105,17 +103,19 @@ func authorize(r *http.Request) (string, access) {
 		return "", accessNone
 	}
 	switch scheme {
-	case "Bearer":
-		return hex.EncodeToString(sha(v)), accessAll
-	case "Read", "Write":
+	case "Read", "Write", "Write3":
 		fp, ok := hexN(r.Header.Get(fingerprintHeader), fingerprintBytes)
 		if !ok {
 			return "", accessNone
 		}
 		if scheme == "Read" {
-			return accountV2(fp, sha(v)), accessRead
+			return accountID(fp, sha(v)), accessRead
 		}
-		acc := accountV2(fp, sha(readTokenOf(v)))
+		label := readLabelV2
+		if scheme == "Write3" {
+			label = readLabelV3
+		}
+		acc := accountID(fp, sha(readTokenOf(v, label)))
 		if d, ok := hex32(r.Header.Get(ownerHeader)); ok && hmac.Equal(fingerprintOf(d), fp) {
 			return acc, accessOwnerWrite
 		}
@@ -125,14 +125,14 @@ func authorize(r *http.Request) (string, access) {
 		if !ok {
 			return "", accessNone
 		}
-		return accountV2(fingerprintOf(v), rh), accessDelete
+		return accountID(fingerprintOf(v), rh), accessDelete
 	}
 	return "", accessNone
 }
 
 func (a access) canRead() bool {
-	return a == accessRead || a == accessWrite || a == accessOwnerWrite || a == accessAll
+	return a == accessRead || a == accessWrite || a == accessOwnerWrite
 }
-func (a access) canWrite() bool   { return a == accessWrite || a == accessOwnerWrite || a == accessAll }
-func (a access) canReplace() bool { return a == accessOwnerWrite || a == accessAll }
-func (a access) canDelete() bool  { return a == accessDelete || a == accessAll }
+func (a access) canWrite() bool   { return a == accessWrite || a == accessOwnerWrite }
+func (a access) canReplace() bool { return a == accessOwnerWrite }
+func (a access) canDelete() bool  { return a == accessDelete }

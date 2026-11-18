@@ -19,7 +19,8 @@
   if (!ls.getItem("agenda.keys")) {
     ls.setItem("agenda.cfg", JSON.stringify({ mode: "server", server: "https://agenda.example.org" }));
     ls.setItem("agenda.phrase", "garden window river cable orbit maple quote harbor");
-    ls.setItem("agenda.keys", JSON.stringify({ enc: "4WxbVtUfue6Vzygm1lYyQEcpynGzKDZ/ZfdhdgvVGpU=", token: "0ef3ae3665c3a71177e34bea83f285ab4f53d666bbfaaa301a649bd8cef7dee9" }));
+    ls.setItem("agenda.keys", JSON.stringify({"v":3,"level":"owner","enc":"pVJwKQJsXa3dsRGgw4ahaYQYd860bky/3cVWgAteta8=","r":"fa878dfee7060ecdb92ae657b9e9337732854dd7713306af9080a5d30e641c19","f":"7f5e7811d007e5b3d5476d","rh":"f1dc28f4e4dc63f3f96f39517dddfdd0e4f71758418f33ceb37867e6fc0f1cb0","w":"4da9ed4c11ef04cb793508bb33de6478174d2f8938daf10cc4eb6fe05d09fc62","d":"b31903e74378a70ff3a6ce12ef6c02c8709a322c881c61893a0f968029c324cd","priv":"Dr3aq/E8Pbeggu0DHq+YdH6Bi2XLpYZJ/mJ3Lnxn+wU=","acct":"773afe9bfb8aeb34d6a072f425e5f874f5d3d4d674dd09a83c885f2cb556ce22"}));
+    ls.setItem("agenda.acct", "773afe9bfb8aeb34d6a072f425e5f874f5d3d4d674dd09a83c885f2cb556ce22");
   }
 })();
 
@@ -30,10 +31,24 @@ function demoIso(offset) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 
-// One stored journal per token; the demo account keeps the key "demo.server".
-const DEMO_TOKEN = "0ef3ae3665c3a71177e34bea83f285ab4f53d666bbfaaa301a649bd8cef7dee9";
-function demoKey(token) { return !token || token === DEMO_TOKEN ? "demo.server" : "demo.server." + token.slice(0, 12); }
-function demoJournal(token) { return localStorage.getItem(demoKey(token)) || ""; }
+// One stored journal per account, computed from the request as the service does (spec
+// 8.4); the demo account keeps the key "demo.server".
+const DEMO_ACCT = "773afe9bfb8aeb34d6a072f425e5f874f5d3d4d674dd09a83c885f2cb556ce22";
+const dhex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+const dbytes = s => Uint8Array.from((s.match(/../g) || []).map(x => parseInt(x, 16)));
+async function demoAcct(h) {
+  const [scheme, val] = String(h.Authorization || "").split(" "), f = dbytes(String(h["X-Agenda-Fingerprint"] || ""));
+  const sha = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+  let r = dbytes(val || "");
+  if (scheme === "Delete") return dhex(await sha(new Uint8Array([...(await sha(r)).slice(0, 11), ...dbytes(h["X-Agenda-Read-Hash"] || "")])));
+  if (scheme === "Write3") {
+    const k = await crypto.subtle.importKey("raw", r, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    r = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("ergonoi-agenda/v3/read")));
+  }
+  return dhex(await sha(new Uint8Array([...f, ...(await sha(r))])));
+}
+function demoKey(acct) { return !acct || acct === DEMO_ACCT ? "demo.server" : "demo.server." + acct.slice(0, 12); }
+function demoJournal(acct) { return localStorage.getItem(demoKey(acct)) || ""; }
 
 function demoSeed() {
   if (localStorage.getItem("demo.seeded")) return;
@@ -67,10 +82,10 @@ window.fetch = async function (url, opts = {}) {
   await new Promise(r => setTimeout(r, 120));
   if (!window.DEMO.online) throw new TypeError("Failed to fetch");
   const u = String(url), m = (opts.method || "GET").toUpperCase(), h = opts.headers || {};
-  const token = String(h.Authorization || "").replace(/^Bearer /, ""), dk = demoKey(token);
+  const token = u.endsWith("/health") ? "" : await demoAcct(h), dk = demoKey(token);
   const body = demoJournal(token), etag = demoEtag(body);
   const valid = t => t.split("\n").filter(Boolean).every(l => /^[A-Za-z0-9+/]+={0,2}$/.test(l));
-  if (u.endsWith("/health")) return new Response(JSON.stringify({ service: "outheis-agenda", version: APP_VERSION }), { status: 200, headers: { "Content-Type": "application/json" } });
+  if (u.endsWith("/health")) return new Response(JSON.stringify({ service: "ergonoi-agenda", version: APP_VERSION }), { status: 200, headers: { "Content-Type": "application/json" } });
   if (u.endsWith("/append") && m === "POST") {
     if (!valid(String(opts.body || ""))) return new Response("invalid line format", { status: 400 });
     localStorage.setItem(dk, body + String(opts.body || ""));

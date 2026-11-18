@@ -28,7 +28,7 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => { const g = id => document.getElementById(id); g("personAdd").click(); g("personName").value = "Lena"; g("personGo").click(); });
   await A.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 20000 });
   const lena = await A.evaluate(() => newPhrase("en"));
-  A.evaluate(async ph => { await finishSetup(ph, { mode: "server", server: location.origin }, "Journal", await deriveKeysV2(ph)); }, lena).catch(() => {});
+  A.evaluate(async ph => { await finishSetup(ph, { mode: "server", server: location.origin }, "Journal", await deriveKeysV(ph)); }, lena).catch(() => {});
   check(!(await setPin(A, "333333")), "a new person must choose a PIN too");
   await A.waitForFunction(() => typeof S !== "undefined" && S.keys && S.etag, { timeout: 20000 }); await settled(A);
   check(await A.evaluate(p => S.phrase === p, lena), "Lena has her own account");

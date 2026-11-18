@@ -64,7 +64,7 @@ export async function newAccount(p, url, lang = "en") {
   let phrase = null;
   await p.goto(url); await sleep(800);
   phrase = phrase || await p.evaluate(l => newPhrase(l), lang);
-  p.evaluate(async ph => { await finishSetup(ph, { mode: "server", server: location.origin }, "Journal", await deriveKeysV2(ph)); }, phrase).catch(() => {});
+  p.evaluate(async ph => { await finishSetup(ph, { mode: "server", server: location.origin }, "Journal", await deriveKeysV(ph)); }, phrase).catch(() => {});
   await choosePin(p);
   return phrase;
 }

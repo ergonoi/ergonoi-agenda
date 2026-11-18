@@ -1,3 +1,3 @@
-module github.com/outheis-labs/outheis-agenda
+module github.com/ergonoi/ergonoi-agenda
 
 go 1.22

@@ -44,7 +44,7 @@ func TestDeleteUndoPurgeReopen(t *testing.T) {
 	// Delete again and let the grace period pass.
 	s.relay.Backup(9)
 	do(t, h, "DELETE", "/journal", tok, "", nil)
-	acc, _ := accountOf(tok)
+	acc := testAcct(tok)
 	later := time.Now().Add(deleteGrace + time.Hour)
 	s.relay.now = func() time.Time { return later }
 	if n, err := s.relay.sweepDeleted(); err != nil || n != 1 {

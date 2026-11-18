@@ -1,14 +1,14 @@
-// agenda-cli prints or extends an οὐθείς Agenda journal: of version 2, or of version 1
-// when eight words open none of version 2 (audit K4).
+// agenda-cli prints or extends an ergonoi Agenda journal of version 3, or of version 2
+// when the code opens none of version 3 (architecture 8.11h).
 package main
 
 import (
 	"os"
 
-	"github.com/outheis-labs/outheis-agenda/clients/cli/journal"
+	"github.com/ergonoi/ergonoi-agenda/clients/cli/journal"
 )
 
-const usage = `agenda-cli: print or extend an οὐθείς Agenda journal
+const usage = `agenda-cli: print or extend an ergonoi Agenda journal
 
 usage:
   agenda-cli SOURCE [flags]               print the journal, decrypted
@@ -17,8 +17,8 @@ usage:
   agenda-cli SOURCE edit                  edit the journal in $EDITOR, append the changes
 
 SOURCE is a server (https://…) or a stored journal file (a path).
-The code is the owner's phrase (8 words), an ally code (16 words) or a guest code (g1.…).
-Eight words are tried first for a journal of version 2, then for one of version 1.
+The code is the owner's phrase (8 words), an ally code (16 words) or a guest code (g3.…
+or g1.…). Words are tried first for a journal of version 3, then for one of version 2.
 
 flags:
   -phrase-file FILE  read the code from FILE instead of asking

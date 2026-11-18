@@ -21,7 +21,7 @@ Das entscheidet die Facette. Jede Facette gehört zu einem Journal; sind mehrere
 
 ## Dein Default-Journal
 
-Dein Default-Journal ist dein Konto: Mit seinen Wörtern richtest du ein Gerät ein, und es hält die Codes deiner anderen Journale. Jedes Journal der Version 2, dessen Owner du bist, kann seinen Platz einnehmen: in seinem Dialog *Make this my default journal*. Die Codes ziehen dorthin um, das bisherige Default-Journal bleibt eines deiner Journale, und deine anderen Geräte folgen bei ihrer nächsten Synchronisation. Neue Geräte richtest du mit den Wörtern des neuen Default-Journals ein.
+Dein Default-Journal ist dein Konto: Mit seinen Wörtern richtest du ein Gerät ein, und es hält die Codes deiner anderen Journale. Jedes Journal, dessen Owner du bist, kann seinen Platz einnehmen: in seinem Dialog *Make this my default journal*. Die Codes ziehen dorthin um, das bisherige Default-Journal bleibt eines deiner Journale, und deine anderen Geräte folgen bei ihrer nächsten Synchronisation. Neue Geräte richtest du mit den Wörtern des neuen Default-Journals ein.
 
 ## Eine Facette hinzufügen
 

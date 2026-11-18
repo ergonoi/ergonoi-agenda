@@ -4,13 +4,13 @@
 
 ## Three levels
 
-A journal of version 2 has three codes. Each gives less than the one before, and none can be derived from a weaker one.
+A journal has three codes. Each gives less than the one before, and none can be derived from a weaker one.
 
 | Code | Form | Allows |
 |---|---|---|
 | **Words** | eight words | everything: reading, writing, deleting, and the owner's private lines. Keep them to yourself. |
 | **Ally code** | sixteen words | reading and writing the entries. For the people who plan with you. |
-| **Guest code** | a text beginning with `g1.` | reading only. For those who should see the dates. |
+| **Guest code** | a text beginning with `g3.` (`g1.` for a journal of version 2) | reading only. For those who should see the dates. |
 
 The codes are in the journal's dialog under *Sharing*: *Show phrase*, *Ally code*, *Guest code*, and *Show QR code* to pass a code from screen to camera. A code never travels through the server or a link; you pass it yourself, in person, by message or on paper.
 

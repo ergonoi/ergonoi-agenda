@@ -1,6 +1,6 @@
 package journal
 
-// The command line shared by agenda-cli-v1 and agenda-cli-v2.
+// The command line of agenda-cli.
 
 import (
 	"bufio"
@@ -34,7 +34,7 @@ type Tool struct {
 	Usage  string
 	Prompt string
 	// Derive gives the ways a code may open a journal, in the order they are tried: eight
-	// words open a journal of version 2 or one of version 1.
+	// or 16 words open a journal of version 3 or one of version 2.
 	Derive func(code string) ([]Access, error)
 	Unread string // how to describe lines left out when printing
 }

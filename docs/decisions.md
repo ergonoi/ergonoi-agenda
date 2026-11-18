@@ -1,6 +1,6 @@
 # Decision log
 
-What was decided while building οὐθείς Agenda, why, and which alternatives were rejected. The specifications (`architecture.md`, the design contract `design/index.html`) describe the current state; this file keeps the reasons, so that the history can be followed without the conversations in which it was worked out. Newest topics are not necessarily last; entries are grouped by subject. Commit hashes refer to this repository.
+What was decided while building ergonoi Agenda, why, and which alternatives were rejected. The specifications (`architecture.md`, the design contract `design/index.html`) describe the current state; this file keeps the reasons, so that the history can be followed without the conversations in which it was worked out. Newest topics are not necessarily last; entries are grouped by subject. Commit hashes refer to this repository.
 
 ## 1. Working rules for this repository
 
@@ -8,11 +8,10 @@ These apply to everyone who changes the repository, including AI assistants.
 
 - **Ask before changing.** A change is described in two or three sentences, with what depends on it, and made only after approval. Larger interface changes are shown as a mockup first.
 - **English in code and project files** (names, comments, messages, documentation). Content in other languages appears only as user content.
-- **No personal data in the repository.** No real names, facets, topics, addresses or journals of a person, so that the project can be used by anyone. Personal material belongs in `human/` (git-ignored; the name follows outheis-beta and is deliberately not a hidden dot directory). Where `human/` provides nothing, generic defaults apply.
-- **Naming.** The service and the application are called *Agenda*, displayed as *οὐθείς Agenda*. The earlier name *Notes* (repository `outheis-notes`) is not used anywhere any more.
+- **No personal data in the repository.** No real names, facets, topics, addresses or journals of a person, so that the project can be used by anyone. Personal material belongs in `human/` (git-ignored; deliberately not a hidden dot directory). Where `human/` provides nothing, generic defaults apply.
+- **Naming.** The service and the application are called *Agenda*, displayed as *ergonoi Agenda*. The earlier name *Notes* is not used any more.
 - **Fonts are self-hosted or embedded.** No Google Fonts, not even by link.
 - **No grey fills**, with one exception chosen deliberately: the side areas on wide screens (`#F8F7F7`). Dialogs use a white veil, not a grey backdrop.
-- **Repositories of outheis** (`outheis-beta`, `outheis-docs`) are only read for reference, never changed from here.
 
 ## 2. Architecture
 
@@ -78,7 +77,7 @@ A new account gets its journal name (asked for at creation), Tag definitions for
 - Buttons: primary Dark Amethyst, secondary Wisteria `#C490D1` (white buttons on white were hard to see), ghost, danger with a Scarlet outline.
 - Buttons that choose a tag are not filled (white, silver border, facet colour stripe); filled violet there was disliked. *+ New facet* and *Add* may be violet: they are actions.
 - Facet stripe on items 6 px (3 px was too thin). Rows without a facet (group headings, *more*, *Show fewer*) carry a 6 px stripe in Mist `#E8E6E6`, so that the coloured stripes do not end abruptly against white; Fog `#F4F3F3` was tried first and was too faint to see.
-- Fonts follow outheis.com: IBM Plex Sans for text, Inter for the name and headings (it carries the Greek of οὐθείς), IBM Plex Mono for monospace. All embedded or self-hosted from `clients/web/fonts`.
+- Fonts: IBM Plex Sans for text, Inter for the name and headings, IBM Plex Mono for monospace, Mona Sans Mono for the word *ergonoi*. All embedded or self-hosted from `clients/web/fonts`.
 - Icon: an "A" in Inter 600, Dark Amethyst, centred, on a background one third Pearl Aqua (top) and two thirds Wisteria.
 
 ### 4.3 Entering values
@@ -110,7 +109,7 @@ While building it, a race was found and fixed: a change made while a synchronisa
 
 ### 4.4 Filter (design contract 23; superseded by 6.7)
 
-- The facet bar is always visible in the list, styled like the legend of the outheis web interface (coloured line, name, count; hidden values at 20 % opacity).
+- The facet bar is always visible in the list (coloured line, name, count; hidden values at 20 % opacity).
 - The other tags are in a filter tab (funnel). Showing the results inside the tab was considered, but the tab already needs the space; the result appears in the list, with a line naming the filter and *Reset*.
 - *Reset* clears the tab's filters and keeps the facet selection.
 - No marker in the header for an active filter: a dot was tried and found clumsy; the filter line suffices.
@@ -121,7 +120,7 @@ One A4 page as a full-width checklist: it is ticked off by hand, photographed an
 
 ### 4.6 Documentation for users
 
-Conventions such as Tag definitions and journal names cannot be discovered by using the app. They are explained in the user documentation, a site of its own in `site/` (English as the base, German alongside), published by GitHub Pages and opened from *Documentation* at the bottom left; the `?` buttons summarise them and link there. Structure, templates and build follow outheis-docs; the content is never shared with it.
+Conventions such as Tag definitions and journal names cannot be discovered by using the app. They are explained in the user documentation, a site of its own in `site/` (English as the base, German alongside), published by GitHub Pages and opened from *Documentation* at the bottom left; the `?` buttons summarise them and link there.
 
 ## 5. Several and shared journals (architecture 8.11)
 
@@ -173,7 +172,7 @@ Conventions such as Tag definitions and journal names cannot be discovered by us
 ## 6. Bots and language models (architecture 8.12)
 
 - **Rule-based tidying needs no bot.** Removing duplicates, normalising order and compacting are done by every client, without asking, marking what it changes.
-- **Bots** run as a Node or MCP client, started by cron or by the scheduler of the host. They write only proposals, questions, comments and learned rules, marked `#source-bot`; comments start with `> ` as in outheis-beta. Nothing takes effect without a human's acceptance.
+- **Bots** run as a Node or MCP client, started by cron or by the scheduler of the host. They write only proposals, questions, comments and learned rules, marked `#source-bot`; comments start with `> `. Nothing takes effect without a human's acceptance.
 - **Principles** adapted from Isaac Asimov's Three Laws of Robotics ("Runaround", 1942; *I, Robot*, 1950).
 - **Learned rules** are entries `Learned Rule: …`, effective only once accepted, like Tag definitions written by humans.
 - **Enforcement** is done by clients on every merge; a bot holding the phrase cannot be prevented technically from writing, so the phrase is given only to trusted programs.
@@ -185,7 +184,7 @@ The client logic is in `clients/core/agenda-core.js`, used by the web client (in
 
 ### 6.2 Version and documentation site
 
-A version number and a link to the documentation sit at the bottom left, as in outheis-beta. The version lives in one file (`VERSION`); the build writes it into the web client and names the offline cache after it, which replaces the cache counter that had to be raised by hand. The documentation is the GitHub Pages site of the repository, `outheis-labs.github.io/outheis-agenda` (a site at `outheis-agenda.github.io` would need an organisation of that name), built from the Markdown files into `docs/html/`.
+A version number and a link to the documentation sit at the bottom left. The version lives in one file (`VERSION`); the build writes it into the web client and names the offline cache after it, which replaces the cache counter that had to be raised by hand. The documentation is the GitHub Pages site of the repository, `ergonoi.github.io/ergonoi-agenda`, built from the Markdown files in `site/`.
 
 ## 6.3 Calendar files (15 November 2026)
 
@@ -293,6 +292,14 @@ The interface spec lived in `docs/ui.md` until 0.9.53; its rules are now Part II
 - **0.9.41:** notes up to 3000 characters (before: 500). **0.9.40:** storage and *Show them* in the search. **0.9.43:** anchor on adding, facets with fixed dates. **0.9.44:** facet colours. **0.9.47:** notices go after 30 minutes; the panel has no *Show all*. **0.9.48:** unsaved view changes are dropped. **0.9.52:** view order. **0.9.53:** side panel can be hidden.
 - **0.8.4:** dictation in short sessions, because Safari on iOS answers a second continuous session with silence. **Up to 0.8** the title led back to the list; the view tabs do that.
 
+## 6.11 One name; journal version 3 (29 November 2026)
+
+- **ergonoi only.** The application is *ergonoi Agenda*; the second theme with the former name, its icons, its fonts for Greek letters and the switch in the settings are gone, and the documentation names no other project. The service answers `/health` with `ergonoi-agenda`; the Go module is `github.com/ergonoi/ergonoi-agenda`. Calendar exports carry `PRODID:-//ergonoi//ergonoi-agenda//EN` and UIDs ending in `@ergonoi-agenda`, so a calendar that imported an earlier export gets the entries a second time when it imports a new one.
+- **Version 3 instead of new labels in place.** The labels of the key derivation (8.2) named the former project. Changing them changes every key and account ID, so it is a version of its own: version 3 has the structure of version 2 under labels of its own (`ergonoi-agenda/v3/…`). Version 2 stays readable and writable until its journals are upgraded; its labels remain in the code for that time only, in one table (`LABELS` in `agenda-core.js`, `versions` in the command-line client, two constants in the service).
+- **Same words.** An upgrade to version 3 keeps the words, unlike the upgrade from version 1, which needed new ones because every holder of the words was owner. The owner's devices therefore follow without input, and the codes already given out keep working: the old journal carries a guest pointer for everyone and an ally pointer readable only with the write token (architecture 8.11h). Rejected: new words (every device of every user would have to enter them, and every ally would need a new code from the owner); a version mark in the 16 words of an ally code (it would change a format people write down by hand).
+- **Writes say their version.** The service derives `R` from `W` with the label of the version, so a write of version 3 is marked (`Write3`). A service that does not know it refuses it instead of writing into an account no one can find.
+- **Version 1 removed.** All journals in use had been upgraded to version 2. The browser forgets what is left of version 1, the service refuses its token, and `agenda-cli-v1` and `agenda-cli-v2` are merged into `agenda-cli`, which tries version 3, then 2.
+
 ## 7. Open items and next steps
 
 1. **Node client with MCP tools and a nightly run** on top of the core module (next step).
@@ -300,15 +307,15 @@ The interface spec lived in `docs/ui.md` until 0.9.53; its rules are now Part II
 3. The pickers of 4.3a are tested in Chrome only; behaviour on iOS and Android has to be confirmed by testers.
 4. Proposed and not yet decided: hints per line in the import preview; merging another journal file (keep ids and revisions, try the own phrase first) (calendar import is done, 6.3).
 5. **Private lines, ally codes, read-only access, deleting by the owner** (architecture 8.11e), needed in the medium term, not a priority: from the phrase a private key, an ally secret and a delete token; the account ID combines the fingerprint of the delete token with the read token, so the service tells owner, allies and guests apart without storing anything beyond the file. Ally codes have 16 words (accepted). Names of the levels, chosen because most journals belong to people: *owner* (the phrase), *ally* (may read and write), *guest* (may only read). Key lines, aliases, overlays and add-on lines become private lines in the same file. Existing journals move by conversion and are added again in the clients.
-6. The open issues listed in `architecture.md`, section 10.
+6. The open issues listed in `architecture.md`, section 9.
 7. **To decide:** keep the member tables across restarts (`-members-dir /var/lib/agenda/members` in `deploy/agenda-service.service`) or memory only (default).
-8. **To decide later:** the product name, *οὐθείς Agenda* or *outheis Journal*.
+8. Decided: the product is called *ergonoi Agenda*.
 9. **Proposed, mockup shown:** *Show* in the undo bar, jumping to the entry just added or moved.
 10. **Backups, server:** the service's own (architecture 8.4c, 6.6a). The restic backup of the data directory that was prepared in `deploy/backup/` is dropped: it would keep deleted journals. Further copies on other servers come with several servers (6.4, item 17).
 11. **Backups, users:** the Node client's nightly run also writes the encrypted file of each journal into a folder of the user's choice (cloud drive, NAS), so that copies exist independently of the server.
 12. **Evaluate the experiment** (6.10) after a few weeks of use from saved logs: share of uses in the folded bar, unfolds per day; then adjust weights and half-life, adopt or drop it.
 13. Done: the repository is public, Pages publishes `site/` on every push.
 14. **Calendar, later:** a week view with a time axis (overlapping entries side by side) and moving entries by dragging, once the month view (design contract 26) has proved itself.
-15. **Evaluate the compact layout and the ergonoi theme** (design contract 34) in daily use; adopt them as the default, keep them as options, or drop them.
+15. **Evaluate the compact layout** (design contract 34) in daily use; adopt it as the default, keep it as an option, or drop it.
 16. **Journal identity and aggregators** (architecture 8.11f, 8.11g): a `Journal id` line that survives conversions; aggregators as a bot that mirrors sources into a read-only journal marked by its `Aggregated journal:` lines (not by `Journal type:`, which stays for fixed or mixed dates), one level only (decided: no aggregator of aggregators), duplicates recognised by journal id. Depends on 5 (guest codes) and on the Node client (1).
 17. **Several servers** (6.4): first the home server's address in codes and key lines and a client that talks to several servers; owner signatures before any mirroring; search across servers only with blinded, short-lived entries and lookups through the own server.

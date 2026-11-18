@@ -1,7 +1,6 @@
 # User documentation
 
-The documentation site of ergonoi Agenda. Structure, templates and build follow
-[outheis-docs](https://github.com/outheis-labs/outheis-docs); the content is its own.
+The documentation site of ergonoi Agenda.
 
 ```
 site/

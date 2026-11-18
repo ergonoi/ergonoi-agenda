@@ -2,8 +2,7 @@
 """
 Builds the user documentation of ergonoi Agenda from site/content/ into site/html/.
 
-The structure and the templates follow outheis-docs (https://outheis.com):
-directories are sections, numbered files are pages, index.md of a section comes
+Directories are sections, numbered files are pages, index.md of a section comes
 first, every H2 is a section of the page. English is the base (html/), German is
 built alongside (html/de/); a page without German text is built from the English
 one with a note.
@@ -78,11 +77,11 @@ def title_and_subtitle(md: str) -> tuple:
 def md_to_html(md: str) -> str:
     html = markdown.markdown(md, extensions=["tables", "fenced_code", "attr_list", "toc"],
                              extension_configs={"toc": {"permalink": False}})
-    return re.sub(r"οὐθείς", '<span class="greek">οὐθείς</span>', html)
+    return html
 
 
 def wrap_sections(html: str) -> str:
-    """Every H2 starts a section: heading left, text right (as in outheis-docs)."""
+    """Every H2 starts a section: heading left, text right."""
     html = re.sub(r"<h1[^>]*>.*?</h1>\s*", "", html, count=1, flags=re.S)
     html = re.sub(r"\s*<hr\s*/?>\s*", "\n", html)
     parts = re.split(r"(<h2[^>]*>.*?</h2>)", html, flags=re.S)

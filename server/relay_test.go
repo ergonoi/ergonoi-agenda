@@ -27,11 +27,33 @@ func token() string {
 	return hex.EncodeToString(b)
 }
 
+// ownerAuth sets the headers of the owner of the version 3 journal named by tok: its
+// delete token and write token are derived from tok, so that one string stands for the
+// journal in the tests. Deleting and undeleting prove D, everything else W and D.
+func ownerAuth(req *http.Request, tok string) {
+	d, w := sha([]byte("d"+tok)), sha([]byte("w"+tok))
+	r := readTokenOf(w, readLabelV3)
+	if req.Method == "DELETE" && req.URL.Path == "/journal" || req.URL.Path == "/undelete" {
+		req.Header.Set("Authorization", "Delete "+hex.EncodeToString(d))
+		req.Header.Set(readHashHeader, hex.EncodeToString(sha(r)))
+		return
+	}
+	req.Header.Set("Authorization", "Write3 "+hex.EncodeToString(w))
+	req.Header.Set(fingerprintHeader, hex.EncodeToString(fingerprintOf(d)))
+	req.Header.Set(ownerHeader, hex.EncodeToString(d))
+}
+
+// testAcct is the account ID of the journal named by tok (ownerAuth).
+func testAcct(tok string) string {
+	d, w := sha([]byte("d"+tok)), sha([]byte("w"+tok))
+	return accountID(fingerprintOf(d), sha(readTokenOf(w, readLabelV3)))
+}
+
 func do(t *testing.T, h http.Handler, method, path, tok, body string, hdr map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
+		ownerAuth(req, tok)
 		req.Header.Set(memberHeader, testMember)
 	}
 	for k, v := range hdr {
@@ -73,7 +95,7 @@ func TestAppendGetReplace(t *testing.T) {
 	if r := do(t, h, "GET", "/journal", "", "", nil); r.Code != 401 {
 		t.Fatalf("no token: %d", r.Code)
 	}
-	if r := do(t, h, "GET", "/journal", "ABC", "", nil); r.Code != 401 {
+	if r := doV2(t, h, "GET", "/journal", "Write3 ABC", map[string]string{fingerprintHeader: "00"}, ""); r.Code != 401 {
 		t.Fatalf("bad token: %d", r.Code)
 	}
 	l1, l2 := line(1), line(2)
@@ -169,7 +191,7 @@ func TestForwardedForOnlyFromLoopback(t *testing.T) {
 
 func TestExpireInactive(t *testing.T) {
 	relay, _ := newRelay(t.TempDir())
-	acc, _ := accountOf(token())
+	acc := testAcct(token())
 	relay.Append(acc, []string{line(1)})
 	old := time.Now().AddDate(-6, 0, 0)
 	relay.now = func() time.Time { return old }
@@ -215,7 +237,7 @@ func TestIndexOriginForLinkPreview(t *testing.T) {
 func TestMemberRequired(t *testing.T) {
 	_, h := testServer(t)
 	req := httptest.NewRequest("GET", "/journal", nil)
-	req.Header.Set("Authorization", "Bearer "+token())
+	ownerAuth(req, token())
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
@@ -243,7 +265,7 @@ func TestMembersListed(t *testing.T) {
 func TestMembersPersistOnlyWithDir(t *testing.T) {
 	dir := t.TempDir()
 	m := newMembers(dir)
-	acc, _ := accountOf(token())
+	acc := testAcct(token())
 	m.touch(acc, testMember)
 	m.sweep()
 	if _, err := os.Stat(dir + "/" + acc + ".json"); err != nil {
@@ -264,7 +286,7 @@ func TestHealth(t *testing.T) {
 		t.Fatalf("health: %d %v", rec.Code, rec.Header())
 	}
 	var v map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || v["service"] != "outheis-agenda" || v["version"] == "" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || v["service"] != "ergonoi-agenda" || v["version"] == "" {
 		t.Fatalf("health body: %q", rec.Body.String())
 	}
 	if rec := do(t, h, "POST", "/health", "", "", nil); rec.Code != 405 {

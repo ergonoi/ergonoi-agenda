@@ -1,4 +1,4 @@
-// Package journal reads and appends to an οὐθείς Agenda journal from the command line
+// Package journal reads and appends to an ergonoi Agenda journal from the command line
 // (docs/architecture.md, 8.2–8.4): key derivation, encryption of lines, the relay's
 // interface. It has no state and keeps no key beyond the running process.
 package journal
@@ -32,6 +32,7 @@ type Keys struct {
 	Enc     []byte            // AES-256 key of the ordinary lines
 	Account string            // hex account ID on the relay
 	Auth    map[string]string // headers for reading and appending
+	Member  string            // label of the member ID (architecture 8.4a)
 }
 
 // NormPhrase lower-cases the words, removes accents and joins them with single spaces, as
@@ -93,19 +94,10 @@ func hkdf(ikm []byte, info string, n int) []byte {
 	return out[:n]
 }
 
-// KeysV1 derives the keys of a version 1 journal from its phrase (architecture 8.2):
-// one token proves everything, account = SHA-256(token).
-func KeysV1(phrase string) Keys {
-	master := pbkdf2SHA256([]byte(NormPhrase(phrase)), []byte("outheis-agenda/v1"), 600000)
-	enc, tok := hkdf(master, "enc", 32), hkdf(master, "auth", 32)
-	acc := sha256.Sum256(tok)
-	return Keys{Enc: enc, Account: hex.EncodeToString(acc[:]), Auth: map[string]string{"Authorization": "Bearer " + hex.EncodeToString(tok)}}
-}
-
 // MemberID of this program in a journal (architecture 8.4a): derived from the journal's
 // own key, so that the command line counts as one more user of it.
 func (k Keys) MemberID() string {
-	seed := sha256.Sum256(append([]byte("outheis-agenda/member"), k.Enc...))
+	seed := sha256.Sum256(append([]byte(k.Member), k.Enc...))
 	return hex.EncodeToString(hmacSHA256(seed[:], []byte(k.Account)))
 }
 

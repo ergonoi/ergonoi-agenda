@@ -1,5 +1,5 @@
 {
-  "name": "outheis-agenda-e2e",
+  "name": "ergonoi-agenda-e2e",
   "private": true,
   "type": "module",
   "description": "Browser tests of the web client against a local service and the click dummy",

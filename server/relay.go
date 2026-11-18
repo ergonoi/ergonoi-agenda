@@ -23,7 +23,7 @@ const (
 	// (architecture 8.15): 4 MB of content plus what encryption and its header add.
 	maxClipBytes = 4<<20 + 64<<10
 	// clipTTL is how long a clipboard item stays; the file's modification time is its age.
-	clipTTL = 24 * time.Hour
+	clipTTL      = 24 * time.Hour
 	maxLineBytes = 4096 // decoded size of one encrypted line
 	nonceBytes   = 12
 	tagBytes     = 16
@@ -71,17 +71,6 @@ func parseBody(body []byte) ([]string, error) {
 		return nil, errFormat
 	}
 	return out, nil
-}
-
-// accountOf derives the account name from the token: hex(SHA-256(token bytes)).
-// The token is sent as 64 lowercase hex characters (32 bytes).
-func accountOf(token string) (string, bool) {
-	raw, err := hex.DecodeString(token)
-	if err != nil || len(raw) != 32 || strings.ToLower(token) != token {
-		return "", false
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), true
 }
 
 func etagOf(data []byte) string {

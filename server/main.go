@@ -16,9 +16,8 @@
 //	GET    /health    service name and version, for a connection test; stores nothing
 //	GET    /          web application
 //
-// The account is identified by what the request proves (auth.go): a version 1
-// token ("Authorization: Bearer <64 hex>", account = hex(SHA-256(token))) or a
-// version 2 read, write or delete token (owner, ally, guest; architecture 8.11e).
+// The account is identified by what the request proves (auth.go): a read, write or
+// delete token of a journal of version 2 or 3 (owner, ally, guest; architecture 8.11e).
 // Every request also carries a member ID ("X-Agenda-Member: <64 hex>", members.go).
 // A deleted account answers every request with 410 Gone and {"deleted": day}.
 package main
@@ -38,7 +37,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/outheis-labs/outheis-agenda/clients/web"
+	"github.com/ergonoi/ergonoi-agenda/clients/web"
 )
 
 var (
@@ -470,7 +469,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]string{"service": "outheis-agenda", "version": web.Version()})
+	json.NewEncoder(w).Encode(map[string]string{"service": "ergonoi-agenda", "version": web.Version()})
 }
 
 // securityHeaders limits what the page may load and where it may be framed (audit S5).

@@ -93,8 +93,8 @@ chmod 700 /var/lib/agenda/accounts
 The binary is built from the current state of the repository on a computer with Go ≥ 1.22 and access to the repository, normally your own computer:
 
 ```
-git clone https://github.com/outheis-labs/outheis-agenda.git
-cd outheis-agenda
+git clone https://github.com/ergonoi/ergonoi-agenda.git
+cd ergonoi-agenda
 git pull            # when updating an existing checkout
 ```
 

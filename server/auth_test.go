@@ -17,7 +17,7 @@ type v2 struct{ d, w, r, fp, rh string }
 func newV2() v2 {
 	d, _ := hex.DecodeString(token())
 	w, _ := hex.DecodeString(token())
-	r := readTokenOf(w)
+	r := readTokenOf(w, readLabelV2)
 	return v2{
 		d:  hex.EncodeToString(d),
 		w:  hex.EncodeToString(w),
@@ -127,22 +127,43 @@ func TestV2HeadersRequired(t *testing.T) {
 	}
 }
 
-func TestV1StillWorks(t *testing.T) {
+// Version 3 writes say so; the same write token under the other scheme names another account.
+func TestV3Write(t *testing.T) {
 	relay, _ := newRelay(t.TempDir())
 	h := newServer(relay, newMembers("")).mux()
-	tok := token()
-	if rec := do(t, h, "POST", "/append", tok, line(1), nil); rec.Code != 204 {
-		t.Fatalf("v1 append: %d", rec.Code)
+	d, _ := hex.DecodeString(token())
+	w, _ := hex.DecodeString(token())
+	r := readTokenOf(w, readLabelV3)
+	fp := map[string]string{fingerprintHeader: hex.EncodeToString(fingerprintOf(d))}
+	if rec := doV2(t, h, "POST", "/append", "Write3 "+hex.EncodeToString(w), fp, line(1)); rec.Code != 204 {
+		t.Fatalf("v3 append: %d", rec.Code)
 	}
-	if rec := do(t, h, "DELETE", "/journal", tok, "", nil); rec.Code != 204 {
-		t.Fatalf("v1 delete: %d", rec.Code)
+	if rec := doV2(t, h, "GET", "/journal", "Read "+hex.EncodeToString(r), fp, ""); rec.Code != 200 || rec.Body.Len() == 0 {
+		t.Fatalf("v3 guest read: %d %d", rec.Code, rec.Body.Len())
+	}
+	if rec := doV2(t, h, "GET", "/journal", "Write "+hex.EncodeToString(w), fp, ""); rec.Code != 200 || rec.Body.Len() != 0 {
+		t.Fatalf("v2 scheme reached the v3 journal: %d %d", rec.Code, rec.Body.Len())
+	}
+	if rec := doV2(t, h, "DELETE", "/journal", "Delete "+hex.EncodeToString(d), map[string]string{readHashHeader: hex.EncodeToString(sha(r))}, ""); rec.Code != 204 {
+		t.Fatalf("v3 delete: %d", rec.Code)
+	}
+}
+
+func TestBearerRefused(t *testing.T) {
+	relay, _ := newRelay(t.TempDir())
+	h := newServer(relay, newMembers("")).mux()
+	if rec := doV2(t, h, "POST", "/append", "Bearer "+token(), nil, line(1)); rec.Code != 401 {
+		t.Fatalf("version 1 token: %d, want 401", rec.Code)
 	}
 }
 
 func TestReadTokenDerivation(t *testing.T) {
 	// Fixed vector, so that clients can check their implementation.
 	w, _ := hex.DecodeString("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
-	if got := hex.EncodeToString(readTokenOf(w)); got != "1abf8e051a666ee4556dc7802b26ea8ccbdba10e5b7933a822e3aabd13b50698" {
+	if got := hex.EncodeToString(readTokenOf(w, readLabelV2)); got != "1abf8e051a666ee4556dc7802b26ea8ccbdba10e5b7933a822e3aabd13b50698" {
+		t.Fatal(got)
+	}
+	if got := hex.EncodeToString(readTokenOf(w, readLabelV3)); got != "2a0b385953d1d4c1576b1029952c409c65be6480d4ccbd30c122df6f6498b4df" {
 		t.Fatal(got)
 	}
 }
@@ -151,7 +172,7 @@ func TestAccountVector(t *testing.T) {
 	// Fixed values, checked by the client tests (clients/core/test/keys.test.mjs).
 	d, _ := hex.DecodeString("202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")
 	w, _ := hex.DecodeString("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
-	acc := accountV2(fingerprintOf(d), sha(readTokenOf(w)))
+	acc := accountID(fingerprintOf(d), sha(readTokenOf(w, readLabelV2)))
 	if fmt.Sprintf("%x", fingerprintOf(d)) != "72dbb7336c76780023f83d" || acc != "672c022ed6a8b8533441efe1735fe3b86a2b3684ec5262f6ddb6ce31c890cefb" {
 		t.Fatal(acc)
 	}

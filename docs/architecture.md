@@ -1,7 +1,6 @@
 # Agenda Architecture — Item Grammar and Tag Specification
 
 Status: draft, 2026-11-14
-Reference implementation: outheis-beta v0.2.52 (`core/agenda_store.py`, `agents/agenda.py`, `agents/data.py`)
 This document contains no user data. Everything user-specific is held by the user: the account phrase, the journal (and through it the facet and topic vocabulary), and settings, in the human directory or browser storage (8.9). The service stores only encrypted files it cannot read (8.1).
 
 ---
@@ -160,9 +159,9 @@ Facet and topic values are not configured anywhere. The vocabulary of a dimensio
 
 ### 3.7 Journal version
 
-The version of the app and of the service binary is the content of `VERSION` (0.2.0 since the note of 2.4, 0.3.0 since several facets, 3.3, 0.4.0 since date binding and exceptions of series, 4.4b and 5.5; 0.5.0 since `#anchor` and the kinds `event`, `task`, `memo`, 5.5 and 5.6; 0.6.0 since journals of version 2, 8.11e). A journal records the format it needs with a line `Journal version: <x.y.z>`:
+The version of the app and of the service binary is the content of `VERSION` (0.2.0 since the note of 2.4, 0.3.0 since several facets, 3.3, 0.4.0 since date binding and exceptions of series, 4.4b and 5.5; 0.5.0 since `#anchor` and the kinds `event`, `task`, `memo`, 5.5 and 5.6; 0.6.0 since journals of version 2, 8.11e; 0.9.55 since journals of version 3, 8.11h). A journal records the format it needs with a line `Journal version: <x.y.z>`:
 
-- The line is written by a client when a journal first uses a feature that older clients would misread; for the note (2.4) that is 0.2.0, for `#type`, `#skip` and `Journal type:` 0.4.0, for `#anchor` and `#type-event/-task/-memo` 0.5.0, for journals of version 2 and for journals whose key lines hold ally, guest or handover codes (which older clients would take for phrases) 0.6.0. It is not raised with every release, so that a client is not held back by updates that did not change the format.
+- The line is written by a client when a journal first uses a feature that older clients would misread; for the note (2.4) that is 0.2.0, for `#type`, `#skip` and `Journal type:` 0.4.0, for `#anchor` and `#type-event/-task/-memo` 0.5.0, for journals of version 2 0.6.0, for journals of version 3 and for journals whose key lines hold their codes 0.9.55. It is not raised with every release, so that a client is not held back by updates that did not change the format.
 - A client whose own version is lower than the journal's only reads the journal: it fetches and shows it, but sends nothing to it, and asks the user to reload the page to update. Local changes stay in its working copy.
 - Of several open version lines the highest applies.
 
@@ -295,7 +294,7 @@ Set only when the input is genuinely ambiguous (recognition error that cannot be
 
 ### 4.10a `#source-<origin>` — who wrote the entry
 
-`human`, `bot` or `mixed`, as in outheis-beta. `bot`: written by a program on its own (a proposal, a question, a learned rule); `mixed`: proposed by a program and accepted by a human. Absent means `human`. Set by clients and bots, never removed by hand except to take over an entry. Rules for bots: 8.12.
+`human`, `bot` or `mixed`. `bot`: written by a program on its own (a proposal, a question, a learned rule); `mixed`: proposed by a program and accepted by a human. Absent means `human`. Set by clients and bots, never removed by hand except to take over an entry. Rules for bots: 8.12.
 
 ### 4.10b `#ref-<snowflake>` — reference to another entry
 
@@ -422,7 +421,7 @@ Call the supplier about the delivery date, callback pending #facet-work #date-20
 
 ### 6.4 Compaction
 
-Compaction, once a day, and the taking up of lines without id (below) are the only processes that rewrite the file. Both are performed by a client of the owner (in version 1 by any client; in version 2 the service accepts a replace only with the owner's proof, 8.11e), with a conditional replace:
+Compaction, once a day, and the taking up of lines without id (below) are the only processes that rewrite the file. Both are performed by a client of the owner (the service accepts a replace only with the owner's proof, 8.11e), with a conditional replace:
 
 1. Collapse each `#id` to its entry with the highest `#rev`.
 2. Remove items whose `#done` date is older than the retention period (default: 90 days, a client setting, 8.5); tombstones of moved entries after 30 days (8.11d).
@@ -434,7 +433,7 @@ With logging on, the client writes what it did to the local log: lines before an
 
 ### 6.4a Deleted on the server
 
-Since 0.9.18 a deletion by the owner is answered with `410 Gone` (8.4b): every browser then removes its copy and its backups. What follows applies when the file is gone without that answer, for instance because the administrator removed it. A journal that had content and comes back empty from the server was deleted there. Every browser keeps its last state, shows it, and writes nothing into the journal, not even meta lines, so that the deletion is not undone by accident. A notice says so; the journal dialog explains it. Whoever may write the journal (in version 1 every holder of the phrase, in version 2 owner and allies) is offered *Restore on the server*: the browser writes its last state back, every stored line with its id and revision, the lines it cannot read unchanged. The other browsers then see the journal again and add what they have that is missing, by the usual synchronisation; nothing is doubled. *Remove from my journals* takes it out of the browser instead. That any writer can restore a deleted journal is intended: in an asynchronous system every copy is a backup. A journal is gone for good only when nobody restores it, or after *Stop sharing* (8.11b), which makes the old codes void.
+Since 0.9.18 a deletion by the owner is answered with `410 Gone` (8.4b): every browser then removes its copy and its backups. What follows applies when the file is gone without that answer, for instance because the administrator removed it. A journal that had content and comes back empty from the server was deleted there. Every browser keeps its last state, shows it, and writes nothing into the journal, not even meta lines, so that the deletion is not undone by accident. A notice says so; the journal dialog explains it. Whoever may write the journal (owner and allies) is offered *Restore on the server*: the browser writes its last state back, every stored line with its id and revision, the lines it cannot read unchanged. The other browsers then see the journal again and add what they have that is missing, by the usual synchronisation; nothing is doubled. *Remove from my journals* takes it out of the browser instead. That any writer can restore a deleted journal is intended: in an asynchronous system every copy is a backup. A journal is gone for good only when nobody restores it, or after *Stop sharing* (8.11b), which makes the old codes void.
 
 **Vanished lines.** An open entry may leave the file only through a newer revision, and a closed one by compaction. If an open entry vanishes otherwise, the file was shortened on the server, by the administrator or by a faulty client of the owner. The client keeps what vanished, says so, and offers whoever may write *Restore these lines* (appending them again, with their ids and revisions) or *Let them go*. Lines that come back from another browser are no longer counted as missing. Lines the client cannot read are not compared, since compaction encrypts them anew.
 
@@ -572,19 +571,12 @@ An account is defined by a phrase of **eight words**, drawn at random by the fir
 
 Eight words are chosen because they can be copied by hand onto any device, including computers without a camera; no QR code is required.
 
-Derivation (every client computes the same values):
+Derivation: the phrase is normalised (lowercase, accents removed by NFKD without combining marks, single spaces) and stretched with PBKDF2-HMAC-SHA256 (600000 iterations, a fixed salt per version); from the result HKDF-SHA256 derives the keys of the levels of access, owner, ally and guest (8.11e). Every client computes the same values.
 
-```
-phrase  = the eight words, lowercase, accents removed (NFKD without combining marks), separated by single spaces
-master  = PBKDF2-HMAC-SHA256(phrase, salt = "outheis-agenda/v1", iterations = 600000, length = 32)
-K_enc   = HKDF-SHA256(master, salt = empty, info = "enc",  length = 32)   # never leaves the client
-token   = HKDF-SHA256(master, salt = empty, info = "auth", length = 32)   # sent to the service as 64 lowercase hex digits
-account = hex(SHA-256(token))                                             # computed by the service
-```
-
-- The three values are separated so that nothing the service receives allows decryption: the service sees `token`, stores only `account`, and never sees `K_enc` or `master`.
+- The values are separated so that nothing the service receives allows decryption: the service sees tokens it can check, stores only the account ID, and never sees a key.
 - PBKDF2 instead of a memory-hard function: the phrase is random with 88 bits, so the cost factor only adds a margin; PBKDF2 is available natively in browsers (WebCrypto) and in Go without additional libraries.
 - A fixed salt is acceptable for the same reason: precomputation over a space of 2^88 phrases is infeasible.
+- The labels (salt, HKDF infos, the label of the read token) name the version of the derivation. Version 3 is the current one; version 2 remains readable and writable until its journals are upgraded (8.11h). Version 1, a single token for everything, is no longer supported (since 0.9.55).
 
 ### 8.3 Stored file
 
@@ -600,28 +592,28 @@ The file is complete in itself: given the file and the phrase, any client can re
 
 ### 8.4 Service interface
 
-The account is identified by what a request proves; the service stores nothing for this beyond the file. Two derivations are accepted side by side, so that journals can be converted from the first to the second (8.11e):
+The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2 and 3 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:
 
-| Version | Header | Account ID | Allows |
+| Level | Header | Account ID | Allows |
 |---|---|---|---|
-| 1 | `Authorization: Bearer <token>` | `SHA-256(token)` | everything |
-| 2, owner | `Authorization: Delete <D>` and `X-Agenda-Read-Hash: <SHA-256(R)>` | `SHA-256( F ‖ SHA-256(R) )`, `F` = the first 11 bytes of `SHA-256(D)` | deleting |
-| 2, ally | `Authorization: Write <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R = HMAC-SHA256(W, "outheis-agenda/read")` | reading, appending, replacing |
-| 2, guest | `Authorization: Read <R>` and `X-Agenda-Fingerprint: <F>` | as above | reading, including `GET /members` |
+| owner | `Authorization: Delete <D>` and `X-Agenda-Read-Hash: <SHA-256(R)>` | `SHA-256( F ‖ SHA-256(R) )`, `F` = the first 11 bytes of `SHA-256(D)` | deleting |
+| ally, version 3 | `Authorization: Write3 <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R = HMAC-SHA256(W, "ergonoi-agenda/v3/read")` | reading, appending, replacing |
+| ally, version 2 | `Authorization: Write <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R` derived with the read label of version 2 | reading, appending, replacing |
+| guest | `Authorization: Read <R>` and `X-Agenda-Fingerprint: <F>` | as above | reading, including `GET /members` |
 
-Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes, 22 hex digits. A request for an action its level does not allow is answered `403`; a request without valid values, `401`. A version 1 token cannot address a version 2 account, since it would have to be the 64 bytes hashed there. Test vectors: `W = 00 01 … 1f` gives `R = 1abf8e05…13b50698`; with `D = 20 21 … 3f`, `F = 72dbb733…23f83d` and the account `672c022e…c890cefb` (`server/auth_test.go`, `clients/core/test/keys.test.mjs`).
+Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes, 22 hex digits. A request for an action its level does not allow is answered `403`; a request without valid values, `401`; a version 1 token (`Bearer`) is refused. Test vectors: `W = 00 01 … 1f` gives `R = 2a0b3859…6498b4df` in version 3 and `R = 1abf8e05…13b50698` in version 2; with `D = 20 21 … 3f`, `F = 72dbb733…23f83d`, and the account of version 2 `672c022e…c890cefb` (`server/auth_test.go`, `clients/core/test/keys.test.mjs`).
 
 | Endpoint | Function |
 |---|---|
 | `POST /append` | body: one or more encrypted lines; appended in one write; creates the account on first use; returns the new `ETag` |
 | `GET /journal` | the file as stored; `ETag` = hash of the file; supports `If-None-Match` |
 | `PUT /journal` | replaces the file; requires `If-Match: <ETag>`; answers `412` if the file changed since (compaction, 8.5) |
-| `DELETE /journal` | deletes the account (version 2: the owner's delete token only); for 7 days it can be undone (8.4b) |
+| `DELETE /journal` | deletes the account (the owner's delete token only); for 7 days it can be undone (8.4b) |
 | `POST /undelete` | undoes a deletion within those 7 days (the owner's delete token) |
 | `GET /backups` | `{"backups":[{"slot","time","size"}]}`: the daily copies of the journal, newest first (8.4c) |
 | `GET /backups/<n>` | the copy in place `n`, as stored |
 | `GET /members` | the member IDs (first 16 hex characters) that used the journal, each with its last use, and since when the service counts (8.4a) |
-| `GET /health` | `{"service":"outheis-agenda","version":"…"}`, no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
+| `GET /health` | `{"service":"ergonoi-agenda","version":"…"}`, no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
 | `GET /` | web application |
 
 A deleted account answers every request with `410 Gone` and `{"deleted":"<day>","restorable":…,"until":"<time>"}`, except a repeated `DELETE`, the owner's `POST /undelete`, and, once the deletion is final, the owner's first write, which starts the account anew.
@@ -667,7 +659,7 @@ The owner can name further servers for a journal, one meta line each: `Server: <
 
 Everyone who shares a journal uses its token, so the service cannot tell people apart. To give whoever holds a journal an idea of who else uses it, every request carries a member ID:
 
-- **Member ID** = HMAC-SHA256 over the journal's account ID (hex), keyed with SHA-256 of `"outheis-agenda/member"` followed by the enc key of the person's own default journal. The service never sees that key. The ID is the same on all devices of a person, different for every journal, and it cannot be traced to the person's account or to anything about the journal (whose name the service does not know anyway).
+- **Member ID** = HMAC-SHA256 over the journal's account ID (hex), keyed with SHA-256 of a label followed by the enc key of the person's own default journal; the label is `ergonoi-agenda/v3/member` while the default journal is of version 3, and that of version 2 while it is of version 2. The service never sees that key. The ID is the same on all devices of a person, different for every journal, and it cannot be traced to the person's account or to anything about the journal (whose name the service does not know anyway).
 - **Service.** Per journal it keeps the member IDs with the minute of their last use (reads of a non-empty journal and writes), at most 200, dropped after 30 days without use. By default only in memory: after a restart the count starts anew, and `GET /members` says since when. With `-members-dir <dir>` the tables are also written there (one file per journal, every minute when changed) and read back at start. The full ID is never returned, only its first 16 hex characters.
 - **Anonymous member ID.** 64 zeros: a client that only looks whether a journal exists, before the person has decided to use it (setup, design contract 29), sends it; the service serves the request but does not count it.
 - **Client.** The journal dialog shows "You and n other people, counted since …" with the last use of each; the own ID is recognised, the others are not named.
@@ -734,7 +726,7 @@ Prerequisites: DNS record pointing to the server; ports 80 and 443 open.
 
 ### 8.9 Human directory
 
-As in outheis (`~/.outheis/human/`), every user-specific file on a computer lives in one directory, the human directory. With the relay design, the service holds no human directory; it holds only encrypted files it cannot read (8.8). The human directory exists on the user's computers, for clients that run outside a browser (MCP module, command-line tools):
+Every user-specific file on a computer lives in one directory, the human directory. With the relay design, the service holds no human directory; it holds only encrypted files it cannot read (8.8). The human directory exists on the user's computers, for clients that run outside a browser (MCP module, command-line tools):
 
 Location: flag `-human`, else environment variable `AGENDA_HUMAN_DIR`, else `./human` relative to the working directory. A visible directory, not below a dot directory.
 
@@ -777,7 +769,7 @@ The complete interface specification is the design contract, `design/index.html`
 - Every change is an edit of the working copy (7.7) and is synchronised in the background shortly afterwards.
 - **Hierarchy.** Date and time ("when") are shown above the text in semi-bold, overdue in Scarlet Fire; inside the groups *Today* and *Tomorrow* only the time is shown. The item text leads (larger, medium weight); tags are secondary (smaller, muted) and start at one third of the item width. Tags are always displayed in the canonical order (3.2), the same order as in the stored line, so each tag has a fixed place; the `+` chip comes last.
 - **Ergonomics.** All touch targets are at least 44 px high; text and chips are sized for phone use. On narrow screens, date and time move above the item text.
-- **Visual identity.** Follows the outheis web interface: white surfaces, thin structural lines (0.5 px), no grey fills, colour only where it carries meaning; colours from the outheis colour system (`outheis-beta/webui/assets/colors.md`), typeface IBM Plex Sans, self-hosted (embedded in the page). Primary actions in Dark Amethyst; urgency (`action:now`, overdue) in Scarlet Fire; `review` and pending sync in Amber Flame; in-sync state in Teal.
+- **Visual identity.** The design contract (`design/index.html`) governs colours, type, lines and controls: white surfaces, thin structural lines, colour only where it carries meaning, typefaces self-hosted and embedded in the page.
 - **Facet colours** are assigned in order of first use (3.4). Shown as a bar at the left edge of each item and as a dot in the facet chip.
 
 ### 8.11 Several journals and shared journals
@@ -824,9 +816,9 @@ F       = the first 11 bytes of SHA-256(D)     (fingerprint, not secret)
 account = SHA-256( F ‖ SHA-256(R) )
 ```
 
-- `master = PBKDF2-HMAC-SHA256(phrase, salt = "outheis-agenda/v2", 600000)`, as 8.2 with a new salt; `P`, `D` (32 bytes) and `M` (11 bytes) = HKDF-SHA256(master, info `outheis-agenda/v2/private`, `…/delete`, `…/ally`); `K`, `W` = HKDF-SHA256(M, info `outheis-agenda/v2/enc`, `…/write`); `R = HMAC-SHA256(W, "outheis-agenda/read")`. Each step is one-way: `M` gives neither `P` nor `D`, `R` does not give `W`, `F` does not give `D`.
+- `master = PBKDF2-HMAC-SHA256(phrase, salt = "ergonoi-agenda/v3", 600000)`; `P`, `D` (32 bytes) and `M` (11 bytes) = HKDF-SHA256(master, info `ergonoi-agenda/v3/private`, `…/delete`, `…/ally`); `K`, `W` = HKDF-SHA256(M, info `ergonoi-agenda/v3/enc`, `…/write`); `R = HMAC-SHA256(W, "ergonoi-agenda/v3/read")`. Version 2 has the same structure under the labels with which its journals were created (`clients/core/agenda-core.js`, `LABELS`). Each step is one-way: `M` gives neither `P` nor `D`, `R` does not give `W`, `F` does not give `D`.
 - **Reading** sends `R` and `F`; the service computes the account ID from both. **Appending** sends `W` (from which the service computes `R`) and `F`. **Replacing** the whole file sends in addition `X-Agenda-Owner: <D>`; the service accepts it only if the fingerprint of `D` is `F`. So an ally can only append: it cannot shorten the journal or drop the owner's private lines (audit S2). **Deleting** sends `D` itself and `SHA-256(R)`. The headers are in 8.4. `F` has 88 bits: finding another `D` with the same fingerprint takes about 2^88 hash computations.
-- **Ally code:** `M ‖ F`, 176 bits, written as 16 words (11 bits each, no checksum) of the list chosen on the device; the same code can be written in every list, and a client reads it in the first list (English first) that holds all its words. **Guest code:** `g1.` followed by base64url of `K ‖ R ‖ F` (75 bytes), for a link or a QR code. Eight words are the phrase of a version 1 or 2 journal: with a known journal id the id decides; when a journal is added, a version 2 journal is recognised by its file on the service (it is never empty). While version 2 is tested, new journals are version 1 unless *Version 2* is ticked when creating one (a switch in the *Add journal* dialog); *Stop sharing* keeps the version of the journal it replaces.
+- **Ally code:** `M ‖ F`, 176 bits, written as 16 words (11 bits each, no checksum) of the list chosen on the device; the same code can be written in every list, and a client reads it in the first list (English first) that holds all its words. **Guest code:** `g3.` (version 3) or `g1.` (version 2) followed by base64url of `K ‖ R ‖ F` (75 bytes), for a link or a QR code. **Handover code** (8.11i): `h3.` or `h1.` by the same rule. The words of a phrase or an ally code name a journal of version 3 and one of version 2: with a known journal id the id decides; when a journal is added, the service decides, version 3 first (a journal is never empty, it holds at least its name). New journals are of version 3, also those that *Stop sharing* and handing over make.
 
 | Level | Holds | Can | Code |
 |---|---|---|---|
@@ -838,7 +830,7 @@ account = SHA-256( F ‖ SHA-256(R) )
 - **Key lines hold ally codes.** A journal someone else gave the user is entered with what was given (an ally code or a guest code), never with its phrase: the user never holds more than was given. Journals the user created are entered with their phrase, so that every device of the user is their owner.
 - **Deleting** is offered only where the phrase is held, and the service refuses it to everyone else; the role `own` (8.11a) then follows from the keys instead of being a mark.
 
-**Operations by level.** What each level can do with a journal of version 2; "client" means the web client offers it, "server" that the service enforces it. Whoever holds a code can pass it on: an ally can give the ally code and the guest code, a guest the guest code; this cannot be prevented.
+**Operations by level.** What each level can do with a journal; "client" means the web client offers it, "server" that the service enforces it. Whoever holds a code can pass it on: an ally can give the ally code and the guest code, a guest the guest code; this cannot be prevented.
 
 | Operation | Owner | Ally | Guest | Enforced by |
 |---|---|---|---|---|
@@ -859,15 +851,13 @@ account = SHA-256( F ‖ SHA-256(R) )
 | Delete the journal on the server | yes | no | no | server (`D`) |
 | Remove the journal from one's own list | yes | yes | yes | client, local |
 
-For version 1 every holder of the phrase is owner. Upgrading (8.11h) is offered to the user who created the journal.
+Upgrading a journal of version 2 (8.11h) is offered to its owner.
 
 **When the owner is gone.** Allies keep everything except the private lines, deleting, *Stop sharing* and handing over; the journal stays fully usable. Deleting is then left to the administrator of the server, who can remove the file `<account>.enc`. Every browser then keeps the last state and writes nothing; owner and allies can restore the journal from it (6.4a).
 
-**State of the implementation (since 0.6.0, merged from the branch `accounts-v2`).** Done: the service (8.4) and, in the web client, the derivation, ally and guest codes (*Ally code* and *Guest code* in the journal dialog, as text and QR code; added through *Add journal* or by scanning), the requests of each level, a guest's journal only read (no sending, no compaction, entries not editable, not offered as a place for new entries; touching one of its entries, or the Text tab, says *You read this journal as a guest; it cannot be changed here*), deleting and *Stop sharing* only for the owner, new accounts and new journals of version 2, version 1 still on request (*Add journal → Create*, a box for people with clients before 0.6.0). Private lines: done (encrypted with `P` in version 2 journals; read with the journal key first, then with `P`; an ally's or guest's client keeps them unread and unchanged, also when compacting, and logs them instead of showing a notice). They take effect once the default journal, which holds them, is version 2. `Journal id` (8.11f): written in version 2 journals by the first client that may write; of several, the one with the smallest entry id holds; not yet in version 1 journals, whose released clients would show the line. References still use the account-derived id. Upgrade of version 1 journals: done (8.11h). Journal version: 0.6.0 for version 2 journals (3.7).
+**State of the implementation.** Done since 0.6.0: the service (8.4) and, in the web client, the derivation, ally and guest codes (*Ally code* and *Guest code* in the journal dialog, as text and QR code; added through *Add journal* or by scanning), the requests of each level, a guest's journal only read (no sending, no compaction, entries not editable, not offered as a place for new entries; touching one of its entries, or the Text tab, says *You read this journal as a guest; it cannot be changed here*), deleting and *Stop sharing* only for the owner. Private lines: encrypted with `P`; read with the journal key first, then with `P`; an ally's or guest's client keeps them unread and unchanged, also when compacting, and logs them instead of showing a notice. `Journal id` (8.11f): written by the first client that may write; of several, the one with the smallest entry id holds. References still use the account-derived id. Since 0.9.55 new accounts and journals are of version 3, journals of version 1 are no longer read, and journals of version 2 are upgraded by their owners (8.11h).
 
-**Conversion.** The derivation of `K`, `W` and the account ID changes, so existing journals move once into a new account, as *Stop sharing* (8.11b) already does: the content with ids and revisions (and its `Journal id`, 8.11f) is written into a new journal under the new derivation, the old account is deleted on the server, the clients add the new journal again. In the default journal, key lines and the other private lines become private lines on the way; whoever had its phrase loses access to them with the old account. Phrases the user already handed out with it cannot be taken back; the conversion offers to convert those journals too. The journal version (3.7) marks the new derivation.
-
-### 8.11f Journal identity (version 2 journals)
+### 8.11f Journal identity
 
 The account ID identifies the file, not the journal: it changes with every conversion and *Stop sharing*, and nobody can compute it without the keys. A journal therefore gets an identity of its own, as a line in it:
 
@@ -875,7 +865,7 @@ The account ID identifies the file, not the journal: it changes with every conve
 Journal id: <uuid> #type-meta
 ```
 
-- Written by the first client that may write and finds none (in practice right after a journal is created); for now only in version 2 journals. If two clients write one at the same time, the one with the smaller entry id holds, as for duplicate definitions (3.4).
+- Written by the first client that may write and finds none (in practice right after a journal is created). If two clients write one at the same time, the one with the smaller entry id holds, as for duplicate definitions (3.4).
 - Carried along by every conversion and *Stop sharing*: the journal keeps its identity when it moves to a new account.
 - Not secret: knowing it gives no access.
 - References to a journal (overlays 8.11c, tombstones 8.11d, `name@journal`, aggregators 8.11g) use it instead of the account ID once it exists.
@@ -945,29 +935,29 @@ An entry lives in one journal only. Moving it keeps its `#id` (references and ov
 - Saved filters, the order of the facet bar and the experiment's scores (decisions 6.10) follow the facet to its new journal. A facet that an overlay of the user uses (8.11c) cannot be moved until that overlay is changed.
 - A preview names what moves, what stays and loses the facet, and that whoever shares only the old journal will no longer see the entries. One step to undo, as long as nothing has been synchronised since.
 
-### 8.11h Upgrade from version 1 to version 2
+### 8.11h Upgrade from version 2 to version 3
 
-A journal of version 1 is upgraded by copying it into a new journal of version 2. The new journal gets new words: whoever knows the old ones, because the journal was shared with them, is not its owner, and gets access only through a code the owner passes on (8.11e).
+Version 3 changes only the labels of the derivation (8.2, 8.11e); the structure, the codes and the service are the same. A journal of version 2 is upgraded by copying it into the journal that its own words give in version 3. The words stay the same, and so does every code given out: each device that reads the old journal finds the new one at the level it held.
 
-- **Who.** The journal dialog offers *Upgrade to version 2* to the owner of a version 1 journal: the default journal, and journals the user created (`own`). For journals shared with the user it is not offered. A modified client could still copy a shared journal; it would only get what it can read anyway, and no access to the owner's new journal.
-- **Copy.** Every stored line goes to the new journal with its id and revision, closed entries included; the client checks that the server holds them all before anything else changes. Private lines (8.11e) are encrypted with `P` there, among them the key lines of the default journal, which in version 1 every holder of its words can read.
-- **Pointer.** The old journal gets one line, `Journal upgraded: <guest code> #type-meta`, and is otherwise unchanged. It is encrypted with the old journal key, so exactly those who know the old words can read it, and it gives them only reading. Clients of version 0.5.0 do not show it and go on using the old journal.
-- **Opening with the old words.** A client that reads a version 1 journal with a pointer puts the new journal in its place: if the journal list of the account holds a key for it (the owner's other devices), with that key; otherwise as guest, with a notice. In the journal dialog of a journal read as guest, *Ally code or phrase of this journal* takes a stronger code; it must open the same journal. Other devices of the account take the new code over from the key line. Where the journal list holds several keys for one journal, the strongest counts (phrase, then ally code, then guest code), and a device takes a key over only if it opens more than the one it has: nobody is ever set back. A device whose default journal is still the old one of an upgraded account does not take journals as guest; it waits until the new words of the default journal are entered, since the keys of the new journals lie there.
-- **The default journal.** Upgrading it makes the new journal the default journal of the device; the old one is kept as an upgraded journal of the account. Another device of the account sees the pointer in its default journal and asks for the new words, in the dialog of the default journal; until they are entered there, what it writes in the old journal is carried over by the device that upgraded. As the member ID (8.4a) is derived from the key of the default journal, it changes with the upgrade: in the counts of members, the same person appears once more for up to 30 days.
-- **Carrying over.** The old journal stays on the server, hidden, and is read at every synchronisation. What the new journal lacks is appended there: of every entry the current line, when its id is missing in the new journal or has an older revision there. Entries that compaction would drop are left out, so that they do not come back every day; lines without id are given one in the old journal first (6.4). So an upgrade can be repeated at any time without doubling anything, and what clients of version 1 still write arrives in the new journal.
-- **Forgotten words.** As long as the old journal is on the server, its old words still give the content: `agenda-cli` (or `agenda-cli-v1`) prints the old journal with them, and its line `Journal upgraded: <guest code>` gives the guest code, with which `agenda-cli` prints the new journal as well; the lines can then be appended to a fresh journal (`agenda-cli <server> add -strip-ids`). Deleting the old journal ends this way back; whoever relies on it keeps the old journal, or deposits the new words.
-- **End.** The dialog of the new journal shows who still uses the old one (8.4a), and offers its owner to delete it on the server. With it the pointer goes.
+- **Who.** The owner: the journal dialog offers *Upgrade to version 3*, and *Settings → Data → Journals* names the journals of version 2 here and offers to upgrade all the user owns, further journals first, the default journal last. Allies and guests cannot upgrade; their owner does.
+- **Copy.** Every stored line goes to the new journal with its id and revision, closed entries included; the client checks that the server holds them all before anything else changes. Private lines are encrypted with the new `P`.
+- **Pointers.** The old journal gets two lines. `Journal upgraded: <guest code of the new journal> #type-meta`, encrypted with the old journal key, is read by everyone who reads the old journal. `Journal upgraded for allies: <ally code of the new journal> #type-meta` is encrypted with a key derived from the old write token (`HKDF(W, "ergonoi-agenda/v3/upgrade")`), which the owner and the allies hold and guests do not.
+- **Following.** A client that reads a journal of version 2 with a pointer puts the new journal in its place at the level it held: the owner's devices derive its keys from the words, allies take its ally code from their pointer, guests its guest code. The old journal is kept as an upgraded journal of the account, hidden; references to it (overlays, aliases, facet keys) follow the new one. The default journal comes first: a device whose default journal has a pointer sends what it wrote there, then makes the new journal its default, with no words to enter; the further journals follow at the next synchronisation. As the member ID (8.4a) is derived from the key of the default journal, it changes with the upgrade: in the counts of members, the same person appears once more for up to 30 days.
+- **Carrying over.** The old journal stays on the server and is read at every synchronisation. What the new journal lacks is appended there: of every entry the current line, when its id is missing in the new journal or has an older revision there; private lines only by the owner. Entries that compaction would drop are left out, so that they do not come back every day; lines without id are given one in the old journal first (6.4). So an upgrade can be repeated at any time without doubling anything, and what clients that have not updated still write arrives in the new journal.
+- **Opening with the words.** Words and ally codes are tried for version 3 first, then for version 2 (`keysFromCode`); a device set up with the words after the upgrade therefore opens the new journal directly. `agenda-cli` tries them in the same order.
+- **End.** The dialog of the new journal shows who still uses the old one (8.4a), and offers its owner to delete it on the server. With it the pointers go. Once no journal of version 2 is in use, version 2 can be removed from the clients and the service, as version 1 was.
+- **Version 1** (until 0.9.54): its journals were upgraded to version 2 with new words; a browser forgets what is left of them, and the service refuses their token.
 
 ### 8.11i Handing a journal over to another owner
 
-Owner is whoever knows the words of a journal of version 2; whoever only passes them on stays owner. A journal is therefore handed over by copying it under words that only the new owner knows.
+Owner is whoever knows the words of a journal; whoever only passes them on stays owner. A journal is therefore handed over by copying it under words that only the new owner knows.
 
-- **Handover code.** In the dialog of a further journal of version 2, its owner is offered *Hand over to someone else*. The client makes a secret `T`, keeps it as a private line of the default journal, `Journal handover: <journal id> <T> #type-meta`, and shows the handover code: `"h1." + base64url(M ‖ F ‖ T)`, that is the ally secret of the journal (8.11e) and `T`, as text and QR code.
+- **Handover code.** In the dialog of a further journal, its owner is offered *Hand over to someone else*. The client makes a secret `T`, keeps it as a private line of the default journal, `Journal handover: <journal id> <T> #type-meta`, and shows the handover code: `"h1." + base64url(M ‖ F ‖ T)`, that is the ally secret of the journal (8.11e) and `T`, as text and QR code.
 - **Taking over.** The new owner enters the code under *Add journal*, or, without a journal of their own yet, in the setup under *Take over a journal*; then the journal becomes their default journal. Their client makes new words, copies every line it can read with the ally keys into a new journal under them, ids, revisions and closed entries included, and checks that the server holds them all. Private lines of the former owner cannot be read with the ally keys and are not handed over. The new words are shown once.
 - **Confirmation.** The new owner's client appends to the old journal `Journal handed over: <ally code of the new journal> #type-meta`, encrypted with `T`: only the former owner can read it. Their client finds it at the next synchronisation, adds the new journal as ally, closes the handover line, and says that the old journal can now be deleted on the server.
 - **Until the deletion.** The new owner's client keeps the old journal hidden and carries over what is still written in it, as after an upgrade (8.11h). While both exist, the former owner's client does not treat the entries they share as moved (8.11d). When the former owner deletes the old journal, the new owner's client says that the takeover is complete.
 - **Withdrawing.** Until it is taken, a handover can be withdrawn: the handover line is closed, and a confirmation written with its secret is no longer looked for. The code given out remains an ally code of the journal until *Stop sharing*.
-- **Others.** Allies and guests of the old journal lose access with its deletion; the new owner gives them new codes. A journal of version 1 is upgraded first (8.11h). The default journal is not offered for handing over.
+- **Others.** Allies and guests of the old journal lose access with its deletion; the new owner gives them new codes. The default journal is not offered for handing over.
 
 ### 8.11j Another default journal
 
@@ -975,9 +965,9 @@ The default journal is the account: its words set up a device, and it holds the 
 
 - The client sends both journals, copies the open private lines of the default into the chosen journal under new identities (except its own key line), adds a key line for the former default (`own`) and closes any earlier pointer there.
 - In the former default it closes these lines and appends the private line `Default journal moved: <journal id> #type-meta`; the key line of the new default stays open beside it.
-- This browser then swaps the two: the former default becomes an own journal of the list; former version 1 journals that pointed to the default point to it by id; facet keys `name@journal` in the facet filter are dropped.
+- This browser then swaps the two: the former default becomes an own journal of the list; former journals of version 2 that pointed to the default point to it by id; facet keys `name@journal` in the facet filter are dropped.
 - Another device, which still signs in with the old words, finds the pointer at its next synchronisation and swaps the same way, with a notice. A device set up later with the old words follows likewise, as long as the former default exists.
-- Only the owner of a journal of version 2 can make it the default: its private lines would otherwise be readable by everyone who shares it.
+- Only the owner of a journal can make it the default: its private lines would otherwise be readable by everyone who shares it.
 
 ### 8.12 Bots: proposals, comments, learned rules
 
@@ -993,7 +983,7 @@ A *bot* is a program that reads a journal and writes to it on its own, typically
 
 - *Proposal of a new entry:* an ordinary line with `#source-bot`. It appears in the views marked as a proposal, with *Accept* and *Reject*.
 - *Proposal of a change:* a line with the complete proposed content and `#ref-<id>` of the entry to change, e.g. a facet or a rank. Shown under that entry.
-- *Question or comment:* a line whose text begins with `> ` and carries `#ref-<id>` (or no reference for a general question). A human answers with a line of the same form without `#source-bot`. Comments never appear as items of their own; they are shown under the entry they refer to and are closed with `#done` when settled. The `>` follows the annotation convention of outheis-beta, where lines starting with `>` address the model.
+- *Question or comment:* a line whose text begins with `> ` and carries `#ref-<id>` (or no reference for a general question). A human answers with a line of the same form without `#source-bot`. Comments never appear as items of their own; they are shown under the entry they refer to and are closed with `#done` when settled.
 - *Learned rule:* `Learned Rule: <rule> #source-bot #type-meta`. A rule takes effect only once accepted (`#source-mixed`); the human can edit or close it like any entry. Bots read the accepted rules of a journal before they run.
 
 **Decisions.** *Accept* on a new-entry proposal changes its source to `mixed`. *Accept* on a change proposal writes the proposed content as a new version of the referenced entry with `#source-mixed` and closes the proposal with `#done` and `#decision-accepted`. *Reject* closes the proposal with `#done` and `#decision-rejected`. Accepted and rejected proposals are the material from which a bot learns; they disappear with the retention period like every closed entry.
@@ -1037,27 +1027,9 @@ Several people may use one browser, as is usual in a family (design contract 28)
 
 ### 8.15 The clipboard
 
-One encrypted item per account, to move a picture, a file or a text between one's own devices. The server keeps it as `<account>.clip` beside the journal file: `PUT /clip` replaces it (at most 4 MB of content plus 64 KB for encryption and header), `GET /clip` returns it with an ETag, `HEAD /clip` tells only whether there is one and which, `DELETE /clip` removes it. Only the owner may use it (the same proof as for replacing the journal), and only for an account that exists. The client encrypts with the owner's private key of the default journal (version 1: its key); before encryption the item is a 4-byte length, a JSON header `{name, type, size, t}` and the content, so the server learns neither name nor type. At each synchronisation the client asks with `HEAD` and `If-None-Match`; the content is fetched only when the clipboard is opened, copied or dragged, and not again while its ETag stays. The client checks the size before encrypting and sends nothing that is too large. An item lasts 24 hours (`clipTTL`), counted from the modification time of the file: a `GET` or `HEAD` on an older item deletes it and answers 404, and the daily housekeeping deletes old items nobody asked for. No extra record is kept for this. Otherwise a new item replaces the old, *Clear* removes it, and deleting the account removes it with the journal. This is the one thing besides the journal file that the server keeps, and like the journal it cannot read it (decisions 6.6).
+One encrypted item per account, to move a picture, a file or a text between one's own devices. The server keeps it as `<account>.clip` beside the journal file: `PUT /clip` replaces it (at most 4 MB of content plus 64 KB for encryption and header), `GET /clip` returns it with an ETag, `HEAD /clip` tells only whether there is one and which, `DELETE /clip` removes it. Only the owner may use it (the same proof as for replacing the journal), and only for an account that exists. The client encrypts with the owner's private key of the default journal; before encryption the item is a 4-byte length, a JSON header `{name, type, size, t}` and the content, so the server learns neither name nor type. At each synchronisation the client asks with `HEAD` and `If-None-Match`; the content is fetched only when the clipboard is opened, copied or dragged, and not again while its ETag stays. The client checks the size before encrypting and sends nothing that is too large. An item lasts 24 hours (`clipTTL`), counted from the modification time of the file: a `GET` or `HEAD` on an older item deletes it and answers 404, and the daily housekeeping deletes old items nobody asked for. No extra record is kept for this. Otherwise a new item replaces the old, *Clear* removes it, and deleting the account removes it with the journal. This is the one thing besides the journal file that the server keeps, and like the journal it cannot read it (decisions 6.6).
 
-## 9. Deviations from outheis-beta v0.2.52
-
-| Topic | Code | This specification |
-|---|---|---|
-| Entry format | two lines (tag line, text line), blank-line separated | one line, text first, tags trailing |
-| Entry identity | `#id-…` read as ID; no supersede semantics; no `#rev` | stable `#id`, `#rev` on every entry, current version = highest `#rev` |
-| Facet | optional; missing → `none` | required |
-| `#action-*` | only `required` evaluated | five-state model |
-| `#size-*` | parser: lowercase; agenda prompt: `S\|M\|L` | lowercase |
-| Deletion | soft delete in `agenda.json` (`deleted`, `deleted_at`) | `#done-*` as tombstone in journal, purge at night |
-| `#done-*` retention | configurable, default none | default 90 days |
-| Facet and topic vocabulary | configured in `agenda.json` | derived from the journal (3.4) |
-| `#time-HH:MM` | duration | start only |
-| Duration | `#time-HH:MM` | `#time-45m`, `#time-1h30m` |
-| Multi-day without time | not supported (requires `#time-S-E`) | all-day span |
-
----
-
-## 10. Open Issues
+## 9. Open Issues
 
 The reasons behind the decisions in this document, and further open items of the implementation, are kept in `decisions.md`.
 
@@ -1068,5 +1040,5 @@ The reasons behind the decisions in this document, and further open items of the
 5. **Limits of the service.** Concrete rate limits (8.4) to be set from experience.
 6. **Word list.** Decided (18 November 2026): seven lists of 2048 words, chosen per device (8.2); decisions 6.8.
 7. **Weighting of relevance.** How relevance and priority shift across facets, times of day and persons is to be judged by a language model following rules in `human/rules/`. Open: where the model runs, and how its ordering reaches static clients (through the journal or through a separate endpoint).
-8. **Clients outside the browser.** `agenda-cli-v1` (`clients/cli/`, Go, no dependencies) prints a journal of version 1 decrypted, from the relay or from a stored `.enc` file, and appends single lines; it implements 8.2–8.4 a second time and is checked against the web client's encryption. The MCP module (8.6) and a command-line client with the human directory (8.9) are specified but not implemented. The logic shared by all clients is in `clients/core/agenda-core.js` (grammar, validation, recurrence, keys and encryption, journal names and declared facets, the bot rules of 8.12); the web client inlines it when `index.html` is built (`clients/web/build.py`). The Node client on top of it is not written yet.
+8. **Clients outside the browser.** `agenda-cli` (`clients/cli/`, Go, no dependencies) prints a journal of version 3 or 2 decrypted, from the relay or from a stored `.enc` file, and appends lines or edits it; it implements 8.2–8.4 a second time and is checked against the web client's encryption. The MCP module (8.6) and a command-line client with the human directory (8.9) are specified but not implemented. The logic shared by all clients is in `clients/core/agenda-core.js` (grammar, validation, recurrence, keys and encryption, journal names and declared facets, the bot rules of 8.12); the web client inlines it when `index.html` is built (`clients/web/build.py`). The Node client on top of it is not written yet.
 9. **Calendar subscriptions** (8.13, decisions 6.9): designed, planned for v2; whether, and how, other calendar programs may subscribe to the agenda, which would need plain text outside the client, is still open.

@@ -4,13 +4,13 @@
 
 ## Drei Stufen
 
-Ein Journal der Version 2 hat drei Codes. Jeder gibt weniger als der vorige, und keiner lässt sich aus einem schwächeren ableiten.
+Ein Journal hat drei Codes. Jeder gibt weniger als der vorige, und keiner lässt sich aus einem schwächeren ableiten.
 
 | Code | Form | Erlaubt |
 |---|---|---|
 | **Wörter** | acht Wörter | alles: lesen, schreiben, löschen und die privaten Zeilen des Owners. Behalte sie für dich. |
 | **Ally-Code** | sechzehn Wörter | die Einträge lesen und schreiben. Für die, die mit dir planen. |
-| **Guest-Code** | ein Text, der mit `g1.` beginnt | nur lesen. Für die, die die Termine sehen sollen. |
+| **Guest-Code** | ein Text, der mit `g3.` beginnt (`g1.` bei einem Journal der Version 2) | nur lesen. Für die, die die Termine sehen sollen. |
 
 Die Codes stehen im Dialog des Journals unter *Sharing*: *Show phrase*, *Ally code*, *Guest code*, und *Show QR code*, um einen Code vom Bildschirm in eine Kamera zu geben. Ein Code wandert nie über den Server oder einen Link; du gibst ihn selbst weiter, persönlich, per Nachricht oder auf Papier.
 

@@ -21,7 +21,7 @@ The facet decides. Every facet belongs to one journal; wherever several journals
 
 ## Your default journal
 
-Your default journal is your account: its words set up a device, and it keeps the codes of your other journals. Any journal of version 2 that you own can take its place: in its dialog, *Make this my default journal*. The codes move there, the former default stays one of your journals, and your other devices follow at their next synchronisation. Set up new devices with the words of the new default journal.
+Your default journal is your account: its words set up a device, and it keeps the codes of your other journals. Any journal that you own can take its place: in its dialog, *Make this my default journal*. The codes move there, the former default stays one of your journals, and your other devices follow at their next synchronisation. Set up new devices with the words of the new default journal.
 
 ## Adding a facet
 

@@ -3,10 +3,8 @@
 core module (clients/core/agenda-core.js) inlined, so that the web client stays a
 single file. Edit index.src.html and agenda-core.js, never index.html.
 
-brand.json sets the default theme (outheis or ergonoi): the page's name and colour, the
-manifest, and which icons from icon-src/icons/ become icon-*.png, apple-touch-icon.png,
-favicon-32.png and favicon.ico. The choice in Settings still wins per device. See
-docs/rebrand.md.
+brand.json sets the page's name and colour, the manifest, and which icons from
+icon-src/icons/ become icon-*.png, apple-touch-icon.png, favicon-32.png and favicon.ico.
 
 Usage: python3 clients/web/build.py
 """

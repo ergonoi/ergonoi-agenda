@@ -1,4 +1,4 @@
-// agenda-core.js — the logic shared by all clients of οὐθείς Agenda:
+// agenda-core.js — the logic shared by all clients of ergonoi Agenda:
 // grammar, validation, dates and recurrence, keys and encryption, merging,
 // journals and the rules for bots (docs/architecture.md).
 //
@@ -244,33 +244,29 @@ function newPhrase(lang) {
   return [...r].map(n => list[n & 2047]).join(" ");
 }
 
-// Account ID = hex(SHA-256(token bytes)), the name of the account file on the service (spec 8.4).
-async function accountId(tokenHex) {
-  const bytes = Uint8Array.from(tokenHex.match(/../g).map(h => parseInt(h, 16)));
-  return hex(await crypto.subtle.digest("SHA-256", bytes));
-}
-
-async function deriveKeys(phrase) {
-  const pw = await crypto.subtle.importKey("raw", TE.encode(normPhrase(phrase)), "PBKDF2", false, ["deriveBits"]);
-  const master = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: TE.encode("outheis-agenda/v1"), iterations: 600000, hash: "SHA-256" }, pw, 256);
-  const hk = await crypto.subtle.importKey("raw", master, "HKDF", false, ["deriveBits"]);
-  const part = info => crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: TE.encode(info) }, hk, 256);
-  return { enc: b64(await part("enc")), token: hex(await part("auth")) };
-}
-
 // ---------------------------------------------------------------------------
-// Version 2 keys (architecture 8.11e): owner, ally, guest.
+// Keys of a journal (architecture 8.2, 8.11e): owner, ally, guest.
 //
 //   phrase ─┬─► P   private key (owner's devices)
 //           ├─► M   ally secret, 11 bytes ─┬─► K  journal key
-//           │                               └─► W  write token ─► R = HMAC(W, "outheis-agenda/read")
+//           │                               └─► W  write token ─► R = HMAC(W, read label)
 //           └─► D   delete token
 //   F       = first 11 bytes of SHA-256(D)  (fingerprint, not secret)
 //   account = SHA-256( F ‖ SHA-256(R) )
 //
-// Ally code: M ‖ F as 16 words (176 bits). Guest code: "g1." + base64url(K ‖ R ‖ F).
+// Ally code: M ‖ F as 16 words (176 bits). Guest code: "g<v>." + base64url(K ‖ R ‖ F).
+//
+// Two versions share this structure and differ only in their labels. Version 3 is the
+// current one; version 2 is still read and written until its journals are upgraded
+// (architecture 8.11h). The labels of version 2 are the names under which those journals
+// were created and cannot change without making them unreadable.
 // ---------------------------------------------------------------------------
-const KEY_V2 = 2;
+const KEY_V2 = 2, KEY_V3 = 3, KEY_NEW = KEY_V3;
+const LABELS = {
+  [KEY_V2]: { salt: "outheis-agenda/v2", pre: "outheis-agenda/v2/", read: "outheis-agenda/read", member: "outheis-agenda/member", guest: "g1.", hand: "h1." },
+  [KEY_V3]: { salt: "ergonoi-agenda/v3", pre: "ergonoi-agenda/v3/", read: "ergonoi-agenda/v3/read", member: "ergonoi-agenda/v3/member", guest: "g3.", hand: "h3." },
+};
+const lab = v => LABELS[v] || LABELS[KEY_NEW];
 const unhex = h => Uint8Array.from(h.match(/../g).map(x => parseInt(x, 16)));
 const sha256 = async (...parts) => new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(parts.flatMap(p => [...p]))));
 async function hkdf(keyBytes, info, bits = 256) {
@@ -282,26 +278,31 @@ async function hmac256(keyBytes, msg) {
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, TE.encode(msg)));
 }
 // From the ally secret M: journal key K, write token W, read token R.
-async function fromAllySecret(m) {
-  const K = await hkdf(m, "outheis-agenda/v2/enc"), W = await hkdf(m, "outheis-agenda/v2/write");
-  return { K, W, R: await hmac256(W, "outheis-agenda/read") };
+async function fromAllySecret(m, v) {
+  const L = lab(v), K = await hkdf(m, L.pre + "enc"), W = await hkdf(m, L.pre + "write");
+  return { K, W, R: await hmac256(W, L.read) };
 }
-async function keysV2({ level, K, W, R, F, D, P }) {
+async function keysOf(v, { level, K, W, R, F, D, P }) {
   const rh = await sha256(R);
   return {
-    v: KEY_V2, level, enc: b64(K), r: hex(R), f: hex(F), rh: hex(rh),
+    v, level, enc: b64(K), r: hex(R), f: hex(F), rh: hex(rh),
     ...(W ? { w: hex(W) } : {}), ...(D ? { d: hex(D) } : {}), ...(P ? { priv: b64(P) } : {}),
     acct: hex(await sha256(F, rh)),
   };
 }
-// Owner keys from the eight words of a version 2 journal.
-async function deriveKeysV2(phrase) {
+async function masterOf(phrase, v) {
   const pw = await crypto.subtle.importKey("raw", TE.encode(normPhrase(phrase)), "PBKDF2", false, ["deriveBits"]);
-  const master = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: TE.encode("outheis-agenda/v2"), iterations: 600000, hash: "SHA-256" }, pw, 256));
-  const P = await hkdf(master, "outheis-agenda/v2/private"), D = await hkdf(master, "outheis-agenda/v2/delete");
-  const M = await hkdf(master, "outheis-agenda/v2/ally", 88);
-  const F = (await sha256(D)).slice(0, 11);
-  return keysV2({ level: "owner", ...(await fromAllySecret(M)), F, D, P, M });
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: TE.encode(lab(v).salt), iterations: 600000, hash: "SHA-256" }, pw, 256));
+}
+async function secretsOf(phrase, v) {
+  const L = lab(v), master = await masterOf(phrase, v);
+  const P = await hkdf(master, L.pre + "private"), D = await hkdf(master, L.pre + "delete");
+  return { P, D, M: await hkdf(master, L.pre + "ally", 88), F: (await sha256(D)).slice(0, 11) };
+}
+// Owner keys from the eight words of a journal, of version v (the current one by default).
+async function deriveKeysV(phrase, v = KEY_NEW) {
+  const { P, D, M, F } = await secretsOf(phrase, v);
+  return keysOf(v, { level: "owner", ...(await fromAllySecret(M, v)), F, D, P });
 }
 const bitsToWords = (bytes, lang) => {
   const list = WORDLISTS[wordLang(lang)].words;
@@ -318,78 +319,86 @@ const wordsToBits = words => {
 };
 // The ally code of a journal: 16 words, in the list of the given language (English by
 // default). The same code reads alike in every list. Only the owner can compute it (it needs M).
-async function allyCodeOf(phrase, lang) {
-  const pw = await crypto.subtle.importKey("raw", TE.encode(normPhrase(phrase)), "PBKDF2", false, ["deriveBits"]);
-  const master = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: TE.encode("outheis-agenda/v2"), iterations: 600000, hash: "SHA-256" }, pw, 256));
-  const M = await hkdf(master, "outheis-agenda/v2/ally", 88);
-  const F = (await sha256(await hkdf(master, "outheis-agenda/v2/delete"))).slice(0, 11);
+// The words do not tell the version; the journal id or the service does (keysFromCode).
+async function allyCodeOf(phrase, lang, v = KEY_NEW) {
+  const { M, F } = await secretsOf(phrase, v);
   return bitsToWords(new Uint8Array([...M, ...F]), lang);
 }
-async function keysFromAllyCode(words) {
+async function keysFromAllyCode(words, v = KEY_NEW) {
   const b = wordsToBits(words), M = b.slice(0, 11), F = b.slice(11, 22);
-  return keysV2({ level: "ally", ...(await fromAllySecret(M)), F });
+  return keysOf(v, { level: "ally", ...(await fromAllySecret(M, v)), F });
 }
-// The guest code of a journal: K, R and F, as text for a link or a QR code.
+// The guest code of a journal: K, R and F, as text for a link or a QR code; its prefix
+// names the version (g1. for version 2, g3. for version 3).
+const b64u = raw => btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(s + "=".repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0)); };
 function guestCodeOf(keys) {
   const raw = new Uint8Array([...Uint8Array.from(atob(keys.enc), c => c.charCodeAt(0)), ...unhex(keys.r), ...unhex(keys.f)]);
-  return "g1." + btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return lab(keys.v).guest + b64u(raw);
 }
+const versionOfPrefix = (code, field) => { const p = code.trim().slice(0, 3); return +Object.keys(LABELS).find(v => LABELS[v][field] === p) || 0; };
 async function keysFromGuestCode(code) {
-  const s = code.trim().replace(/^g1\./, "").replace(/-/g, "+").replace(/_/g, "/");
-  const raw = Uint8Array.from(atob(s + "=".repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+  const v = versionOfPrefix(code, "guest"), raw = v ? unb64u(code.trim().slice(3)) : new Uint8Array(0);
   if (raw.length !== 75) throw new Error("not a guest code");
-  return keysV2({ level: "guest", K: raw.slice(0, 32), R: raw.slice(32, 64), F: raw.slice(64, 75) });
+  return keysOf(v, { level: "guest", K: raw.slice(0, 32), R: raw.slice(32, 64), F: raw.slice(64, 75) });
 }
 // The handover code of a journal (architecture 8.11i): its ally secret and a secret T of
-// the owner who hands it over, "h1." + base64url(M ‖ F ‖ T). T is a base64 AES key.
-const b64u = raw => btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-async function handoverCodeOf(phrase, T) {
-  const mf = wordsToBits(await allyCodeOf(phrase)), t = Uint8Array.from(atob(T), c => c.charCodeAt(0));
-  return "h1." + b64u(new Uint8Array([...mf, ...t]));
+// the owner who hands it over, "h<v>." + base64url(M ‖ F ‖ T). T is a base64 AES key.
+async function handoverCodeOf(phrase, T, v = KEY_NEW) {
+  const mf = wordsToBits(await allyCodeOf(phrase, "", v)), t = Uint8Array.from(atob(T), c => c.charCodeAt(0));
+  return lab(v).hand + b64u(new Uint8Array([...mf, ...t]));
 }
 function parseHandoverCode(code) {
-  const s = code.trim().replace(/^h1\./, "").replace(/-/g, "+").replace(/_/g, "/");
-  const raw = Uint8Array.from(atob(s + "=".repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+  const v = versionOfPrefix(code, "hand"), raw = v ? unb64u(code.trim().slice(3)) : new Uint8Array(0);
   if (raw.length !== 54) throw new Error("not a handover code");
-  return { ally: bitsToWords(raw.slice(0, 22)), secret: btoa(String.fromCharCode(...raw.slice(22))) };
+  return { ally: bitsToWords(raw.slice(0, 22)), secret: btoa(String.fromCharCode(...raw.slice(22))), v };
 }
 // What kind of code a text is: "phrase" (8 words), "ally" (16 words), "guest", "handover", or "".
 function codeKind(text) {
   const t = (text || "").trim();
-  if (/^g1\.[A-Za-z0-9_-]{90,}$/.test(t)) return "guest";
-  if (/^h1\.[A-Za-z0-9_-]{70,}$/.test(t)) return "handover";
+  if (/^g[13]\.[A-Za-z0-9_-]{90,}$/.test(t)) return "guest";
+  if (/^h[13]\.[A-Za-z0-9_-]{70,}$/.test(t)) return "handover";
   const w = normPhrase(t).split(" ").filter(Boolean);
   if (!wordlistOf(w)) return "";
   return w.length === PHRASE_WORDS ? "phrase" : w.length === 16 ? "ally" : "";
 }
-// Account ID of any keys: version 1 from the token, version 2 as stored.
-async function acctOf(keys) { return keys.v === KEY_V2 ? keys.acct : accountId(keys.token); }
-// Headers that prove the access of keys, for reading and writing (architecture 8.4).
-function authHeaders(keys) {
-  if (keys.v !== KEY_V2) return { Authorization: "Bearer " + keys.token };
-  return keys.w ? { Authorization: "Write " + keys.w, "X-Agenda-Fingerprint": keys.f } : { Authorization: "Read " + keys.r, "X-Agenda-Fingerprint": keys.f };
+// The pointer an upgrade leaves for the allies of a journal (architecture 8.11h): a key
+// derived from its write token, which allies and the owner hold and guests do not.
+async function allyPointerKey(keys) {
+  if (!keys.w) return null;
+  const raw = await hkdf(unhex(keys.w), "ergonoi-agenda/v3/upgrade");
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
-// Headers for deleting: the owner's delete token, or a version 1 token.
+async function acctOf(keys) { return keys.acct; }
+// Headers that prove the access of keys, for reading and writing (architecture 8.4). A
+// write of version 3 says so ("Write3"), since the service derives R from W with the
+// label of the version.
+function authHeaders(keys) {
+  if (!keys.w) return { Authorization: "Read " + keys.r, "X-Agenda-Fingerprint": keys.f };
+  return { Authorization: (keys.v === KEY_V3 ? "Write3 " : "Write ") + keys.w, "X-Agenda-Fingerprint": keys.f };
+}
+// Headers for deleting: the owner's delete token.
 function deleteHeaders(keys) {
-  if (keys.v !== KEY_V2) return { Authorization: "Bearer " + keys.token };
   return keys.d ? { Authorization: "Delete " + keys.d, "X-Agenda-Read-Hash": keys.rh } : null;
 }
-const canWrite = keys => keys.v !== KEY_V2 || !!keys.w;
-// Replacing the whole file (compaction) is the owner's (audit S2): in version 2 the
-// request carries the delete token as proof, which only the owner holds.
-const canReplace = keys => keys.v !== KEY_V2 || !!keys.d;
+const canWrite = keys => !!keys.w;
+// Replacing the whole file (compaction) is the owner's (audit S2): the request carries the
+// delete token as proof, which only the owner holds.
+const canReplace = keys => !!keys.d;
 function replaceHeaders(keys) {
   const h = authHeaders(keys);
-  return keys.v === KEY_V2 && keys.d ? { ...h, "X-Agenda-Owner": keys.d } : h;
+  return keys.d ? { ...h, "X-Agenda-Owner": keys.d } : h;
 }
 
 // Member ID of a person in a journal (architecture 8.4a): HMAC-SHA256 over the
 // journal's account ID, keyed with a key derived from the enc key of the person's
 // own default journal, which the service never sees. Same on all devices of the
 // person, different for every journal, and not traceable to the person's account.
-async function memberId(ownEncB64, journalAcctHex) {
+// The label follows the version of the default journal (v), so that the ID changes
+// only once, together with the key, when the default journal is upgraded.
+async function memberId(ownEncB64, journalAcctHex, v = KEY_NEW) {
   const raw = Uint8Array.from(atob(ownEncB64), c => c.charCodeAt(0));
-  const seed = new Uint8Array([...TE.encode("outheis-agenda/member"), ...raw]);
+  const seed = new Uint8Array([...TE.encode(lab(v).member), ...raw]);
   const mk = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", seed), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", mk, TE.encode(journalAcctHex)));
 }
@@ -873,7 +882,7 @@ function patternToRRule(p) {
 // Entries -> one calendar. Whole-day events for entries without a clock time.
 function entriesToICS(entries, name, now = new Date()) {
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//outheis-labs//outheis-agenda//EN", "CALSCALE:GREGORIAN"];
+  const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ergonoi//ergonoi-agenda//EN", "CALSCALE:GREGORIAN"];
   if (name) out.push("X-WR-CALNAME:" + icsEsc(name));
   for (const e of entries) {
     const dates = e.tags.filter(t => t.dim === "date").map(t => t.val).sort();
@@ -884,7 +893,7 @@ function entriesToICS(entries, name, now = new Date()) {
     // the event runs from the first to the last date (architecture 4.4a).
     const first = mode === "series" ? (firstOn(dates[0], pat, dates[0]) || dates[0]) : dates[0];
     const last = mode === "series" ? first : dates[dates.length - 1];
-    out.push("BEGIN:VEVENT", "UID:" + (e.id || hex(TE.encode(contentKey(e))).slice(0, 32)) + "@outheis-agenda", "DTSTAMP:" + stamp);
+    out.push("BEGIN:VEVENT", "UID:" + (e.id || hex(TE.encode(contentKey(e))).slice(0, 32)) + "@ergonoi-agenda", "DTSTAMP:" + stamp);
     if (m) {
       out.push("DTSTART:" + icsUTC(first, m[1]));
       if (m[2]) out.push("DTEND:" + icsUTC(last, m[2]));
@@ -908,8 +917,8 @@ export {
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
   validDate, checkTag, validate, TAG_MAX, facetsOf, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
   TE, TD, b64, unb64, hex, PHRASE_WORDS, PAD, MAX_LINE, NONCE, GCM_TAG, LINE_TEXT_MAX, lineFits,
-  normPhrase, phraseProblem, newPhrase, accountId, deriveKeys, memberId,
-  deriveKeysV2, allyCodeOf, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, importEncKey, encryptWith, decryptWith, decryptFileWith,
+  normPhrase, phraseProblem, newPhrase, memberId,
+  deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
   bindingOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,

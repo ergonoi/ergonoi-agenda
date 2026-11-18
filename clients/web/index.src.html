@@ -1,11 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="minimal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="@@THEME_COLOR@@">
-<!-- The default theme is set at build time (brand.json, docs/rebrand.md); the choice in Settings wins per device. -->
-<script>(function () { let m = null; try { if (localStorage.getItem("agenda.compact") === "1") document.documentElement.classList.add("compact"); m = localStorage.getItem("agenda.minimal"); } catch {} const on = m ? m === "1" : "@@DEFAULT_THEME@@" === "ergonoi"; document.documentElement.classList.toggle("minimal", on); document.querySelector('meta[name="theme-color"]').content = on ? "#E2C8E8" : "#97EAD2"; })();</script>
+<script>(function () { try { if (localStorage.getItem("agenda.compact") === "1") document.documentElement.classList.add("compact"); } catch {} })();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="@@BRAND_NAME@@">
 <link rel="manifest" href="manifest.webmanifest">
@@ -25,13 +24,11 @@
 <meta property="og:image:alt" content="@@BRAND_NAME@@">
 <meta name="twitter:card" content="summary_large_image">
 <style>
-  /* outheis CI: colours from outheis-beta webui/assets/colors.md; IBM Plex Sans embedded (self-hosted).
+  /* Colours (design contract 3); IBM Plex Sans embedded (self-hosted).
      Minimal: white surfaces, thin structural lines, colour only where it carries meaning. */
   @font-face { font-family:"IBM Plex Sans"; src:url(data:font/woff2;base64,@@FONT:ibm-plex-sans-variable@@) format("woff2"); font-weight:100 700; font-style:normal; font-display:swap; }
-  /* Fonts as on outheis.com: IBM Plex Sans for text, Inter (a grotesque) for the name and headings, IBM Plex Mono for code. Embedded by build.py from clients/web/fonts. */
+  /* Fonts: IBM Plex Sans for text, Inter (a grotesque) for the name and headings, IBM Plex Mono for code. Embedded by build.py from clients/web/fonts. */
   @font-face { font-family:"Inter"; font-weight:100 900; font-display:swap; src:url(data:font/woff2;base64,@@FONT:inter-latin-wght@@) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-  @font-face { font-family:"Inter"; font-weight:100 900; font-display:swap; src:url(data:font/woff2;base64,@@FONT:inter-greek-wght@@) format("woff2"); unicode-range:U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF; }
-  @font-face { font-family:"Inter"; font-weight:100 900; font-display:swap; src:url(data:font/woff2;base64,@@FONT:inter-greek-ext-wght@@) format("woff2"); unicode-range:U+1F00-1FFF; }
   @font-face { font-family:"IBM Plex Mono"; font-weight:400; font-display:swap; src:url(data:font/woff2;base64,@@FONT:ibm-plex-mono-latin-400@@) format("woff2"); }
   /* Mona Sans Mono Bold (SIL OFL, github/mona-sans), Latin only: the ergonoi wordmark. */
   @font-face { font-family:"Mona Sans Mono"; font-weight:700; font-display:swap; src:url(data:font/woff2;base64,@@FONT:mona-sans-mono-bold-latin@@) format("woff2"); }
@@ -67,7 +64,7 @@
   header h1 { margin:0; font-family:"Inter", var(--font, sans-serif); font-size:24px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; flex:none; }
   button.tab { font-size:inherit; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); padding:0 12px; }
   button.tab[aria-pressed="true"] { color:var(--fg); border-bottom-color:var(--fg); }
-  /* Filter: facet legend in the list (style of the outheis web UI), other tags in the filter tab. */
+  /* Filter: facet legend in the list , other tags in the filter tab. */
 
   /* Title: the active view (contract 23), a tap opens the views. */
   header h1 button#homeLink { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font:inherit; }
@@ -566,9 +563,9 @@
   textarea { width:100%; min-height:70vh; font:16px/1.55 "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace; padding:0; border:0; background:transparent; color:var(--fg); white-space:pre; overflow-wrap:normal; overflow-x:auto; outline:none; }
   .hint { font-size:14px; color:var(--muted); }
   #agenda > .hint { padding:16px; }
-  /* Rows of the list without a facet carry a stripe in Mist (outheis grey for tertiary surfaces),
+  /* Rows of the list without a facet carry a stripe in Mist (grey for tertiary surfaces),
      so the facet stripes of the items do not end against white. */
-  /* Version and documentation link (as in the outheis web interface): end of the page,
+  /* Version and documentation link : end of the page,
      on very wide screens fixed at the bottom left of the side area. */
   #appfoot { display:flex; flex-direction:column; gap:2px; padding:28px 16px 8px; }
   #appfoot .ver { font-size:11px; color:var(--muted); }
@@ -742,7 +739,6 @@
   #dlgSetup .smotto { margin:22px 0 0; font-size:15px; font-weight:600; color:var(--fg); }
   /* one line, still within an iPhone 16e (390 px less the margins) */
   #dlgSetup .smotto .one { display:block; white-space:nowrap; font-size:min(14px, calc((100vw - 40px) / 25.5)); }
-  html.minimal #setupProj { display:none; }
   /* Journal dialog in sections (audit U1) */
   .jsect { border-top:.5px solid var(--line); margin-top:20px; }
   .jsect.first { border-top:0; margin-top:8px; }
@@ -909,7 +905,7 @@
   /* Lock (contract 28): desktop only, at the right end, on the centre line of the icons. */
   #btnLock.hidden { display:none !important; }
   @media (max-width: 600px) { #btnLock { display:none !important; } }
-  /* The title keeps the size and the Inter of οὐθείς Agenda; only the word ergonoi is set as
+  /* The title keeps the size and the Inter of the name; only the word ergonoi is set as
      on ergonoi.com: Mona Sans Mono, 700, tracking 0.025 em. */
   .brand .bw { font-family:"Mona Sans Mono", ui-monospace, monospace; font-weight:700; letter-spacing:.025em; margin-right:.12em; }
   :where(html.minimal) button { background:var(--btn); border-color:var(--btn); }
@@ -1074,7 +1070,7 @@
       <p class="slbl">Header colour</p>
       <div class="tog" id="hdrColor" role="radiogroup" aria-label="Header colour"></div>
       <div class="hint">For you in this browser, so that it shows at a glance whose agenda is open.</div>
-      <label class="check"><input type="checkbox" id="cfgMinimal"><span><span class="lt">ergonoi theme</span><span class="ld">the name ergonoi Agenda with its wordmark; colour only where it points to something (facets, overdue, now, danger), a light Wisteria header and grey buttons. This device only.</span></span></label>
+      
     </section>
     <section data-st="system">
       <h3 id="logLabel">Log</h3>
@@ -1085,7 +1081,7 @@
       <div class="about">
         <p><strong id="aboutName">@@BRAND_NAME@@</strong> · version @@VERSION@@</p>
         <p>Author: Markus Schatzl</p>
-        <p class="am"><span id="aboutProject">οὐθείς Agenda is an <b>ergonoi</b> project: </span><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
+        <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="@@DOCS_URL@@" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="@@REPO_URL@@" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
       </div>
     </section>
@@ -1224,9 +1220,7 @@
       <textarea id="jPhrase" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="the words or the code you were given"></textarea>
       <div class="btnrow"><button type="button" class="sec" id="jScan">Scan QR code</button><button type="button" class="sec" id="jNewPhrase">Create a new journal</button></div>
       <div id="jNewHint" style="display:none">
-        <p class="hint" id="jNewHint1">A new journal: note these eight words and give them to everyone who shares it. Whoever has them can read and change the journal.</p>
-        <p class="hint hidden" id="jNewHint2">A new journal: note these eight words and keep them to yourself; they make you its owner on all your devices. To share the journal, give others its ally code (they may read and write) or its guest code (they may only read), both in the journal's dialog once it is added.</p>
-        <label class="check"><input type="checkbox" id="jV2"><span>Version 1, for people still using a client before 0.6.0: whoever has the eight words owns the journal; no ally or guest codes.</span></label>
+        <p class="hint" id="jNewHint2">A new journal: note these eight words and keep them to yourself; they make you its owner on all your devices. To share the journal, give others its ally code (they may read and write) or its guest code (they may only read), both in the journal's dialog once it is added.</p>
       </div>
     </div>
     <div id="jAliasRow">
@@ -1252,7 +1246,6 @@
           <button type="button" class="sec" id="jShowPhrase">Show phrase</button>
           <button type="button" class="sec" id="jShowAlly">Ally code</button>
           <button type="button" class="sec" id="jShowGuest">Guest code</button>
-          <button type="button" class="sec" id="jShowQr">Show QR code</button>
         </div>
         <div id="jPhraseBox" class="phrase hidden"></div>
         <div id="jQrBox" class="qr hidden"></div>
@@ -1320,16 +1313,15 @@
       <div class="jsect">
         <div class="jsh">Version</div>
       <div id="jUpgRow" class="hidden">
-        <div class="btnrow"><button type="button" class="sec" id="jUpgrade">Upgrade to version 2</button></div>
-        <p class="hint">Copies this journal into a new one of version 2 with new words, where you are its owner and give others an ally code (read and write) or a guest code (read only). This journal stays on the server; whoever opens it with its words reads the new one as guest.</p>
+        <div class="btnrow"><button type="button" class="sec" id="jUpgrade">Upgrade to version 3</button></div>
+        <p class="hint">Copies this journal into one of version 3. The words stay the same, and so do the codes you gave: allies and guests of this journal are taken to the new one at their next sync. This journal stays on the server until you delete it; what is still written there is carried over.</p>
       </div>
       <div id="jV1Row" class="hidden">
-        <label>The former journal of version 1</label>
+        <label>The former journal of version 2</label>
         <div class="hint" id="jV1Members"></div>
-        <div class="btnrow"><button type="button" class="danger" id="jV1Remove">Remove it from my journals</button><button type="button" class="danger" id="jV1Delete">Delete the version 1 journal on server</button></div>
+        <div class="btnrow"><button type="button" class="danger" id="jV1Remove">Remove it from my journals</button><button type="button" class="danger" id="jV1Delete">Delete the version 2 journal on server</button></div>
         <p class="hint">Removing takes the old journal out of your journals on all your devices; it stays on the server for whoever still uses its words, and what they write there no longer reaches this journal.</p>
       </div>
-      <label class="check" id="jOwnRow"><input type="checkbox" id="jOwn"><span>I created this journal. Only its owner deletes it on the server; whoever only shares it removes it from their own journals.</span></label>
       </div>
       <div class="jsect">
         <div class="jsh">Ending</div>
@@ -1421,7 +1413,7 @@
       <p class="smore"><label for="setupWords">Wordlist in</label> <select id="setupWords" class="wsel"></select></p>
       <button type="button" class="hidden" id="btnTakeOver">Take over a journal</button>
       <p class="sinst hidden" id="setupInst"></p>
-      <p class="smotto"><span id="setupProj">οὐθείς Agenda is an <b>ergonoi</b> project:<br></span><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
+      <p class="smotto"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
     </div>
     <div id="setupNew" class="hidden">
       <p>Your account phrase. Write it down; it is shown only here and in the settings of this browser. Whoever has it can read your journal; without it, the journal cannot be recovered.</p>
@@ -1626,7 +1618,7 @@ function uniqueJournals(v) {
 }
 function extraJournals() { try { return uniqueJournals(JSON.parse(LS.getItem("agenda.journals") || "[]")); } catch { return []; } }
 function saveExtraJournals(v) { LS.setItem("agenda.journals", JSON.stringify(uniqueJournals(v))); }
-// Journals upgraded to version 2 (architecture 8.11h) are kept, but not shown: their
+// Journals upgraded to version 3 (architecture 8.11h) are kept, but not shown: their
 // content is carried over to the new journal, which takes their place.
 function journals() { return S.cfg.mode === "local" ? [""] : [""].concat(extraJournals().filter(m => m.upgraded === undefined).map(j => j.id)); }
 const upgradedJournals = () => S.cfg.mode === "local" ? [] : extraJournals().filter(m => m.upgraded !== undefined);
@@ -1762,7 +1754,7 @@ async function key() {
   if (!aesKeys.has(j)) aesKeys.set(j, await importEncKey(S.keys.enc));
   return aesKeys.get(j);
 }
-// The owner's private key of the current journal (version 2), or null.
+// The owner's private key of the current journal, or null.
 async function privKey() {
   const j = CUR;
   if (!S.keys || !S.keys.priv) return null;
@@ -1802,14 +1794,14 @@ async function myMemberId(j) {
   if (!memberIds.has(j)) {
     const own = withJ("", () => S.keys), keys = withJ(j, () => S.keys);
     const acct = withJ(j, () => LS.getItem(K("acct"))) || await acctOf(keys);
-    memberIds.set(j, await memberId(own.enc, acct));
+    memberIds.set(j, await memberId(own.enc, acct, own.v));
   }
   return memberIds.get(j);
 }
 const serverBackend = {
   base() { return (S.cfg.server || location.origin).replace(/\/$/, ""); },
   // Headers of every request for the current journal; CUR is read before the first await.
-  // Version 1 token, or the version 2 token of the level held (architecture 8.4, 8.11e).
+  // The token of the level held (architecture 8.4, 8.11e).
   async auth() { const j = CUR, keys = S.keys; return { ...authHeaders(keys), "X-Agenda-Member": await myMemberId(j) }; },
   async get(etag) {
     const r = await fetch(this.base() + "/journal", { headers: { ...(await this.auth()), ...(etag ? { "If-None-Match": etag } : {}) }, cache: "no-store" });
@@ -1947,7 +1939,7 @@ async function fetchJournal() {
   S.etag = res.etag;
   // An ally or a guest of a version 2 journal cannot read the owner's private lines; that
   // is how it should be, so it is only logged.
-  if (broken.length && S.keys.v === KEY_V2 && S.keys.level !== "owner") log(jl(CUR) + ": " + broken.length + " private line(s) of the owner kept unchanged");
+  if (broken.length && S.keys.level !== "owner") log(jl(CUR) + ": " + broken.length + " private line(s) of the owner kept unchanged");
   else if (broken.length) addNotice(broken.length + " stored line(s) cannot be decrypted with this phrase; they are kept unchanged.");
 }
 
@@ -1981,8 +1973,8 @@ async function sync() {
     }
     await localBackups();
     storageCheck();
-    // Version 1 journals that were upgraded (architecture 8.11h): found by their pointer,
-    // read, and what is new in them carried over to the version 2 journal.
+    // Version 2 journals that were upgraded (architecture 8.11h): found by their pointer,
+    // read, and what is new in them carried over to the version 3 journal.
     if (S.cfg.mode !== "local") {
       for (const j of journals()) {
         try { if (await handleUpgrade(j)) resyncWanted = true; } catch (err) { log(jl(j) + ": upgrade check failed: " + err.message); }
@@ -1999,7 +1991,7 @@ async function sync() {
             continue;
           }
           if (carryOver(m.id, m.upgraded)) resyncWanted = true;
-        } catch (err) { log(jl(m.id) + ": reading the version 1 journal failed: " + err.message); }
+        } catch (err) { log(jl(m.id) + ": reading the version 2 journal failed: " + err.message); }
       }
     }
     // Journals added or removed on another device of this account (architecture 8.11a);
@@ -2074,9 +2066,10 @@ async function syncOne() {
   if (parseLines(S.wc).some(e => has(e, "anchor") || ["event", "task", "memo", "meta"].includes(get(e, "type")))) ensureVersion(ANCHOR_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "color") || /^Facet colour:/.test(e.text))) ensureVersion(COLOR_FORMAT);
   if (parseLines(S.wc).some(e => VORDER_RE.test(e.text))) ensureVersion(VORDER_FORMAT);
-  // A journal of version 2, or one whose key lines hold ally, guest or handover codes,
-  // which clients before 0.6.0 would take for phrases: those clients only read it.
-  if (S.keys.v === KEY_V2 || parseLines(S.wc).some(e => { const m = !has(e, "done") && KEY_RE.exec(e.text); return (m && codeKind(m[3]) !== "phrase") || /^Journal handover:/.test(e.text); })) ensureVersion(V2_FORMAT);
+  // Journals of version 2 (architecture 8.11e) are read by clients from 0.6.0; journals of
+  // version 3, or whose key lines hold codes of version 3, by clients from V3_FORMAT.
+  ensureVersion(V2_FORMAT);
+  if (S.keys.v === KEY_V3 || parseLines(S.wc).some(e => { const m = !has(e, "done") && KEY_RE.exec(e.text); return m && /^[gh]3\./.test(m[3].trim()); })) ensureVersion(V3_FORMAT);
   {
     // 1. Derive outgoing lines; lines without text are quarantined locally.
     const { raw } = derive(true);
@@ -2134,11 +2127,10 @@ async function syncOne() {
 }
 // The identity of a journal (architecture 8.11f): "Journal id: <uuid>", kept through
 // every move to another account. Written by the first client that may write and finds
-// none; of several written at once the one with the smallest entry id holds. For now
-// only in version 2 journals: clients of the released version would show the line.
+// none; of several written at once the one with the smallest entry id holds.
 const JID_RE = /^Journal id:\s*([0-9a-f-]{36})\s*$/;
 function ensureJournalId() {
-  if (!S.keys || S.keys.v !== KEY_V2 || !canWrite(S.keys)) return;
+  if (!S.keys || !canWrite(S.keys)) return;
   const lines = S.wc.split("\n");
   const ids = lines.map((l, i) => ({ i, e: parse(l) })).filter(x => x.e && !has(x.e, "done") && JID_RE.test(x.e.text));
   if (!ids.length) {
@@ -2165,8 +2157,7 @@ function journalUuid(j) {
 // replace: every stored line stays, the lines without id are replaced by their entries
 // (a line whose content is already an entry is dropped). If another device has rewritten
 // the file meanwhile, nothing happens and the next sync looks again.
-// A journal of version 1 may be written by whoever holds its phrase; one of version 2 by
-// its owner and allies, not by guests (architecture 8.11e).
+// A journal may be written by its owner and allies, not by guests (architecture 8.11e).
 function journalWritable() { return canWrite(S.keys); }
 // Journals kept only to carry over from them (architecture 8.11h).
 function hiddenJournal(j) { return upgradedJournals().some(m => m.id === j); }
@@ -2382,7 +2373,7 @@ function renderNotices() {
   $("notices").innerHTML = html;
 }
 
-// Facet colours from the outheis colour system, assigned in order of first use.
+// Facet colours from the colour system (design contract 3), assigned in order of first use.
 const PALETTE = ["#460A46", "#218380", "#FF2E00", "#FFB400", "#97EAD2", "#C490D1"];
 
 // Vocabulary of one dimension: every value in the snapshot (open and done
@@ -2516,12 +2507,11 @@ function closedKeyIds() {
     return closed;
   });
 }
-// Whether the user owns journal j (audit K2): in version 2 the keys decide, in version 1
-// the mark "created by me" (the role in the key line). The default journal is the user's.
+// Whether the user owns journal j (audit K2): the keys decide. The default journal is the user's.
 function isOwner(j) {
   if (!j) return true;
   const k = withJ(j, () => S.keys) || {};
-  return k.v === KEY_V2 ? k.level === "owner" : journalRole(j) === "own";
+  return k.level === "owner";
 }
 function journalRole(j) {
   if (!j) return "own";
@@ -2673,7 +2663,7 @@ async function addMirror(j, url) {
   if (mirrorServers(j).includes(u)) throw new Error("that server is already in the list");
   const h = await mirrorFetch(u, "/health", {});
   const info = h.ok ? await h.json().catch(() => ({})) : {};
-  if (info.service !== "outheis-agenda") throw new Error("no journal service answers there");
+  if (info.service !== "ergonoi-agenda") throw new Error("no journal service answers there");
   await withJAsync(j, async () => {
     await mirrorCopyFull(u);
     const st = mirrorState(); st[u] = { q: [], ok: new Date().toISOString() }; saveMirrorState(st);
@@ -2732,7 +2722,7 @@ async function journalDeleted(j, info) {
   const when = info && info.deleted ? fmtDay(info.deleted) : "recently";
   log(jl(j) + ": deleted by its owner (" + (info && info.deleted || "?") + "); removed here with its backups");
   if (acct) await BK.drop(acct).catch(() => {});
-  // A former version 1 journal is handled where upgrades are followed.
+  // A former version 2 journal is handled where upgrades are followed.
   if (j && upgradedJournals().some(m => m.id === j)) return;
   if (!j) {
     try { sessionStorage.setItem("agenda.goneNote", "This account was deleted on " + when + (info && info.restorable ? ". Until " + fmtDay(info.until) + " its owner can undo that by entering its words here." : ".") + " This browser has removed its copy."); } catch {}
@@ -2898,26 +2888,29 @@ function removeJournal(j) {
   log(jl(j) + ": removed from the account");
   scheduleSync();
 }
-// Keys from a code of any kind (architecture 8.11e): 16 words are an ally code, a
-// "g1." text a guest code. Eight words are the phrase of a version 1 or 2 journal:
-// a known journal id decides, otherwise the service (a version 2 journal is never
-// empty, it has at least its name). New journals are version 2.
+// Keys from a code of any kind (architecture 8.11e): eight words are a phrase, 16 words
+// an ally code, "g3." or "g1." text a guest code. The words of a phrase or an ally code
+// name a journal of version 3 and one of version 2: a known journal id decides, otherwise
+// the service (a journal is never empty, it has at least its name), version 3 first, since
+// an upgraded journal points to it (8.11h). A new journal is of version 3.
 async function keysFromCode(code, wantId, created) {
   const kind = codeKind(code);
-  if (kind === "ally") return keysFromAllyCode(code);
   if (kind === "guest") return keysFromGuestCode(code);
-  if (kind !== "phrase") throw new Error("Not a phrase, ally code or guest code.");
-  const v2 = await deriveKeysV2(code);
-  if (created || (wantId && v2.acct.slice(0, 12) === wantId)) return v2;
-  if (wantId) return deriveKeys(code);
-  if (S.cfg.mode !== "local") {
-    try {
-      const own = withJ("", () => S.keys);
-      const r = await fetch(serverBackend.base() + "/journal", { headers: { ...authHeaders(v2), "X-Agenda-Member": await memberId(own.enc, v2.acct) }, cache: "no-store" });
-      if (r.ok && (await r.text()).trim()) return v2;
-    } catch {}
+  if (kind !== "phrase" && kind !== "ally") throw new Error("Not a phrase, ally code or guest code.");
+  const of = v => kind === "ally" ? keysFromAllyCode(code, v) : deriveKeysV(code, v);
+  const v3 = await of(KEY_V3);
+  if (created || (wantId && v3.acct.slice(0, 12) === wantId)) return v3;
+  const v2 = await of(KEY_V2);
+  if (wantId) return v2.acct.slice(0, 12) === wantId ? v2 : v3;
+  if (S.cfg.mode === "local") return v3;
+  const own = withJ("", () => S.keys);
+  for (const k of [v3, v2]) {
+    let r;
+    try { r = await fetch(serverBackend.base() + "/journal", { headers: { ...authHeaders(k), "X-Agenda-Member": own ? await memberId(own.enc, k.acct, own.v) : "0".repeat(64) }, cache: "no-store" }); }
+    catch { throw new Error("The server cannot be reached; try again when online."); }
+    if (r.ok && (await r.text()).trim()) return k;
   }
-  return deriveKeys(code);
+  return v3;
 }
 // Brings this browser in line with the key lines of the default journal; returns
 // true when journals were added or removed here.
@@ -2928,13 +2921,13 @@ async function adoptJournals() {
     if (!codeKind(k.phrase)) continue;
     if (extraJournals().some(x => x.id === id)) {
       // Another device entered a stronger code for it (architecture 8.11h): take it over.
-      if (codeRank(k.phrase) > codeRank(withJ(id, () => S.phrase)) && withJ(id, () => S.keys && S.keys.v === KEY_V2)) {
+      if (codeRank(k.phrase) > codeRank(withJ(id, () => S.phrase)) && withJ(id, () => !!S.keys)) {
         const dk = await keysFromCode(k.phrase, id);
         if ((await acctOf(dk)).slice(0, 12) === id) {
           withJ(id, () => { S.keys = dk; S.phrase = k.phrase; });
           if (dk.level === "owner") { const metas = extraJournals(), mm = metas.find(x => x.id === id); if (mm) { mm.role = "own"; saveExtraJournals(metas); } }
           aesKeys.delete(id); privKeys.delete(id); memberIds.delete(id);
-          log(jl(id) + ": code changed on another device, now " + (dk.level || "v1"));
+          log(jl(id) + ": code changed on another device, now " + dk.level);
           changed = true;
         }
       }
@@ -5652,7 +5645,6 @@ function prepSettings() { withJ("", () => {
   $("connTest").classList.add("hidden");
   fillWordSelects();
   renderLogRow();
-  $("cfgMinimal").checked = document.documentElement.classList.contains("minimal");
   renderHdrColor();
   renderDateFmt();
   $("cfgCompact").checked = document.documentElement.classList.contains("compact");
@@ -5722,23 +5714,10 @@ $("dateFmt").addEventListener("click", ev => {
   LOCALE = null; log("date format " + b.dataset.v);
   renderDateFmt(); render();
 });
-$("cfgMinimal").onchange = () => {
-  const on = $("cfgMinimal").checked;
-  document.documentElement.classList.toggle("minimal", on);
-  document.querySelector('meta[name="theme-color"]').content = on ? "#E2C8E8" : "#97EAD2";
-  applyHdr();
-  try { LS.setItem("agenda.minimal", on ? "1" : "0"); } catch {}
-  applyBrand();
-};
-// The ergonoi theme (contract 34) carries the name ergonoi Agenda; the protocol, the keys and
-// the journals are the same, so both names open the same accounts.
-const brandName = () => document.documentElement.classList.contains("minimal") ? "ergonoi Agenda" : "οὐθείς Agenda";
+// The name ergonoi Agenda as wordmark (design contract 34).
+const brandName = () => "ergonoi Agenda";
 function applyBrand() {
-  const n = brandName(), ergo = n.startsWith("ergonoi");
-  document.title = n;
-  document.querySelector('meta[name="apple-mobile-web-app-title"]').content = n;
-  for (const el of document.querySelectorAll(".brand, #aboutName")) el.innerHTML = ergo ? '<span class="bw">ergonoi</span> Agenda' : esc(n);
-  $("aboutProject").classList.toggle("hidden", ergo);
+  for (const el of document.querySelectorAll(".brand, #aboutName")) el.innerHTML = '<span class="bw">ergonoi</span> Agenda';
 }
 applyBrand();
 // The log cannot be switched off while the experiment is on: it records the experiment.
@@ -5754,7 +5733,7 @@ function diagnosticLog() {
   // whether it has been read, how many lines, what waits to be sent. No names, no content.
   const state = j => withJ(j, () => {
     const k = S.keys || {};
-    return jl(j) + ": " + (k.v === KEY_V2 ? "v2 " + k.level : "v1") + (j ? " " + journalRole(j) : " default") + (S.etag ? ", read" : ", never read") + ", " + S.snap.split("\n").filter(Boolean).length + " lines, " + S.outbox.length + " pending" + (S.gone ? ", gone" : "") + (S.missing.length ? ", " + S.missing.length + " missing" : "");
+    return jl(j) + ": " + ("v" + k.v + " " + k.level) + (j ? " " + journalRole(j) : " default") + (S.etag ? ", read" : ", never read") + ", " + S.snap.split("\n").filter(Boolean).length + " lines, " + S.outbox.length + " pending" + (S.gone ? ", gone" : "") + (S.missing.length ? ", " + S.missing.length + " missing" : "");
   });
   const hidden = upgradedJournals().map(m => jl(m.id) + " → " + (m.upgraded ? jl(m.upgraded) : "default") + (m.handover ? " (takeover)" : ""));
   return [brandName() + " diagnostic log", appInfo(), "journals:", ...journals().map(j => "  " + state(j)), "list entries: " + JSON.parse(LS.getItem("agenda.journals") || "[]").length + " stored, " + extraJournals().length + " distinct", "hidden: " + (hidden.join(", ") || "none"), "key lines: " + [...keyLines().entries()].map(([id, k]) => id.slice(0, 4) + " " + k.role + " " + codeKind(k.phrase)).join(", "), ""].concat(logLines()).join("\n") + "\n";
@@ -5999,7 +5978,8 @@ const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients 
 const ANCHOR_FORMAT = "0.5.0"; // #anchor, #type-event/-task/-memo/-meta, meta lines and memos without date
 const VORDER_FORMAT = "0.9.52"; // View order lines (older clients would show them as entries)
 const COLOR_FORMAT = "0.9.44"; // #color on Tag definitions and Facet colour lines (older clients would show the latter as entries)
-const V2_FORMAT = "0.6.0"; // journals of version 2, and journals holding their codes (architecture 8.11e)
+const V2_FORMAT = "0.6.0"; // journals of version 2 (architecture 8.11e)
+const V3_FORMAT = "0.9.55"; // journals of version 3, and journals holding their codes (architecture 8.11h)
 const VERSION_RE = /^Journal version:\s*(\d+\.\d+\.\d+)\s*$/;
 function cmpVersion(a, b) { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
 // Highest version declared by the open version lines of the current journal ("" if none).
@@ -6196,7 +6176,7 @@ twoTap($("cfgReset"), "Clear data in this browser", () => "Tap again to clear (u
 });
 twoTap($("btnDeleteAccount"), "Delete account on server", () => "Tap again: delete your account on the server. For 7 days your words can restore it", async () => {
   try {
-    // With the delete token of the owner (a version 2 account refuses anything else).
+    // With the delete token of the owner.
     await deleteOnServer("");
     clearThisBrowser(null);
   } catch (err) { addNotice("Deleting the account failed: " + err.message); disarm(); render(); }
@@ -6276,12 +6256,10 @@ function renderJournalList() {
   $("journalList").innerHTML = journals().map(j => {
     const fs = [...res.entries()].filter(([, js]) => js.includes(j)).map(([f]) => `<span class="f"><span class="sw" style="background:${facetColor(facetKey(f, j)) || "var(--line)"}"></span>${esc(f)}</span>`);
     const acct = (withJ(j, () => LS.getItem(K("acct"))) || "");
-    // The level of access (audit U2): owner, ally or guest for version 2; for version 1
-    // whether the user created it.
+    // The version of the journal (8.11e) and the level of access (audit U2): owner, ally
+    // or guest.
     const k = withJ(j, () => S.keys) || {};
-    // The version of the journal (8.11e) stands first, so that it is visible when every
-    // journal has been upgraded.
-    const level = (k.v === KEY_V2 ? " · version 2 · " + ({ owner: "owner", ally: "ally", guest: "guest, read only" })[k.level] : " · version 1" + (!j ? "" : journalRole(j) === "own" ? " · created by you" : " · shared with you"));
+    const level = " · version " + k.v + " · " + ({ owner: "owner", ally: "ally", guest: "guest, read only" })[k.level];
     const state = withJ(j, () => S.gone) ? ` · <span style="color:var(--scarlet)">deleted on the server</span>` : withJ(j, () => S.missing.length) ? ` · <span style="color:var(--scarlet)">lines vanished</span>` : j && handedOverTo(j) ? " · taken over by its new owner" : j && handoverLines().has(j) ? " · handover pending" : "";
     const role = level + state;
     // A journal just added has not been read yet: say so instead of describing it as empty.
@@ -6301,17 +6279,19 @@ function renderJournalList() {
 function undoLines() {
   return undoList().map(u => `<div class="jr undo"><div><div class="nm">${esc(u.name)}</div><div class="meta">Deleted. You can undo that until ${esc(fmtDay(u.until))}.</div></div><button type="button" class="sec" data-undo="${esc(u.acct)}">Undo deletion</button></div>`).join("");
 }
-// Where the migration stands (8.11h): journals of version 1 still in use here, and former
-// journals of version 1 still kept on the server.
+// Where the migration stands (8.11h): journals of version 2 still in use here, the ones
+// the user owns and can upgrade, and former journals of version 2 still on the server.
+const upgradable = () => journals().filter(j => (withJ(j, () => S.keys) || {}).v === KEY_V2 && isOwner(j) && !upgradePointer(j));
 function migrationLine() {
   if (S.cfg.mode === "local") return "";
-  const v1 = journals().filter(j => (withJ(j, () => S.keys) || {}).v !== KEY_V2), kept = upgradedJournals().filter(m => !m.handover);
-  const text = v1.length
-    ? v1.length + " of " + journals().length + " journals here are of version 1."
-    : "All journals here are of version 2." + (kept.length ? " " + kept.length + " former journal" + (kept.length === 1 ? " of version 1 is" : "s of version 1 are") + " still on the server; they can be deleted in the dialog of the journal that replaced them." : "");
-  return `<p class="hint" style="margin:8px 0 0">${esc(text)}</p>`;
+  const old = journals().filter(j => (withJ(j, () => S.keys) || {}).v === KEY_V2), mine = upgradable(), kept = upgradedJournals().filter(m => !m.handover);
+  const text = old.length
+    ? old.length + " of " + journals().length + " journals here are of version 2" + (mine.length ? "; " + (mine.length === 1 ? "one is yours and can be upgraded to version 3" : mine.length + " are yours and can be upgraded to version 3") + ". The words and the codes you gave stay valid." : "; their owners upgrade them to version 3.")
+    : "All journals here are of version 3." + (kept.length ? " " + kept.length + " former journal" + (kept.length === 1 ? " of version 2 is" : "s of version 2 are") + " still on the server; they can be deleted in the dialog of the journal that replaced them." : "");
+  return `<p class="hint" style="margin:8px 0 0">${esc(text)}</p>` + (mine.length ? `<div class="btnrow"><button type="button" class="sec" id="btnUpgradeAll">Upgrade ${mine.length === 1 ? "it" : "all " + mine.length}</button></div>` : "");
 }
 $("journalList").addEventListener("click", async ev => {
+  if (ev.target.closest("#btnUpgradeAll")) { upgradeAll(ev.target.closest("#btnUpgradeAll")); return; }
   const ub = ev.target.closest("[data-undo]");
   if (ub) {
     const u = undoList().find(x => x.acct === ub.dataset.undo);
@@ -6690,7 +6670,7 @@ function openJournal(j) {
   $("jAdd").classList.toggle("hidden", !adding);
   $("jEdit").classList.toggle("hidden", adding);
   $("jRemoveRow").classList.toggle("hidden", !j);
-  $("jPhrase").value = ""; $("jNewHint").style.display = "none"; $("jV2").checked = false; $("jV2").onchange();
+  $("jPhrase").value = ""; $("jNewHint").style.display = "none";
   // Own journal: its name. Another journal: your alias, and the name everyone sees.
   $("jAliasRow").classList.toggle("hidden", !j);
   $("jAlias").value = j ? journalAlias(j) : "";
@@ -6699,10 +6679,8 @@ function openJournal(j) {
   $("jMsg").textContent = "";
   $("jPhraseBox").classList.add("hidden"); $("jQrBox").classList.add("hidden");
   const gone = j !== null && withJ(j, () => S.gone);
-  // Version 2: the level follows from the keys held (architecture 8.11e).
-  const keys = !adding ? withJ(j, () => S.keys) || {} : {}, v2 = keys.v === KEY_V2;
-  $("jOwnRow").classList.toggle("hidden", !j || gone || v2);
-  $("jOwn").checked = !!j && journalRole(j) === "own";
+  // The level follows from the keys held (architecture 8.11e).
+  const keys = !adding ? withJ(j, () => S.keys) || {} : {}, old = keys.v === KEY_V2;
   $("jGone").classList.toggle("hidden", !gone);
   const missing = j !== null && !gone ? withJ(j, () => S.missing) : [];
   $("jMissing").classList.toggle("hidden", !missing.length);
@@ -6719,10 +6697,9 @@ function openJournal(j) {
   const owner = !adding && isOwner(j);
   $("jDeleteRow").classList.toggle("hidden", !j || gone || !owner);
   $("jStopRow").classList.toggle("hidden", !j || gone || !owner);
-  $("jShowPhrase").classList.toggle("hidden", v2 && keys.level !== "owner");
-  $("jShowQr").classList.toggle("hidden", v2);
-  $("jShowAlly").classList.toggle("hidden", adding || !v2 || keys.level === "guest");
-  $("jShowGuest").classList.toggle("hidden", adding || !v2);
+  $("jShowPhrase").classList.toggle("hidden", !adding && keys.level !== "owner");
+  $("jShowAlly").classList.toggle("hidden", adding || keys.level === "guest");
+  $("jShowGuest").classList.toggle("hidden", adding);
   $("jOk").textContent = adding ? "Add" : "Save";
   // The journal's type is set by its owner (architecture 5.5).
   $("jTypeRow").classList.toggle("hidden", adding || gone || !isOwner(j));
@@ -6745,29 +6722,28 @@ function openJournal(j) {
     $("jColHint").textContent = ro ? "You read this journal: the colours you choose are kept in your own journal and shown to you only." : "The colour belongs to the facet and is the same on every device and for everyone who shares the journal.";
     renderJCol();
   }
-  $("jDefaultRow").classList.toggle("hidden", adding || !j || gone || !v2 || keys.level !== "owner" || S.cfg.mode === "local");
+  $("jDefaultRow").classList.toggle("hidden", adding || !j || gone || keys.level !== "owner" || S.cfg.mode === "local");
   $("jNewFacet").value = "";
   $("jFacetMsg").textContent = "Everyone who shares the journal sees it; it can be chosen at once, before any entry uses it.";
   $("jType").checked = !adding && journalFixed(j);
   // A whole journal in the user's own terms (architecture 8.11c).
   $("jOvRow").classList.toggle("hidden", !j || gone);
   $("jMig").classList.toggle("hidden", adding || gone || readOnly(j) || journals().filter(x => x !== j && !readOnly(x)).length < 1);
-  // Upgrade (architecture 8.11h): offered to the owner of a version 1 journal.
-  const pointer = !adding && !v2 ? upgradePointer(j) : "";
-  $("jUpgRow").classList.toggle("hidden", adding || gone || v2 || !!pointer || S.cfg.mode === "local" || !isOwner(j));
-  const elsewhere = j === "" && !!pointer;
-  $("jCodeRow").classList.toggle("hidden", adding || gone || !(elsewhere || (v2 && keys.level === "guest")));
-  $("jCodeLabel").textContent = elsewhere ? "New words of this journal (it was upgraded to version 2 on another device)" : "Ally code or phrase of this journal";
+  // Upgrade (architecture 8.11h): offered to the owner of a version 2 journal.
+  const pointer = !adding && old ? upgradePointer(j) : "";
+  $("jUpgRow").classList.toggle("hidden", adding || gone || !old || !!pointer || S.cfg.mode === "local" || !isOwner(j));
+  $("jCodeRow").classList.toggle("hidden", adding || gone || keys.level !== "guest");
+  $("jCodeLabel").textContent = "Ally code or phrase of this journal";
   $("jCode").value = "";
   const v1 = !adding ? upgradedFrom(j) : "";
   const v1m = extraJournals().find(m => m.id === v1) || {};
   $("jV1Row").classList.toggle("hidden", !v1);
-  $("jV1Row").querySelector("label").textContent = v1m.handover ? "The journal you took over, until its former owner deletes it" : "The former journal of version 1";
+  $("jV1Row").querySelector("label").textContent = v1m.handover ? "The journal you took over, until its former owner deletes it" : "The former journal of version 2";
   $("jV1Delete").classList.toggle("hidden", !!v1m.handover);
   if (v1) showMembers(v1, $("jV1Members"));
-  // Handing over (architecture 8.11i): the owner of a further journal of version 2.
+  // Handing over (architecture 8.11i): the owner of a further journal.
   const handed = !adding && j ? handedOverTo(j) : "";
-  $("jHandRow").classList.toggle("hidden", adding || !j || gone || !v2 || keys.level !== "owner");
+  $("jHandRow").classList.toggle("hidden", adding || !j || gone || keys.level !== "owner");
   $("jHand").classList.toggle("hidden", !!handed);
   const pending = !adding && !!j && !handed && handoverLines().has(j);
   $("jHand").textContent = pending ? "Show the handover code again" : "Hand over to someone else";
@@ -6794,17 +6770,15 @@ function openJournal(j) {
 $("dlgJournal").addEventListener("close", () => { uiBusy = false; disarm(); renderJournalList(); render(); });
 $("jCancel").onclick = () => $("dlgJournal").close();
 $("jNewPhrase").onclick = () => { $("jPhrase").value = newPhrase(wordLangPref()); $("jNewHint").style.display = ""; };
-// Switch between the derivations while version 2 is tested (architecture 8.11e):
-// new journals are version 1 unless asked for.
-// Since 0.6.0 new journals are of version 2; the box asks for version 1 instead.
-$("jV2").onchange = () => { $("jNewHint1").classList.toggle("hidden", !$("jV2").checked); $("jNewHint2").classList.toggle("hidden", $("jV2").checked); };
-twoTap($("jUpgrade"), "Upgrade to version 2", () => "Tap again: copy it into a new journal of version 2", async () => {
+twoTap($("jUpgrade"), "Upgrade to version 3", () => "Tap again: copy it into a journal of version 3", async () => {
   const j = jEditing;
   $("jMsg").textContent = "Copying the journal";
   try {
     const r = await upgradeJournal(j);
     jEditing = r.id;
-    showJournalResult("Upgraded to version 2", "These are the new words of " + journalName(r.id) + ". Write them down" + (r.id ? "" : "; your other devices ask for them") + ". To share the journal, give its ally code or its guest code, both in this dialog. The old journal stays on the server until you delete it, also in this dialog.", r.phrase);
+    $("dlgJournal").close();
+    openJournal(r.id);
+    $("jMsg").textContent = "Upgraded to version 3. The words and the codes stay valid; the old journal stays on the server until you delete it in this dialog.";
     sync();
   } catch (err) { $("jMsg").textContent = "Upgrade failed: " + err.message; log(jl(j) + ": upgrade failed: " + err.message); disarm(); }
 });
@@ -6838,14 +6812,14 @@ $("jCodeOk").onclick = async () => {
     sync();
   } catch (err) { $("jMsg").textContent = err.message; }
 };
-twoTap($("jV1Delete"), "Delete the version 1 journal on server", () => "Tap again: delete the old journal; whoever has only its words loses access", async () => {
+twoTap($("jV1Delete"), "Delete the version 2 journal on server", () => "Tap again: delete the old journal; whoever has only its words loses access", async () => {
   const v1 = upgradedFrom(jEditing);
   try {
     await sync();
     await deleteOnServer(v1);
     removeJournal(v1);
     $("jV1Row").classList.add("hidden");
-    $("jMsg").textContent = "The version 1 journal was deleted on the server.";
+    $("jMsg").textContent = "The version 2 journal was deleted on the server.";
   } catch (err) { $("jMsg").textContent = "Deleting failed: " + err.message; disarm(); }
 });
 $("jShowPhrase").onclick = async () => { if ($("jPhraseBox").classList.contains("hidden") && !(await pinGate())) return; $("jPhraseBox").textContent = withJ(jEditing, () => S.phrase); $("jPhraseBox").classList.toggle("hidden"); };
@@ -6866,8 +6840,6 @@ for (const [btn, kind, label] of [["jShowAlly", "ally", "Ally code: may read and
     $("jQrBox").classList.add("hidden"); toggleQr($("jQrBox"), code);
   };
 $("jExport").onclick = () => withJAsync(jEditing, () => exportJournal(false));
-$("jShowQr").onclick = async () => { if ($("jQrBox").classList.contains("hidden") && !(await pinGate())) return; toggleQr($("jQrBox"), withJ(jEditing, () => S.phrase)); };
-$("jOwn").onchange = () => { setJournalRole(jEditing, $("jOwn").checked ? "own" : "joined"); $("jDeleteRow").classList.toggle("hidden", !$("jOwn").checked); $("jStopRow").classList.toggle("hidden", !$("jOwn").checked); disarm(); };
 $("jScan").onclick = () => scanQr(p => { $("jPhrase").value = p; $("jNewHint").style.display = "none"; $("jMsg").textContent = { phrase: "Phrase", ally: "Ally code", guest: "Guest code" }[codeKind(p)] + " read from the QR code."; });
 $("jMissingRestore").onclick = async () => {
   try { await restoreMissing(jEditing); $("jMissing").classList.add("hidden"); $("jMsg").textContent = "Restored."; }
@@ -6882,15 +6854,14 @@ $("jRestore").onclick = async () => {
 };
 twoTap($("jV1Remove"), "Remove it from my journals", () => "Tap again: remove the old journal from all your devices", () => {
   const v1 = upgradedFrom(jEditing);
-  if (v1) { removeJournal(v1); log(jl(v1) + ": former version 1 journal removed from the account"); }
+  if (v1) { removeJournal(v1); log(jl(v1) + ": former version 2 journal removed from the account"); }
   $("jV1Row").classList.add("hidden");
 });
 twoTap($("jRemove"), "Remove from my journals", () => "Tap again: remove from all your devices (the journal stays on the server)", () => {
   removeJournal(jEditing);
   $("dlgJournal").close();
 });
-// Only the owner is offered this. For a version 1 journal whoever shares it holds the
-// same keys, so the rule is kept by the client; for version 2 the service enforces it.
+// Only the owner is offered this; the service enforces it.
 async function deleteOnServer(j) {
   const keys = withJ(j, () => S.keys), dh = deleteHeaders(keys);
   if (!dh) throw new Error("only the owner can delete this journal");
@@ -6904,15 +6875,20 @@ async function deleteOnServer(j) {
   }
 }
 // ---------------------------------------------------------------------------
-// Upgrade to version 2 (architecture 8.11h). The owner's client copies a journal of
-// version 1 into a new one of version 2 with new words and leaves one line in the old
-// journal:  Journal upgraded: <guest code> #type-meta
-// Whoever opens the old journal with its words thus reads the new one as guest; the
-// owner gives allies their code. The old journal stays until its owner deletes it;
-// until then whatever is written in it is carried over.
+// Upgrade to version 3 (architecture 8.11h). The owner's client copies a journal of
+// version 2 into one of version 3 under the same words and leaves two lines in the old
+// journal:
+//   Journal upgraded: <guest code of the new journal> #type-meta              (journal key)
+//   Journal upgraded for allies: <ally code of the new journal> #type-meta    (ally pointer key)
+// The first is read by everyone who reads the old journal, the second only by its allies
+// and its owner (the key is derived from the write token). So every device that opens the
+// old journal finds the new one at the level it held: the owner's devices with the words,
+// allies with the ally code, guests with the guest code. The old journal stays until its
+// owner deletes it; until then whatever is written in it is carried over.
 // ---------------------------------------------------------------------------
 
-const UPGRADED_RE = /^Journal upgraded:\s*(g1\.[A-Za-z0-9_-]+)/;
+const UPGRADED_RE = /^Journal upgraded:\s*(g3\.[A-Za-z0-9_-]+)/;
+const UPGRADED_ALLY_RE = /^Journal upgraded for allies:\s*(.+?)\s*$/;
 // The guest code of the journal that journal j was upgraded to, if any.
 function upgradePointer(j) {
   return withJ(j, () => {
@@ -6921,51 +6897,67 @@ function upgradePointer(j) {
     return g;
   });
 }
-// The version 1 journal upgraded to journal j ("" for the default journal), if any.
+// The ally code of the journal that journal j was upgraded to, for those who may write j.
+async function allyPointer(j) {
+  const { keys, broken } = withJ(j, () => ({ keys: S.keys, broken: S.broken || [] }));
+  const pk = keys ? await allyPointerKey(keys) : null;
+  if (!pk) return "";
+  let code = "";
+  for (const l of broken) { const p = await decryptWith(pk, l); const m = p && UPGRADED_ALLY_RE.exec((parse(p) || { text: p }).text); if (m && codeKind(m[1]) === "ally") code = m[1]; }
+  return code;
+}
+// The version 2 journal upgraded to journal j ("" for the default journal), if any.
 const upgradedFrom = j => (upgradedJournals().find(m => m.upgraded === j) || {}).id || "";
-const isV1 = j => { const k = withJ(j, () => S.keys); return !!k && k.v !== KEY_V2; };
+const isOld = j => { const k = withJ(j, () => S.keys); return !!k && k.v === KEY_V2; };
 
-// A version 1 journal with a pointer: the version 2 journal takes its place. If this
-// browser holds it already (or the journal list of the account has its key), the old
-// one is only hidden; otherwise the new one is added as guest. Returns true on a change.
+// A version 2 journal with a pointer: the version 3 journal takes its place, at the level
+// held here. If this browser holds it already, the old one is only hidden. Returns true on
+// a change.
 let upgrading = false; // this browser is upgrading a journal right now
 async function handleUpgrade(j) {
-  if (upgrading || !isV1(j) || !withJ(j, () => S.snap)) return false;
+  if (upgrading || !isOld(j) || !withJ(j, () => S.snap)) return false;
   const g = upgradePointer(j);
   if (!g) return false;
   const gk = await keysFromGuestCode(g), tid = gk.acct.slice(0, 12);
+  const { keys: k, phrase } = withJ(j, () => ({ keys: S.keys, phrase: S.phrase }));
+  // The words give the owner's keys, the ally pointer the ally's, otherwise the guest code.
+  let nk = null, code = "";
+  if (k.level === "owner" && codeKind(phrase) === "phrase") { nk = await deriveKeysV(phrase, KEY_V3); code = phrase; }
+  else if (k.w) { const a = await allyPointer(j); if (a) { nk = await keysFromAllyCode(a, KEY_V3); code = a; } }
+  if (!nk) { nk = gk; code = g; }
+  if (nk.acct !== gk.acct) { log(jl(j) + ": the pointer of the upgrade does not match; ignored"); return false; }
   const defAcct = withJ("", () => LS.getItem(K("acct")));
   if (!j) {
-    // The default journal was upgraded on another device: its new words are needed here.
-    if (defAcct !== gk.acct && !withJ("", () => LS.getItem(K("upgradeNoticed")))) {
-      withJ("", () => LS.setItem(K("upgradeNoticed"), "1"));
-      addNotice("Your default journal was upgraded to version 2 on another device. Enter its new words in Settings → Journals, in the dialog of your default journal; until then what you write here is carried over by that device.", "upgraded-default");
-      return true;
-    }
-    return false;
+    // The default journal was upgraded on another device of the account: this device
+    // follows with the same words, once what it wrote in the old one has been sent.
+    if (defAcct === nk.acct) return false;
+    await withJAsync("", syncOne);
+    if (withJ("", () => S.outbox.length)) return false;
+    await switchDefault(nk, code, "");
+    log("default journal: upgraded to version 3 on another device; followed");
+    return true;
   }
-  // While the default journal here is still the old one of an upgraded account, the keys
-  // of the new journals lie in the new default journal: wait for its words instead of
-  // taking the journal as guest.
-  if (isV1("") && upgradePointer("")) return false;
+  // While the default journal here is still the old one of an upgraded account, it
+  // switches first, so that the key lines are read from the new one.
+  if (isOld("") && upgradePointer("")) return false;
   let target;
-  if (defAcct === gk.acct) target = "";
-  else if (extraJournals().some(x => x.id === tid) || keyLines().has(tid)) target = tid;
+  if (defAcct === nk.acct) target = "";
+  else if (extraJournals().some(x => x.id === tid)) target = tid;
   else {
-    saveExtraJournals(extraJournals().concat([{ id: tid, role: "joined" }]));
-    withJ(tid, () => { S.keys = gk; S.phrase = g; S.etag = ""; S.snap = ""; S.wc = ""; S.outbox = []; LS.setItem(K("acct"), gk.acct); });
-    writeKeyLine(tid, "joined", g);
-    addNotice("The journal " + journalName(j) + " was upgraded to version 2 by its owner. You read it as guest now; to write in it, ask the owner for its ally code and enter it in the journal's dialog.");
+    const role = nk.level === "owner" ? "own" : "joined";
+    saveExtraJournals(extraJournals().concat([{ id: tid, role }]));
+    freshJournal(tid, nk, code);
+    if (!keyLines().has(tid)) writeKeyLine(tid, role, code);
     target = tid;
   }
   const metas = extraJournals(), m = metas.find(x => x.id === j);
   if (m) { m.upgraded = target; saveExtraJournals(metas); }
   if (target) retargetJournal(j, target);
-  log(jl(j) + ": upgraded to " + jl(target) + "; hidden");
+  log(jl(j) + ": upgraded to " + jl(target) + " (" + nk.level + "); hidden");
   return true;
 }
 
-// Carries over from the version 1 journal j1 what the version 2 journal j2 lacks: the
+// Carries over from the version 2 journal j1 what the version 3 journal j2 lacks: the
 // current line of every entry whose id is missing there or has an older revision there.
 // Entries compaction would drop are left out, so that they do not come back every day.
 // Lines without id are given one in j1 first (adoptLinesWithoutId). Returns the number.
@@ -6980,7 +6972,8 @@ function carryOver(j1, j2) {
     if (/^Journal (upgraded|handed over|id):/.test(e.text) || stale(e)) continue;
     // A tombstone pointing at the journal it would be carried into is no move (0.6.4).
     if (has(e, "moved") && get(e, "moved") === j2) continue;
-    // Key lines of a journal that itself was the target of this upgrade are left out.
+    // Private lines are carried over only where they can be written, that is by the owner.
+    if (isPrivate(toLine(e)) && !k2.priv) continue;
     const c = cur2.get(e.id);
     if (!c || e.rev > c.rev) out.push(toLine(e));
   }
@@ -6990,34 +6983,58 @@ function carryOver(j1, j2) {
   return out.length;
 }
 
-// Copies journal j (version 1, created by the user) into a new journal of version 2.
+// Copies journal j (version 2, owned by the user) into the journal of version 3 under the
+// same words.
 async function upgradeJournal(j) {
   upgrading = true;
   try { return await upgradeJournalSteps(j); } finally { upgrading = false; }
 }
 async function upgradeJournalSteps(j) {
   await withJAsync(j, syncOne);
-  const src = withJ(j, () => ({ snap: S.snap, outbox: S.outbox }));
+  const src = withJ(j, () => ({ snap: S.snap, outbox: S.outbox, keys: S.keys, phrase: S.phrase }));
   if (src.outbox.length) throw new Error("changes of this journal are not sent yet; try again when online");
+  if (src.keys.v !== KEY_V2) throw new Error("this journal is of version " + src.keys.v + " already");
+  if (src.keys.level !== "owner" || codeKind(src.phrase) !== "phrase") throw new Error("only the owner of a journal upgrades it");
   if (upgradePointer(j)) throw new Error("this journal was upgraded already");
   const lines = src.snap.split("\n").filter(l => l.trim() && !UPGRADED_RE.test((parse(l) || { text: l }).text));
-  const { id, keys, phrase } = await newOwnJournal(true);
+  const phrase = src.phrase, keys = await deriveKeysV(phrase, KEY_V3), id = keys.acct.slice(0, 12);
+  if (extraJournals().some(x => x.id === id)) throw new Error("its journal of version 3 is in this browser already");
+  saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
+  freshJournal(id, keys, phrase);
   try { await copyInto(id, lines); } catch (err) { forgetJournal(id); throw err; }
-  // The pointer, sent to the old journal before anything else changes here.
+  // The pointers, sent to the old journal before anything else changes here.
   withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Journal upgraded: " + guestCodeOf(keys) + " #type-meta"; });
   await withJAsync(j, syncOne);
   if (!upgradePointer(j)) throw new Error("the pointer could not be written to the old journal; the new one is kept");
+  const ap = await encryptWith(await allyPointerKey(src.keys), "Journal upgraded for allies: " + await allyCodeOf(phrase, "", KEY_V3) + " #type-meta");
+  await withJAsync(j, () => backend().append([ap]));
   if (j) {
     writeKeyLine(id, "own", phrase);
     retargetJournal(j, id);
     const metas = extraJournals(), m = metas.find(x => x.id === j);
     if (m) { m.upgraded = id; saveExtraJournals(metas); }
   } else await switchDefault(keys, phrase, id);
-  log(jl(j) + ": upgraded to version 2 (" + lines.length + " lines)");
-  return { id: j ? id : "", phrase };
+  log(jl(j) + ": upgraded to version 3 (" + lines.length + " lines)");
+  return { id: j ? id : "" };
+}
+// Upgrades every journal here that the user owns and that is of version 2: the further
+// ones first, so that their key lines are written before the default journal moves.
+async function upgradeAll(btn) {
+  const list = upgradable().sort((a, b) => (a === "") - (b === ""));
+  btn.disabled = true;
+  let done = 0;
+  try {
+    for (const j of list) { btn.textContent = "Upgrading " + (done + 1) + " of " + list.length; await upgradeJournal(j); done++; }
+    addNotice(done === 1 ? "One journal was upgraded to version 3." : done + " journals were upgraded to version 3.");
+  } catch (err) {
+    addNotice("Upgrading stopped after " + done + " of " + list.length + " journals: " + err.message);
+    log("upgrade of all journals stopped: " + err.message);
+  }
+  renderJournalList();
+  sync();
 }
 
-// The version 2 journal becomes the default journal; the old default journal is kept
+// The version 3 journal becomes the default journal; the old default journal is kept
 // as an upgraded journal of the account (its key line lies in the new one, private).
 async function switchDefault(keys, phrase, tempId) {
   const old = withJ("", () => ({ keys: S.keys, phrase: S.phrase, acct: LS.getItem(K("acct")) }));
@@ -7026,9 +7043,8 @@ async function switchDefault(keys, phrase, tempId) {
   if (!extraJournals().some(x => x.id === oldId)) saveExtraJournals(extraJournals().concat([{ id: oldId, role: "own", upgraded: "" }]));
   else { const metas = extraJournals(); metas.find(x => x.id === oldId).upgraded = ""; saveExtraJournals(metas); }
   withJ(oldId, () => { S.keys = old.keys; S.phrase = old.phrase; S.etag = ""; S.snap = ""; S.wc = ""; S.outbox = []; LS.setItem(K("acct"), old.acct); });
-  withJ("", () => { S.keys = keys; S.phrase = normCode(phrase); S.etag = ""; S.snap = ""; S.wc = ""; S.outbox = []; LS.setItem(K("acct"), keys.acct); LS.removeItem(K("upgradeNoticed")); });
+  withJ("", () => { S.keys = keys; S.phrase = normCode(phrase); S.etag = ""; S.snap = ""; S.wc = ""; S.outbox = []; LS.setItem(K("acct"), keys.acct); });
   aesKeys.delete(""); privKeys.delete(""); memberIds.clear();
-  dropNotice("upgraded-default");
   await withJAsync("", async () => { await fetchJournal(); rebuildWorkingCopy(); });
   if (!keyLines().has(oldId)) writeKeyLine(oldId, "own", old.phrase);
 }
@@ -7061,7 +7077,7 @@ async function handoverCode(j) {
     h = { T };
     log(jl(j) + ": handover code made");
   }
-  return handoverCodeOf(withJ(j, () => S.phrase), h.T);
+  return handoverCodeOf(withJ(j, () => S.phrase), h.T, withJ(j, () => S.keys.v));
 }
 // The journal a journal was handed over to, as recorded here.
 const handedOverTo = j => (extraJournals().find(m => m.id === j) || {}).handedTo || "";
@@ -7077,7 +7093,7 @@ async function checkHandovers() {
     let ally = "";
     for (const l of broken) { const p = await decryptWith(tk, l); const m = p && HANDED_RE.exec((parse(p) || { text: p }).text); if (m) ally = m[1]; }
     if (!ally || codeKind(ally) !== "ally") continue;
-    const nk = await keysFromAllyCode(ally), nid = nk.acct.slice(0, 12);
+    const nk = await keysFromCode(ally), nid = nk.acct.slice(0, 12);
     if (!extraJournals().some(x => x.id === nid)) await joinJournal(ally, false, "");
     const metas = extraJournals(), m = metas.find(x => x.id === j);
     if (m) { m.handedTo = nid; saveExtraJournals(metas); }
@@ -7094,12 +7110,12 @@ async function checkHandovers() {
 // journal under new words, as a further journal or (asDefault) as the default journal of
 // a browser just being set up, and confirms it to the old owner. Returns the new words.
 async function takeOver(code, asDefault, name = "") {
-  const { ally, secret } = parseHandoverCode(code);
-  const ok = await keysFromAllyCode(ally), oldId = ok.acct.slice(0, 12);
+  const { ally, secret, v } = parseHandoverCode(code);
+  const ok = await keysFromAllyCode(ally, v), oldId = ok.acct.slice(0, 12);
   if (!asDefault && (extraJournals().some(x => x.id === oldId) || withJ("", () => LS.getItem(K("acct"))) === ok.acct)) throw new Error("this journal is already in this browser; remove it first");
   let phrase, keys, nid;
-  if (asDefault) { phrase = newPhrase(wordLangPref()); keys = await deriveKeysV2(phrase); nid = keys.acct.slice(0, 12); freshJournal("", keys, phrase); }
-  else ({ id: nid, keys, phrase } = await newOwnJournal(true));
+  if (asDefault) { phrase = newPhrase(wordLangPref()); keys = await deriveKeysV(phrase); nid = keys.acct.slice(0, 12); freshJournal("", keys, phrase); }
+  else ({ id: nid, keys, phrase } = await newOwnJournal());
   const target = asDefault ? "" : nid;
   saveExtraJournals(extraJournals().concat([{ id: oldId, role: "joined", upgraded: target, handover: true }]));
   freshJournal(oldId, ok, ally);
@@ -7120,22 +7136,13 @@ async function takeOver(code, asDefault, name = "") {
 }
 
 // A stronger code for a journal held with less (architecture 8.11h): an ally code or the
-// phrase for a journal read as guest, or the new words of a default journal upgraded on
-// another device. The code must open the same journal.
+// phrase for a journal read as guest. The code must open the same journal.
 async function applyCode(j, code) {
   const kind = codeKind(code);
   if (kind !== "ally" && kind !== "phrase") throw new Error("Enter an ally code (16 words) or the phrase (8 words).");
-  const g = !j && isV1("") ? upgradePointer("") : "";
-  const target = g ? (await keysFromGuestCode(g)).acct : withJ(j, () => LS.getItem(K("acct")));
-  const keys = kind === "ally" ? await keysFromAllyCode(code) : await deriveKeysV2(code);
+  const target = withJ(j, () => LS.getItem(K("acct"))), v = withJ(j, () => S.keys.v);
+  const keys = kind === "ally" ? await keysFromAllyCode(code, v) : await deriveKeysV(code, v);
   if (keys.acct !== target) throw new Error("This code belongs to another journal.");
-  if (g) {
-    // What was written here is sent first, so that the device that upgraded carries it over.
-    await withJAsync("", syncOne);
-    if (withJ("", () => S.outbox.length)) throw new Error("changes of this journal are not sent yet; try again when online");
-    await switchDefault(keys, code, "");
-    return "owner";
-  }
   const role = keys.level === "owner" ? "own" : "joined";
   withJ(j, () => { S.keys = keys; S.phrase = normCode(code); });
   aesKeys.delete(j); privKeys.delete(j); memberIds.delete(j);
@@ -7176,9 +7183,8 @@ async function copyInto(j, lines) {
   });
 }
 // A new further journal, own, under new words of the given version; returns its id.
-async function newOwnJournal(v2) {
-  const phrase = newPhrase(wordLangPref()), keys = v2 ? await deriveKeysV2(phrase) : await deriveKeys(phrase);
-  if (!keys.acct) keys.acct = await acctOf(keys);
+async function newOwnJournal() {
+  const phrase = newPhrase(wordLangPref()), keys = await deriveKeysV(phrase);
   const id = keys.acct.slice(0, 12);
   saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
   freshJournal(id, keys, phrase);
@@ -7227,7 +7233,7 @@ function swapDefault(j) {
   const role = (extraJournals().find(x => x.id === j) || {}).role;
   forgetJournal(j);
   const metas = extraJournals().filter(x => x.id !== oldId);
-  // Former version 1 journals point to the default as "" and to others by id.
+  // Former version 2 journals point to the default as "" and to others by id.
   for (const m of metas) { if (m.upgraded === "") m.upgraded = oldId; else if (m.upgraded === j) m.upgraded = ""; }
   metas.push({ id: oldId, role: "own" });
   saveExtraJournals(metas);
@@ -7241,7 +7247,7 @@ function swapDefault(j) {
 }
 async function makeDefault(j) {
   const keys = withJ(j, () => S.keys) || {};
-  if (keys.v !== KEY_V2 || keys.level !== "owner") throw new Error("only a journal of version 2 that you own can be your default journal");
+  if (keys.level !== "owner") throw new Error("only a journal that you own can be your default journal");
   await withJAsync("", syncOne); await withJAsync(j, syncOne);
   if (withJ("", () => S.outbox.length) || withJ(j, () => S.outbox.length)) throw new Error("changes are not sent yet; try again when online");
   const oldId = withJ("", () => LS.getItem(K("acct"))).slice(0, 12);
@@ -7281,7 +7287,7 @@ function followDefaultMove() {
 // The clipboard (architecture 8.15, contract 32): one encrypted item per account to move a
 // picture, a file or a text between one's own devices. The server keeps it beside the
 // journal; the client asks for it only when its ETag changed. It is encrypted with the
-// owner's private key of the default journal (version 1: its key), so only the owner reads it.
+// owner's private key of the default journal, so only the owner reads it.
 // Format before encryption: 4 bytes length of a JSON header {name, type, size}, the header,
 // the content.
 // ---------------------------------------------------------------------------
@@ -7544,11 +7550,11 @@ twoTap($("clipClear"), "Clear", () => "Tap again to clear", async () => {
 
 async function stopSharing(j) {
   await withJAsync(j, syncOne);
-  const old = withJ(j, () => ({ snap: S.snap, outbox: S.outbox, v2: !!S.keys && S.keys.v === KEY_V2 }));
+  const old = withJ(j, () => ({ snap: S.snap, outbox: S.outbox }));
   if (old.outbox.length) throw new Error("changes of this journal are not sent yet; try again when online");
   const lines = [...currentOf(parseLines(old.snap)).values()].sort((a, b) => a.id.localeCompare(b.id)).map(toLine);
-  // The new journal keeps the version of the old one.
-  const n = await newOwnJournal(old.v2);
+  // The new journal is of the current version.
+  const n = await newOwnJournal();
   try { await copyInto(n.id, lines); } catch (err) { forgetJournal(n.id); throw err; }
   writeKeyLine(n.id, "own", n.phrase);
   retargetJournal(j, n.id);
@@ -7558,11 +7564,11 @@ async function stopSharing(j) {
   return n.id;
 }
 twoTap($("jStop"), "Stop sharing for anybody", () => "Tap again: new words for this journal; everyone else loses access", async () => {
-  const j = jEditing, v2 = withJ(j, () => !!S.keys && S.keys.v === KEY_V2);
+  const j = jEditing;
   $("jMsg").textContent = "Moving the journal to new words";
   try {
     await stopSharing(j);
-    addNotice("Sharing stopped: the journal has new words, and the old journal was deleted on the server. To share it again, " + (v2 ? "give its ally code or its guest code, in its dialog." : "pass on its new words, in its dialog."));
+    addNotice("Sharing stopped: the journal has new words, and the old journal was deleted on the server. To share it again, give its ally code or its guest code, in its dialog.");
     $("dlgJournal").close();
     sync();
   } catch (err) { $("jMsg").textContent = "Stopping failed: " + err.message; log(jl(j) + ": stop sharing failed: " + err.message); disarm(); }
@@ -7605,21 +7611,21 @@ $("jOk").onclick = async () => {
   if (!codeKind(phrase)) { $("jMsg").textContent = phraseProblem(phrase) || "Not a phrase (8 words), ally code (16 words) or guest code."; return; }
   $("jMsg").textContent = "Deriving the keys";
   const created = $("jNewHint").style.display !== "none";
-  const r = await joinJournal(phrase, created, name, !$("jV2").checked);
+  const r = await joinJournal(phrase, created, name);
   if (r) { $("jMsg").textContent = r; return; }
   $("dlgJournal").close();
 };
 
 // Adds a journal by its phrase or code to this browser: a new one as own, an existing one
 // as joined (the name then becomes the alias). Returns a message if it cannot be added.
-async function joinJournal(phrase, created = false, name = "", v2 = false) {
+async function joinJournal(phrase, created = false, name = "") {
   let keys;
-  try { keys = created && !v2 ? await deriveKeys(phrase) : await keysFromCode(phrase, "", created); } catch (err) { return err.message; }
+  try { keys = await keysFromCode(phrase, "", created); } catch (err) { return err.message; }
   const acct = await acctOf(keys);
   const id = acct.slice(0, 12);
   if (withJ("", () => LS.getItem(K("acct"))) === acct || extraJournals().some(x => x.id === id)) return "This journal is already in this browser.";
-  // Version 2: the owner is whoever holds the phrase; version 1: whoever created it.
-  const role = keys.v === KEY_V2 ? (keys.level === "owner" ? "own" : "joined") : created ? "own" : "joined";
+  // The owner is whoever holds the phrase.
+  const role = keys.level === "owner" ? "own" : "joined";
   const metas = extraJournals(); metas.push({ id, role, ...(name && created ? { pendingName: name } : {}) }); saveExtraJournals(metas);
   writeKeyLine(id, role, phrase);
   log(jl(id) + ": added (" + role + ")");
@@ -7914,11 +7920,11 @@ let setupStep = null, pendingPhrase = "", checkIdx = [], setupOther = "", setupO
 // Whether a phrase opens a journal with content on the server, and its name. The request
 // carries the anonymous member ID, so that looking leaves no trace among the journal's
 // members (architecture 8.4a).
-// Eight words open a journal of version 2 or one of version 1; version 2 is looked up
-// first, since an upgraded journal of version 1 points to it (architecture 8.11h).
+// Eight words open a journal of version 3 or one of version 2; version 3 is looked up
+// first, since an upgraded journal of version 2 points to it (architecture 8.11h).
 let setupUndoFor = "";
 async function peekJournal(server, phrase) {
-  for (const keys of [await deriveKeysV2(phrase), await deriveKeys(phrase)]) {
+  for (const keys of [await deriveKeysV(phrase, KEY_V3), await deriveKeysV(phrase, KEY_V2)]) {
     const r = await fetch(server + "/journal", { headers: { ...authHeaders(keys), "X-Agenda-Member": "0".repeat(64) }, cache: "no-store" });
     if (r.status === 410) return { exists: false, deleted: await r.json().catch(() => ({})), keys };
     if (!r.ok) return null;
@@ -7958,7 +7964,7 @@ async function finishSetup(phrase, cfg, examples, keys = null) {
   $("setupMsg").textContent = "Deriving keys";
   $("setupOk").disabled = true;
   try {
-    S.keys = keys || await deriveKeys(phrase);
+    S.keys = keys || await deriveKeysV(phrase);
     LS.setItem("agenda.acct", await acctOf(S.keys));
     S.phrase = normPhrase(phrase);
     S.cfg = cfg;
@@ -8023,7 +8029,7 @@ async function testConnection(base, out, withAccount) {
   done("ok", "HTTP " + r.status);
   done = step("Agenda service");
   let info = null; try { info = await r.json(); } catch {}
-  if (!info || info.service !== "outheis-agenda")
+  if (!info || info.service !== "ergonoi-agenda")
     return done("bad", r.status === 404 ? "Something answers, but not an agenda service (or one older than 0.9.1)." : "Something answers, but not an agenda service.");
   const cmp = cmpVersion(info.version || "0.0.0", APP_VERSION);
   done("ok", "version " + info.version + (cmp < 0 ? "; older than this app (" + APP_VERSION + ")" : cmp > 0 ? "; newer than this app (" + APP_VERSION + "), reload to update" : ""));
@@ -8082,7 +8088,7 @@ async function showServerState() {
   if (!v) { $("srvEdit").classList.remove("hidden"); return; }
   let ok = false;
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
-  try { const r = await fetch(v + "/health", { cache: "no-store", signal: ctl.signal }); ok = r.ok && (await r.json()).service === "outheis-agenda"; } catch { ok = false; }
+  try { const r = await fetch(v + "/health", { cache: "no-store", signal: ctl.signal }); ok = r.ok && (await r.json()).service === "ergonoi-agenda"; } catch { ok = false; }
   finally { clearTimeout(timer); }
   if (seq !== srvSeq) return;
   st.className = "st " + (ok ? "ok" : "bad"); st.textContent = ok ? "reachable" : "unreachable";
@@ -8127,8 +8133,8 @@ $("setupOk").onclick = async () => {
     const p = pendingPhrase.split(" ");
     if (w.length !== 2 || w[0] !== p[checkIdx[0]] || w[1] !== p[checkIdx[1]]) { $("setupMsg").textContent = "The words do not match."; return; }
     const other = setupOther;
-    // A new account is of version 2 (architecture 8.11e).
-    await finishSetup(pendingPhrase, { mode: "server", server: serverInput() }, cleanJournalName($("newName").value) || "Journal", await deriveKeysV2(pendingPhrase));
+    // A new account is of version 3 (architecture 8.11e).
+    await finishSetup(pendingPhrase, { mode: "server", server: serverInput() }, cleanJournalName($("newName").value) || "Journal", await deriveKeysV(pendingPhrase));
     if (other) {
       // The journal looked at before: add it now, or forget its phrase.
       showSetup("join");
@@ -8201,11 +8207,12 @@ $("setupOk").onclick = async () => {
     const err = kind === "ally" || kind === "guest" ? "" : phraseProblem(code);
     if (err) { $("setupMsg").textContent = err; return; }
     $("setupMsg").textContent = "Computing";
-    // Eight words name a journal of version 2 and one of version 1; which of them exists
-    // is not asked here, since nothing is sent.
-    $("setupIdValue").textContent = kind === "phrase"
-      ? "Version 2: " + (await deriveKeysV2(code)).acct + "\nVersion 1: " + await acctOf(await deriveKeys(code))
-      : (await keysFromCode(code)).acct;
+    // Words name a journal of version 3 and one of version 2; which of them exists is not
+    // asked here, since nothing is sent.
+    const of = v => kind === "ally" ? keysFromAllyCode(code, v) : deriveKeysV(code, v);
+    $("setupIdValue").textContent = kind === "guest"
+      ? (await keysFromGuestCode(code)).acct
+      : "Version 3: " + (await of(KEY_V3)).acct + "\nVersion 2: " + (await of(KEY_V2)).acct;
     $("setupIdOut").classList.remove("hidden");
     $("setupMsg").textContent = "";
   } else if (setupStep === "file") {
@@ -8239,10 +8246,11 @@ async function openLocalFile(phrase) {
       fileHandle = null;
     }
   } catch (err) { if (!S.keys) showSetup("start"); return; }
-  // The file of a journal of version 2 or 1 (eight words), or the code an ally or a guest
+  // The file of a journal of version 3 or 2 (eight words), or the code an ally or a guest
   // was given: the first set of keys that opens it is used.
   const kind = codeKind(phrase.trim());
-  const candidates = kind === "phrase" ? [await deriveKeysV2(phrase), await deriveKeys(phrase)] : [await keysFromCode(phrase.trim())];
+  const candidates = kind === "phrase" ? [await deriveKeysV(phrase, KEY_V3), await deriveKeysV(phrase, KEY_V2)]
+    : kind === "ally" ? [await keysFromAllyCode(phrase.trim(), KEY_V3), await keysFromAllyCode(phrase.trim(), KEY_V2)] : [await keysFromCode(phrase.trim())];
   const prevKeys = S.keys;
   let keys = null, broken = [];
   for (const k of candidates) {
@@ -8713,13 +8721,9 @@ applyCode = only(applyCode);
 migrateFacets = only(migrateFacets);
 makeDefault = only(makeDefault);
 log("start; " + appInfo() + "; " + journals().length + " journal(s)");
-// A notice that the default journal was upgraded elsewhere is void once it is of version 2
-// here; notices of earlier versions carried no cause and are recognised by their text.
-if (withJ("", () => S.keys && S.keys.v === KEY_V2)) {
-  dropNotice("upgraded-default");
-  const n = S.notices.filter(m => !/^Your default journal was upgraded to version 2 on another device/.test(m));
-  if (n.length !== S.notices.length) S.notices = n;
-}
+// Journals of version 1 are not read any more (architecture 8.11h): what is left of them
+// in this browser, former journals kept only to carry over from them, is forgotten.
+for (const m of extraJournals()) { const k = withJ(m.id, () => S.keys); if (k && !k.v) { forgetJournal(m.id); log(jl(m.id) + ": a journal of version 1, forgotten"); } }
 takeFragment();
 // The account ID of the default journal is kept for the fallback name.
 if (S.keys && !LS.getItem("agenda.acct")) acctOf(S.keys).then(id => LS.setItem("agenda.acct", id));
@@ -8746,7 +8750,7 @@ if (!S.keys) {
 // the first person of a browser keeps its keys without a prefix. Shared are only the list of
 // persons (name and colour, shown before anyone is unlocked) and the display preferences.
 const PERSON_RE = /^p[0-9a-z]{6}\//;
-const PS_GLOBAL = new Set(["agenda.compact", "agenda.minimal", "agenda.fbar.open", "agenda.stab", "agenda.persons"]);
+const PS_GLOBAL = new Set(["agenda.compact", "agenda.fbar.open", "agenda.stab", "agenda.persons"]);
 const PERSON_COLORS = ["#460A46", "#218380", "#FFB400", "#C490D1", "#2EC4C6", "#F2A7D8", "#FF2E00"];
 let PFX = "";
 const Persons = {
@@ -8801,7 +8805,7 @@ function personChooser() {
     d.showModal();
   });
 }
-const PIN_PLAIN = new Set(["agenda.compact", "agenda.minimal", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt", "agenda.panelhide"]);
+const PIN_PLAIN = new Set(["agenda.compact", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt", "agenda.panelhide"]);
 // Header colours (contract 28): key, name, light tone (50 % on white), the colour itself.
 // Without a choice the theme's own header stays.
 const HDR_COLORS = [["", "Wisteria", "#E2C8E8", "#C490D1"], ["amethyst", "Dark Amethyst", "#A385A3", "#460A46"], ["teal", "Teal", "#90C1C0", "#218380"],
@@ -8811,7 +8815,7 @@ function applyHdr() {
   if (c) { r.dataset.hdr = c[0]; r.style.setProperty("--hdrbg", c[2]); r.style.setProperty("--hdrline", c[3]); }
   else { delete r.dataset.hdr; r.style.removeProperty("--hdrbg"); r.style.removeProperty("--hdrline"); }
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = c ? c[2] : r.classList.contains("minimal") ? "#E2C8E8" : "#97EAD2";
+  if (m) m.content = c ? c[2] : "#E2C8E8";
 }
 const VAULT = "agv:";          // prefix of the encrypted entries in localStorage
 const PIN_ITER = 600000;       // PBKDF2 rounds: about half a second on a phone

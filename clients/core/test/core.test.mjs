@@ -5,7 +5,7 @@ import * as C from "../agenda-core.js";
 
 const DEMO_PHRASE = "garden window river cable orbit maple quote harbor";
 // Keys of the demo account, as computed by the web client (clients/demo/mock.js).
-const DEMO_KEYS = { enc: "4WxbVtUfue6Vzygm1lYyQEcpynGzKDZ/ZfdhdgvVGpU=", token: "0ef3ae3665c3a71177e34bea83f285ab4f53d666bbfaaa301a649bd8cef7dee9" };
+const DEMO_KEYS = { enc: "pVJwKQJsXa3dsRGgw4ahaYQYd860bky/3cVWgAteta8=", acct: "773afe9bfb8aeb34d6a072f425e5f874f5d3d4d674dd09a83c885f2cb556ce22" };
 
 test("parse and toLine round trip in canonical order", () => {
   const e = C.parse("- Call the plumber #time-08:00 #facet-home #date-2026-11-20 #id-1 #rev-2");
@@ -35,7 +35,8 @@ test("source, ref and decision are valid tags", () => {
 });
 
 test("keys from the phrase match the web client", async () => {
-  assert.deepEqual(await C.deriveKeys(DEMO_PHRASE), DEMO_KEYS);
+  const k = await C.deriveKeysV(DEMO_PHRASE);
+  assert.deepEqual({ enc: k.enc, acct: k.acct }, DEMO_KEYS);
 });
 
 test("encryption round trip with padding", async () => {
@@ -44,7 +45,7 @@ test("encryption round trip with padding", async () => {
   const c = await C.encryptWith(key, line);
   assert.equal(Buffer.from(c, "base64").length, C.NONCE + C.GCM_TAG + C.PAD);
   assert.equal(await C.decryptWith(key, c), line);
-  const other = await C.importEncKey((await C.deriveKeys("abandon ability able about above absent absorb abstract")).enc);
+  const other = await C.importEncKey((await C.deriveKeysV("abandon ability able about above absent absorb abstract")).enc);
   assert.equal(await C.decryptWith(other, c), null);
 });
 
