@@ -1,6 +1,6 @@
 # 008 View the diagnostic log
 
-- **Status:** Draft
+- **Status:** Implemented, not yet released (after 0.9.60)
 - **Scope:** agenda (web client)
 - **Date:** 2026-12-05
 - **Related:** design contract 28 (diagnostic log); `Copy log`, `Save log`, `Flush log` in *Settings*
@@ -31,3 +31,14 @@
 
 - Design contract 28 (ergonoi-design): *View log* and the behaviour of the dialog (points 2 to 6).
 - e2e: open *View log* with the log on, cause a sync, check that the new line appears at the bottom and is in sight. Scroll up, cause another sync, check that the view stays.
+
+## Implementation notes
+
+Built by the planning side with the owner's consent (2026-12-05), because the change touches nothing else in the app. The building side takes it into the next release.
+
+- `clients/web/index.src.html`: button `btnLogView` first in `#logRow`, dialog `dlgLog` with the read-only textarea `logView`, hint `logViewOff`, buttons `logViewCopy` and `logViewClose`; styles under `#dlgLog`. `log()` calls `logViewAppend()`, which does nothing while the dialog is closed. The dialog does not set `uiBusy`, so syncs go on while it is open; that is the purpose.
+- Copy in the dialog copies the field as shown, including the lines that came in while it was open.
+- **Tests:** new `e2e/39-view-log.test.mjs` (13 checks: content, opens at the bottom, read-only, about 20 lines, a live line in sight, scrolled up stays, selection survives, follows again at the bottom, close, log off, fits on a phone).
+- **Documentation:** design contract (ergonoi-design), *Settings → Log*. Nothing in `architecture.md` (the log is not described there).
+- **Not done:** no new `VERSION`, no deployment.
+- **Seen on the way, not caused by this change:** `33-contract` reports two new deviations, the height of the week-number button `Week #:46` in the month view (desktop and phone). They appear on the code before this change too; they probably depend on the current date.

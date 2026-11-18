@@ -15,6 +15,7 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 - **Deviations.** Whatever turns out differently while building is added by the building side under a heading *Implementation notes* at the end of the plan; the plan above stays as it was agreed.
 - **Questions.** A question of the building side about a plan goes into that plan under *Questions*. The planning side answers there, below the question.
 - **Documentation.** Each plan says under *For the building side* where its rules go in `architecture.md` and `decisions.md`. A plan counts as implemented only when they are there.
+- **Exception.** The owner of the project may let the planning side build a plan itself when it touches nothing else in the app (so far 005 and 008). The planning side then writes the *Implementation notes*, sets the status to *Implemented, not yet released*, and leaves `VERSION`, releases and deployment to the building side.
 - **Before every write** each side fetches the current state first and never overwrites the other's changes by force. If something collides, the owner of the project decides.
 
 ## Plans
@@ -25,7 +26,7 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 | 002 | [Projections](002-projections.md) | Draft |
 | 003 | [Links, sets and facets](003-links-sets-facets.md) | Draft |
 | 004 | [Name](004-name.md) | Draft |
-| 005 | [False notice after upgrading a journal](005-false-notice-after-upgrade.md) (bug) | Agreed |
+| 005 | [False notice after upgrading a journal](005-false-notice-after-upgrade.md) (bug) | Partly implemented (version lines open) |
 | 006 | [Plain-text export from the journal dialog](006-plain-export-per-journal.md) | Draft |
 | 007 | [Absent owner: lost words, succession by an ally](007-absent-owner.md) | Draft |
-| 008 | [View the diagnostic log](008-view-log.md) | Draft |
+| 008 | [View the diagnostic log](008-view-log.md) | Implemented, not yet released |

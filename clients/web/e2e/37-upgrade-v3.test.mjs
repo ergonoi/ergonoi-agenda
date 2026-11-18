@@ -105,6 +105,18 @@ export default async function ({ svc, b }) {
   check((await texts(A, nid)).includes("Late entry"), "a line written in the old journal reaches the new one");
   check((await stored(A, nid)).some(l => /^Late entry #facet-team #focus-low /.test(l)), "and is translated on the way");
 
+  // docs/next/005: the pointer for allies is expected, no notice on the owner's devices.
+  await syncs(A2, 2);
+  for (const [p, n] of [[A, "first"], [A2, "second"]]) check(!(await p.evaluate(() => S.notices.some(m => /cannot be decrypted/.test(m)))), "no notice about lines that cannot be decrypted on the " + n + " device");
+  // A line that really cannot be decrypted gives the notice once, not at every fetch.
+  await A.evaluate(async () => { const k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt"]); await backend().append([await encryptWith(k, "Foreign line #type-meta")]); });
+  await syncs(A, 3);
+  const nb = await A.evaluate(() => S.notices.filter(m => /cannot be decrypted/.test(m)).map(noticeText));
+  check(nb.length === 1 && /^\u00011 stored line/.test(nb[0].replace(/^\u0001broken:\u0001/, "\u0001")), "a foreign line gives one notice: " + JSON.stringify(nb));
+  await A.evaluate(() => { S.notices = []; S.etag = ""; });
+  await syncs(A, 2);
+  check(!(await A.evaluate(() => S.notices.some(m => /cannot be decrypted/.test(m)))), "fetching the same file again gives it no more");
+
   // Former forms typed into a journal of version 3: written in the present form; with both, #focus holds.
   await A.evaluate(id => { withJ(id, () => { S.wc += "\nTyped former #facet-team #rank-high\nBoth forms #facet-team #rank-high #focus-low"; }); sync(); }, nid);
   await syncs(A, 2);

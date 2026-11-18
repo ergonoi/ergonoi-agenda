@@ -1,6 +1,6 @@
 # 005 False notice after upgrading a journal (bug)
 
-- **Status:** Agreed
+- **Status:** Partly implemented, not yet released (after 0.9.60): notice yes, version lines no
 - **Scope:** agenda
 - **Date:** 2026-12-05 (log of the second device added)
 - **Related:** architecture 8.11h (upgrade from version 2 to version 3); e2e 37-upgrade-v3
@@ -78,3 +78,17 @@ The expiry works. The notice is given anew at the end of every fetch that return
 - `architecture.md` 8.11h: one sentence that the owner's client recognises the ally pointer and does not report it.
 - Design contract (ergonoi-design), notices: a notice about lines that cannot be decrypted is given once per journal and again only when their number rises, not on every fetch.
 - No entry in `decisions.md` is needed; the commit message names this plan.
+
+## Implementation notes
+
+Built by the planning side with the owner's consent (2026-12-05), because the change touches nothing else in the app. The building side takes it into the next release.
+
+- **Ally pointer and handover confirmation** (`clients/web/index.src.html`, new `reportBroken()`, called at the end of `fetchJournal()` for the owner): a line counts as not decryptable only if it opens neither with `allyPointerKey(S.keys)` as `Journal upgraded for allies` nor with the secret of an open handover line of the journal as `Journal handed over`. The handover confirmation had the same false notice on the former owner's device; it is covered as well. The lines stay in `S.broken`, so `allyPointer()`, `checkHandovers()` and compaction are unchanged.
+- **Notice once:** cause `broken:<journal>`; the number of the last notice is kept per journal in `agenda.[j.<id>.]brokenSeen`. A new notice only when the number rises, the notice is dropped when it is 0, every change of the number is logged. Hidden journals are only logged. Notices given by 0.9.60 without a cause go after their 30 minutes.
+- **Version lines: not built, left to the building side.** Two attempts broke other tests, so the code stays as it was:
+  - A guard in `ensureVersion()` on an empty `S.etag` delayed the first send of a newly created journal by one sync (`13-delete` failed).
+  - Fetching a journal never read at the start of `syncOne()`, then rebuilding the working copy unless `derive(false)` reports changes, dropped the name line of a new journal (only one line was sent) and the deletion no longer reached the further server (`14-mirror` failed).
+  - Caution for the fix: fetching before `derive()` without rebuilding the working copy would put the server's lines into the snapshot while the working copy is still empty. The following device might then treat them as removed. The fix needs to tell a journal just followed after an upgrade (or joined) from one just created on this device.
+- **Tests:** `e2e/37-upgrade-v3.test.mjs`, four new checks (no notice on the first and the second device after the upgrade, a foreign line gives one notice, fetching the same file again gives none). They fail on the code before this change and pass after it. Run alone, every test file passes except `33-contract` (see 008). In the full suite `20-panel-journals`, `24-clip`, `27-storage-search`, `30-facet-colors`, `31-skip-prune`, `33-contract` and `37-upgrade-v3` fail or time out, but each passes when run alone; probably the service's limit of new accounts per address and day (`too many new accounts`). Not checked against the code before this change in the full suite.
+- **Documentation:** `architecture.md` 8.11h (pointer not counted, notice once); design contract (ergonoi-design), *Notices*.
+- **Not done:** no new `VERSION`, no deployment.

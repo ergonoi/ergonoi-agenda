@@ -439,6 +439,9 @@
   .imp .upd { font-size:12px; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:0 5px; margin-right:4px; }
   .imp .note { display:block; font-size:12px; color:var(--amber-text, #8A5A00); }
   #dlgImport { max-width:640px; }
+  /* View log (contract 28): 20 lines, the newest at the bottom; scrolls in both directions. */
+  #dlgLog { max-width:960px; }
+  #dlgLog #logView { display:block; min-height:0; height:calc(20 * 1.45em + 14px); max-height:calc(100dvh - 210px); margin:10px 0 0; padding:6px 8px; font-size:12px; line-height:1.45; white-space:pre; overflow:auto; border:.5px solid var(--line); border-radius:4px; }
   /* The dot hangs to the left of the status text, so that wrapped lines align with the text, not with the dot. */
   #status .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--muted); margin:0 6px 0 -16px; vertical-align:-1px; }
   #status .dot.ok { background:var(--teal); } #status .dot.pending { background:var(--amber); }
@@ -1086,7 +1089,7 @@
       <h3 id="logLabel">Log</h3>
       <label class="check"><input type="checkbox" id="cfgLog"><span><span class="lt">Diagnostic log</span><span class="ld">written in this browser to trace faults. It records syncs, errors and changes to the journal list, never entries or phrases.</span></span></label>
       <div class="hint hidden" id="logMsg" style="color:var(--scarlet)"></div>
-      <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
+      <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
         <p><strong id="aboutName">@@BRAND_NAME@@</strong> · version @@VERSION@@</p>
@@ -1509,6 +1512,17 @@
     </div>
   </form>
 </dialog>
+<dialog id="dlgLog">
+  <form method="dialog">
+    <strong>Diagnostic log</strong>
+    <textarea id="logView" readonly rows="20" spellcheck="false" autocomplete="off" aria-label="Diagnostic log"></textarea>
+    <p class="hint hidden" id="logViewOff">The diagnostic log is off: only the state of the journals is shown. Switch on <i>Diagnostic log</i> to record syncs and errors.</p>
+    <div class="btnrow" style="justify-content:flex-end">
+      <button type="button" class="ghost" id="logViewCopy">Copy log</button>
+      <button type="button" class="primary" id="logViewClose">Close</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="dlgPrint">
   <form method="dialog">
     <strong>Print</strong>
@@ -1656,6 +1670,9 @@ const S = {
   set phrase(v) { LS.setItem(K("phrase"), v); },
   get broken() { return JSON.parse(LS.getItem(K("broken")) || "[]"); },
   set broken(v) { LS.setItem(K("broken"), JSON.stringify(v)); },
+  // How many of them were not expected at the last notice (bug 005).
+  get brokenSeen() { return Number(LS.getItem(K("brokenSeen")) || 0); },
+  set brokenSeen(v) { if (v) LS.setItem(K("brokenSeen"), String(v)); else LS.removeItem(K("brokenSeen")); },
   // Lines that vanished from the server without being closed (audit S2), kept so that
   // they can be restored.
   get missing() { return JSON.parse(LS.getItem(K("missing")) || "[]"); },
@@ -1687,9 +1704,23 @@ function logLines() { try { return JSON.parse(LS.getItem("agenda.log") || "[]");
 function log(msg) {
   if (!logOn()) return;
   const a = logLines();
-  a.push(new Date().toISOString() + " " + msg);
+  const line = new Date().toISOString() + " " + msg;
+  a.push(line);
   if (a.length > LOG_MAX) a.splice(0, a.length - LOG_MAX);
   try { LS.setItem("agenda.log", JSON.stringify(a)); } catch { /* storage full: the log gives way */ }
+  logViewAppend(line);
+}
+// View log (plan 008): while the dialog is open, each new line is added at the bottom. The
+// view follows only when it was at the bottom; a selection and a position scrolled to stay.
+function logViewAppend(line) {
+  const d = document.getElementById("dlgLog"), t = document.getElementById("logView");
+  if (!d || !d.open || !t) return;
+  const atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 4;
+  const top = t.scrollTop, left = t.scrollLeft, s0 = t.selectionStart, s1 = t.selectionEnd, dir = t.selectionDirection;
+  t.value += line + "\n";
+  try { t.setSelectionRange(s0, s1, dir); } catch { /* no selection in this field */ }
+  t.scrollLeft = left;
+  t.scrollTop = atEnd ? t.scrollHeight : top;
 }
 const jl = j => j ? "journal " + j.slice(0, 4) : "default journal";
 window.addEventListener("error", ev => log("error: " + ev.message + " at " + (ev.filename || "").split("/").pop() + ":" + ev.lineno));
@@ -1963,7 +1994,27 @@ async function fetchJournal() {
   // An ally or a guest of a version 2 journal cannot read the owner's private lines; that
   // is how it should be, so it is only logged.
   if (broken.length && S.keys.level !== "owner") log(jl(CUR) + ": " + broken.length + " private line(s) of the owner kept unchanged");
-  else if (broken.length) addNotice(broken.length + " stored line(s) cannot be decrypted with this phrase; they are kept unchanged.");
+  else await reportBroken(broken);
+}
+// Lines the owner cannot decrypt (docs/next/005). Two kinds are expected and not reported:
+// the pointer an upgrade leaves for the allies (8.11h, encrypted with allyPointerKey) and
+// the confirmation of a handover (8.11i, encrypted with its secret). The notice is given
+// once per journal and again only when the number rises; for a hidden journal (one that
+// was upgraded or handed over) the number is only logged.
+async function reportBroken(broken) {
+  const j = CUR, keys = S.keys;
+  let n = 0;
+  if (broken.length) {
+    const pk = keys ? await allyPointerKey(keys) : null;
+    const h = handoverLines().get(j), tk = h ? await importEncKey(h.T) : null;
+    const opens = async (key, l, re) => { if (!key) return false; const p = await decryptWith(key, l); return !!p && re.test((parse(p) || { text: p }).text); };
+    for (const l of broken) if (!(await opens(pk, l, UPGRADED_ALLY_RE)) && !(await opens(tk, l, HANDED_RE))) n++;
+  }
+  const seen = S.brokenSeen;
+  S.brokenSeen = n;
+  if (!n) { dropNotice("broken:" + j); return; }
+  if (n !== seen) log(jl(j) + ": " + n + " stored line(s) cannot be decrypted with this phrase");
+  if (n > seen && !hiddenJournal(j)) addNotice(n + " stored line(s) cannot be decrypted with this phrase; they are kept unchanged.", "broken:" + j);
 }
 
 let resyncWanted = false, resyncChain = 0, lastResync = 0;
@@ -5791,6 +5842,23 @@ $("btnLogSave").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
+// View log (plan 008): the same text as Copy log, in a field that can be read, scrolled and
+// selected; sync goes on while it is open, so new lines can be watched.
+$("btnLogView").onclick = () => {
+  const t = $("logView");
+  t.value = diagnosticLog();
+  $("logViewOff").classList.toggle("hidden", logOn());
+  $("dlgLog").showModal();
+  t.scrollTop = t.scrollHeight;
+  t.scrollLeft = 0;
+};
+$("logViewCopy").onclick = async () => {
+  const b = $("logViewCopy");
+  try { await navigator.clipboard.writeText($("logView").value); b.textContent = "Copied"; }
+  catch { b.textContent = "Copying failed"; }
+  setTimeout(() => { b.textContent = "Copy log"; }, 2000);
+};
+$("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
 function appInfo() { return "version @@VERSION@@, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
