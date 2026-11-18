@@ -1,6 +1,6 @@
 # Decision log
 
-What was decided while building ergonoi Agenda, why, and which alternatives were rejected. The specifications (`architecture.md`, the design contract `design/index.html`) describe the current state; this file keeps the reasons, so that the history can be followed without the conversations in which it was worked out. Newest topics are not necessarily last; entries are grouped by subject. Commit hashes refer to this repository.
+What was decided while building ergonoi Agenda, why, and which alternatives were rejected. The specifications (`architecture.md`, the design contract in ergonoi-design) describe the current state; this file keeps the reasons, so that the history can be followed without the conversations in which it was worked out. Newest topics are not necessarily last; entries are grouped by subject. Commit hashes refer to this repository.
 
 ## 1. Working rules for this repository
 
@@ -281,7 +281,7 @@ Rejected: the service fetching the feed and passing it on unchanged. It would wo
 Chosen: only clients that hold the key fetch. The web client does so where the provider allows web pages to fetch (architecture 8.13 names the conditions) and says plainly where it does not. For other feeds the CLI (cron or launchd) or later a native shell around the web client on a phone. No device has to run all the time; any that runs now and then is enough, as the import is idempotent. Planned for v2; web client and CLI are to be built together, so that the subscription line and the closing of events gone from the feed are tried on both paths before journals hold subscriptions.
 ## 6.10 History of the interface (until 0.9.53)
 
-The interface spec lived in `docs/ui.md` until 0.9.53; its rules are now Part II of the design contract (`design/index.html`). What it recorded about earlier states is kept here.
+The interface spec lived in `docs/ui.md` until 0.9.53; its rules are now Part II of the design contract (ergonoi-design). What it recorded about earlier states is kept here.
 
 - **Aim since November 2026:** ergonomics (short paths for frequent actions, fixed places, no surprises) and an uncluttered interface; the model is the clarity of well-made professional apps: one header with one task, a calm list, choices in menus and panels.
 - **0.9.0 (18 November 2026):** named views chosen from the title, and a facet panel grouped by journal, replace the facet bar and the filter tab (6.7). The experiment of 0.7 that ordered the facet bar by use was retired with the bar; an existing `Addon function: statistical facet order …` line stays and is ignored.
@@ -298,6 +298,7 @@ The interface spec lived in `docs/ui.md` until 0.9.53; its rules are now Part II
 - **Version 3 instead of new labels in place.** The labels of the key derivation (8.2) named the former project. Changing them changes every key and account ID, so it is a version of its own: version 3 has the structure of version 2 under labels of its own (`ergonoi-agenda/v3/…`). Version 2 stays readable and writable until its journals are upgraded; its labels remain in the code for that time only, in one table (`LABELS` in `agenda-core.js`, `versions` in the command-line client, two constants in the service).
 - **Same words.** An upgrade to version 3 keeps the words, unlike the upgrade from version 1, which needed new ones because every holder of the words was owner. The owner's devices therefore follow without input, and the codes already given out keep working: the old journal carries a guest pointer for everyone and an ally pointer readable only with the write token (architecture 8.11h). Rejected: new words (every device of every user would have to enter them, and every ally would need a new code from the owner); a version mark in the 16 words of an ally code (it would change a format people write down by hand).
 - **Writes say their version.** The service derives `R` from `W` with the label of the version, so a write of version 3 is marked (`Write3`). A service that does not know it refuses it instead of writing into an account no one can find.
+- **The design contract in a repository of its own** (29 November 2026). ergonoi Map follows it as well, so it moved from `design/` here to `ergonoi/ergonoi-design`, with its history, and is published there. The contract tests stay with the apps they check (`clients/web/e2e/33-contract.test.mjs` here, `test/22-contract.test.mjs` in ergonoi-map).
 - **Version 1 removed.** All journals in use had been upgraded to version 2. The browser forgets what is left of version 1, the service refuses its token, and `agenda-cli-v1` and `agenda-cli-v2` are merged into `agenda-cli`, which tries version 3, then 2.
 
 ## 7. Open items and next steps

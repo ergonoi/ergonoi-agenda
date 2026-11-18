@@ -31,6 +31,6 @@ Verschwinden Zeilen eines Journals vom Server, sagt die App das und bietet an, s
 Für alle, die wissen wollen, wie es funktioniert, oder selbst einen Server betreiben (auf Englisch):
 
 - [Architecture](https://github.com/ergonoi/ergonoi-agenda/blob/main/docs/architecture.md): Dateiformat, Verschlüsselung, Server, Synchronisation
-- [Design-Vertrag](https://ergonoi.github.io/ergonoi-agenda/design/): jede Ansicht, jeder Dialog und jede Geste sowie die Werte der Oberfläche
+- [Design-Vertrag](https://ergonoi.github.io/ergonoi-design/): jede Ansicht, jeder Dialog und jede Geste sowie die Werte der Oberfläche
 - [Decisions](https://github.com/ergonoi/ergonoi-agenda/blob/main/docs/decisions.md): was entschieden wurde, und warum
 - [Running a server](https://github.com/ergonoi/ergonoi-agenda/blob/main/deploy/DEPLOY.md)

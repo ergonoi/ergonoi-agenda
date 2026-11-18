@@ -34,7 +34,7 @@ Then open http://127.0.0.1:41380/. Setting it up behind HTTPS: [deploy/DEPLOY.md
 
 - [Decisions](docs/decisions.md): what was decided and why
 - [Architecture](docs/architecture.md): format, change model, encryption, service interface
-- [Design contract](https://ergonoi.github.io/ergonoi-agenda/design/): the values and controls of every ergonoi interface (Part I) and the behaviour of every view, dialog and gesture (Part II) (source in [design/](design/))
+- [Design contract](https://ergonoi.github.io/ergonoi-design/, repository [ergonoi-design](https://github.com/ergonoi/ergonoi-design)): the values and controls of every ergonoi interface (Part I) and the behaviour of every view, dialog and gesture (Part II) (source in [design/](design/))
 - Building the web client and its tests: `clients/web/build.py`, [clients/web/e2e](clients/web/e2e)
 
 Author: Markus Schatzl

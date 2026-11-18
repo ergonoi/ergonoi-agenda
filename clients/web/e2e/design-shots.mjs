@@ -1,7 +1,8 @@
-// Screenshots of the current state for design/index.html (appendix A). Run: node design-shots.mjs
+// Screenshots of the current state for the design contract (appendix A), written into a
+// checkout of ergonoi-design beside this repository, or into DESIGN_DIR. Run: node design-shots.mjs
 import { join } from "node:path";
 import { ROOT, browser, device, newAccount, joinAccount, sleep, startService, settled } from "./lib.mjs";
-const OUT = join(ROOT, "design", "shots") + "/";
+const OUT = join(process.env.DESIGN_DIR || join(ROOT, "..", "ergonoi-design"), "shots") + "/";
 const svc = await startService(); const b = await browser();
 const D = await device(b, { width: 1440, height: 900 }); await D.emulateTimezone("Europe/Berlin");
 const phrase = await newAccount(D, svc.url);

@@ -31,6 +31,6 @@ If lines of a journal disappear from the server, the app says so and offers to r
 For those who want to know how it works, or run a server themselves:
 
 - [Architecture](https://github.com/ergonoi/ergonoi-agenda/blob/main/docs/architecture.md): file format, encryption, server, synchronisation
-- [Design contract](https://ergonoi.github.io/ergonoi-agenda/design/): every view, dialog and gesture, and the values of the interface
+- [Design contract](https://ergonoi.github.io/ergonoi-design/): every view, dialog and gesture, and the values of the interface
 - [Decisions](https://github.com/ergonoi/ergonoi-agenda/blob/main/docs/decisions.md): what was decided, and why
 - [Running a server](https://github.com/ergonoi/ergonoi-agenda/blob/main/deploy/DEPLOY.md)

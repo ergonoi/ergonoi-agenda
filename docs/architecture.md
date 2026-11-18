@@ -755,7 +755,7 @@ The **web application** keeps the equivalent in browser storage: phrase, derived
 
 ### 8.10 Web application interaction
 
-The complete interface specification is the design contract, `design/index.html`: Part I for values and controls, Part II for views, dialogs, gestures and ordering. Summary:
+The complete interface specification is the design contract (repository ergonoi-design, `index.html`): Part I for values and controls, Part II for views, dialogs, gestures and ordering. Summary:
 
 - **Groups and limits.** *Today* (including overdue items, at most 5), *Tomorrow* (5), *Next 7 days* (10), *Later* (days 8–30, 10). Items with a clock time do not count against the limit. Further items of a group are reached by expanding it; items after 30 days on request (*Show all*), without a further horizon. Every item appears exactly once, recurring items at their next occurrence. Details in contract 18.
 - **Order within a group** (fallback without a weighting model): recurring items without a clock time, then items with a clock time by date and time, then the rest by `action:now`, rank (high, missing or medium, low), date. A missing rank means *not assessed* and counts as medium. The actual weighting of relevance across facets and times of day requires a language model and rules in the human directory; it is outside the static client (open issue 7).
@@ -769,7 +769,7 @@ The complete interface specification is the design contract, `design/index.html`
 - Every change is an edit of the working copy (7.7) and is synchronised in the background shortly afterwards.
 - **Hierarchy.** Date and time ("when") are shown above the text in semi-bold, overdue in Scarlet Fire; inside the groups *Today* and *Tomorrow* only the time is shown. The item text leads (larger, medium weight); tags are secondary (smaller, muted) and start at one third of the item width. Tags are always displayed in the canonical order (3.2), the same order as in the stored line, so each tag has a fixed place; the `+` chip comes last.
 - **Ergonomics.** All touch targets are at least 44 px high; text and chips are sized for phone use. On narrow screens, date and time move above the item text.
-- **Visual identity.** The design contract (`design/index.html`) governs colours, type, lines and controls: white surfaces, thin structural lines, colour only where it carries meaning, typefaces self-hosted and embedded in the page.
+- **Visual identity.** The design contract (ergonoi-design) governs colours, type, lines and controls: white surfaces, thin structural lines, colour only where it carries meaning, typefaces self-hosted and embedded in the page.
 - **Facet colours** are assigned in order of first use (3.4). Shown as a bar at the left edge of each item and as a dot in the facet chip.
 
 ### 8.11 Several journals and shared journals

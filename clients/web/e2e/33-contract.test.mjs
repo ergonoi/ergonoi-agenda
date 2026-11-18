@@ -1,4 +1,4 @@
-// Design contract (design/index.html, section 13): the computed styles of the running app on a
+// Design contract (ergonoi-design, index.html, section 13): the computed styles of the running app on a
 // desktop and on a phone, screen by screen, against the rules of the contract. Deviations known
 // when the test was written are listed in contract-baseline.json; the test fails only on new ones
 // and names those that are gone, so the list can shrink. UPDATE_CONTRACT=1 writes the list anew.
