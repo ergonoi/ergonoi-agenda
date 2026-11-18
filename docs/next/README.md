@@ -1,6 +1,6 @@
 # Next
 
-Plans for what comes next: one document per topic, written before anything is built.
+Plans for what comes next: one document per topic, written before anything is built. Bugs found by the owner are reported here the same way, marked *(bug)*.
 
 - Files are numbered in the order they are started: `NNN-<topic>.md`.
 - Each starts with **Status** (Draft, Agreed, In progress, Implemented in x.y.z, Dropped), **Scope** (agenda, map), **Date** and **Related**.
@@ -25,3 +25,4 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 | 002 | [Projections](002-projections.md) | Draft |
 | 003 | [Links, sets and facets](003-links-sets-facets.md) | Draft |
 | 004 | [Name](004-name.md) | Draft |
+| 005 | [False notice after upgrading a journal](005-false-notice-after-upgrade.md) (bug) | Agreed |
