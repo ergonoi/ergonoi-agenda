@@ -14,8 +14,10 @@ function audit(screen) {
   const out = new Set();
   const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const c = getComputedStyle(e); return c.visibility !== "hidden" && c.display !== "none" && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
   const opaque = e => { for (let x = e; x; x = x.parentElement) if (parseFloat(getComputedStyle(x).opacity) < 1) return false; return true; };
-  const where = e => { const p = []; for (let x = e, n = 0; x && x !== document.body && n < 3; x = x.parentElement, n++) p.unshift(x.tagName.toLowerCase() + (x.id ? "#" + x.id : "") + (typeof x.className === "string" && x.className.trim() ? "." + x.className.trim().split(/\s+/).slice(0, 2).join(".") : "")); return p.join(">"); };
-  const label = e => (e.getAttribute("aria-label") || e.textContent || "").trim().replace(/\d/g, "#").slice(0, 24);
+  const where = e => { const p = []; for (let x = e, n = 0; x && x !== document.body && n < 3; x = x.parentElement, n++) p.unshift(x.tagName.toLowerCase() + (x.id ? "#" + x.id : "") + (typeof x.className === "string" && x.className.trim() ? "." + x.className.trim().split(/\s+/).filter(c => !(day(x) && (c === "today" || c === "sel"))).slice(0, 2).join(".") : "")); return p.join(">"); };
+  // Day cells of the month view: their labels and the today and selection marks change with the date, so they count as one kind.
+  const day = e => e.matches && e.matches(".cal .grid > button.cd");
+  const label = e => day(e) ? "day" : (e.getAttribute("aria-label") || e.textContent || "").trim().replace(/\d/g, "#").slice(0, 24);
   const ownText = e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
   const rgb = s => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(",").map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
   const lum = c => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
