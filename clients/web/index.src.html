@@ -4589,15 +4589,16 @@ function renderDetail() {
 // The note field of the detail column grows with its text and never scrolls sideways.
 function fitNote(ta) { ta.style.height = "auto"; ta.style.height = Math.max(ta.scrollHeight + 2, 72) + "px"; }
 function noteValue(t) { t = t.replace(/\r/g, "").trim(); return /[^\s\u200b-\u200d\u2060\ufeff]/.test(t) ? t.slice(0, NOTE_MAX) : ""; }
-function saveDetailNote() {
+function saveDetailNote(kept) {
   const ta = $("dNote"); if (!ta) return;
   const ref = ta.dataset.ref, e = entryAt(ref), v = noteValue(ta.value);
-  if (!e || v === (e.note || "")) return;
+  if (!e || v === (e.note || "")) { if (kept) { render(); scheduleSync(); } return; }
   updateLine(ref, x => { x.note = fitNoteTo(x, v); });
   render(); scheduleSync();
 }
-$("detail").addEventListener("input", ev => { if (ev.target.id === "dNote") { fitNote(ev.target); $("dNoteCount").textContent = ev.target.value.length + " / " + NOTE_MAX; } });
-$("detail").addEventListener("focusout", ev => { if (ev.target.id === "dNote") saveDetailNote(); });
+$("detail").addEventListener("input", ev => { if (ev.target.id === "dNote") { fitNote(ev.target); $("dNoteCount").textContent = ev.target.value.length + " / " + NOTE_MAX; noteSoon(() => { const ta = $("dNote"); if (ta) { ta.dataset.ref = noteNow(ta.dataset.ref, ta.dataset.nid, noteValue(ta.value)); noteDirty = true; } }); } });
+$("detail").addEventListener("focusin", ev => { if (ev.target.id === "dNote") { const e = entryAt(ev.target.dataset.ref); ev.target.dataset.nid = e && e.id || ""; } });
+$("detail").addEventListener("focusout", ev => { if (ev.target.id === "dNote") { noteSoon(null); const kept = noteDirty; noteDirty = false; saveDetailNote(kept); } });
 // Double click on the field or the symbol beside it: the note dialog, which can be made larger.
 $("detail").addEventListener("dblclick", ev => { if (ev.target.id === "dNote") bigNote(); });
 function bigNote() {
@@ -6290,13 +6291,43 @@ function explainRecurrence(ref) {
   render();
 }
 
+// A note is kept while it is typed (architecture 2.4): a second after the last keystroke
+// the text goes into the working copy of the device, without waiting for the field to be
+// left or the dialog to be closed, so that nothing typed is lost when the page is closed,
+// the phone switches app or the field is never left. The line is found again by its #id
+// if a sync has moved it meanwhile; nothing is redrawn, so the caret stays.
+let noteTimer = null, noteFlush = null, noteDirty = false;
+function noteSoon(fn) {
+  clearTimeout(noteTimer); noteTimer = null; noteFlush = fn;
+  if (fn) noteTimer = setTimeout(() => { noteTimer = null; const f = noteFlush; noteFlush = null; if (f) f(); }, 1000);
+}
+function flushNote() { clearTimeout(noteTimer); noteTimer = null; const f = noteFlush; noteFlush = null; if (f) f(); }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNote(); });
+window.addEventListener("pagehide", flushNote);
+// Writes note v into the entry of ref (id: its #id) at once; returns the reference, which a
+// sync may have changed.
+function noteNow(ref, id, v) {
+  if (ref == null || ref === "") return ref;
+  let { j, idx } = lineRef(ref);
+  return withJ(j, () => {
+    const lines = S.wc.split("\n");
+    let e = parse(lines[idx] || "");
+    if (id && (!e || e.id !== id)) { idx = lines.findIndex(l => { const x = parse(l); return x && x.id === id; }); e = idx >= 0 ? parse(lines[idx]) : null; }
+    if (!e || (e.note || "") === v) return idx >= 0 ? j + "|" + idx : ref;
+    e.note = fitNoteTo(e, v);
+    lines[idx] = toLine(e);
+    S.wc = lines.join("\n");
+    return j + "|" + idx;
+  });
+}
+
 // The note of an entry (architecture 2.4): up to NOTE_MAX characters kept in the line
 // as {{…}}; the list shows only an icon, which opens this field.
-let noteRef = null, noteOrig = "";
+let noteRef = null, noteOrig = "", noteId = "";
 function openNote(ref) {
   const e = entryAt(ref);
   if (!e) return;
-  noteRef = ref;
+  noteRef = ref; noteId = e.id || "";
   $("noteFor").textContent = e.text;
   $("noteText").value = e.note || "";
   noteOrig = e.note || "";
@@ -6307,6 +6338,7 @@ function openNote(ref) {
 }
 function noteCount() { $("noteCount").textContent = $("noteText").value.length + " / " + NOTE_MAX; $("noteClear").classList.toggle("hidden", !$("noteText").value); }
 $("noteText").addEventListener("input", noteCount);
+$("noteText").addEventListener("input", () => noteSoon(() => { if (noteRef === null) return; const v = noteValue($("noteText").value); noteRef = noteNow(noteRef, noteId, v); noteOrig = v; noteDirty = true; }));
 // A note that would make its line longer than one encrypted line is cut to fit, with a notice;
 // NOTE_MAX keeps this to texts with many letters of two or more bytes (architecture 2.4).
 function fitNoteTo(x, v) {
@@ -6329,11 +6361,13 @@ $("noteText").addEventListener("input", noteCount);
 // visible characters is removed from the entry; nothing is written if it is unchanged.
 $("dlgNote").addEventListener("close", () => {
   if (noteDictation) noteDictation.stop();
+  noteSoon(null);
   uiBusy = false;
   if (noteRef === null) return;
   const t = $("noteText").value.replace(/\r/g, "").trim();
   const v = /[^\s\u200b-\u200d\u2060\ufeff]/.test(t) ? t.slice(0, NOTE_MAX) : "";
-  if (v === noteOrig) { noteRef = null; return; }
+  const kept = noteDirty; noteDirty = false;
+  if (v === noteOrig) { noteRef = null; if (kept) { render(); scheduleSync(); } return; }
   saveNote(v);
 });
 

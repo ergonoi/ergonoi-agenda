@@ -72,6 +72,7 @@ Meet the client {{Address: Garden Square 3\nContact: Ms Huber}} #facet-work #dat
 - `{{…}}` counts as the note only if nothing but tags follows it; otherwise it is ordinary text. Of several, the last one that meets this rule is the note.
 - The delimiters are plain ASCII, available on every keyboard, and very unlikely in a title (`[[…]]` was not chosen: wikis and Obsidian use it for links).
 - The note is part of the line: it is encrypted, synchronised and versioned with it. Views show only an icon; the text view shows the line as it is. A note without visible characters is removed from the line.
+- **Kept while it is typed.** In the detail column and in the note dialog the text goes into the device's working copy a second after the last keystroke, and at once when the page is hidden or closed, without the field having to be left or the dialog closed. The line is found again by its `#id` if a sync has moved it meanwhile; nothing is redrawn while typing, so the caret stays. Leaving the field or closing the dialog then redraws the list and synchronises.
 - Calendar import turns `DESCRIPTION` into the note, export writes it back.
 - A journal with notes declares the version that introduced them (3.7).
 
