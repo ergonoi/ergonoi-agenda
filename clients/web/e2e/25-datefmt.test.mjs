@@ -19,6 +19,9 @@ export default async function ({ svc, b }) {
   await pick("browser");
   const br = await fmt();
   check(br[0] === "Wed, 11/25" && /11\/25\/26/.test(br[1]), "Browser: " + JSON.stringify(br));
+  // A German browser in Germany: the dot after the day and month appears once (0.9.46).
+  const de = await A.evaluate(() => { LOCALE = { mode: "auto", base: "de-DE", native: "de-DE", fmts: new Map() }; const r = fmtDate("2026-11-27"); LOCALE = null; return r; });
+  check(de === "Fr., 27.11.", "German: one dot after the month " + JSON.stringify(de));
   await A.reload(); await sleep(1200);
   check(await A.evaluate(() => dateFmt()) === "browser", "the choice stays after a reload");
   check(!A.errors.length, "no page errors " + A.errors.join(" | "));

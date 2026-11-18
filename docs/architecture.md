@@ -228,7 +228,7 @@ How two `#date` tags of a recurring entry are read depends on how far apart they
 
 An occurrence of a recurring entry can be cancelled or moved without changing the series, as `EXDATE` and `RECURRENCE-ID` do in iCalendar:
 
-- **Skip.** `#skip-<date>` on the series: that occurrence does not take place; the next one is shown. Several are allowed.
+- **Skip.** `#skip-<date>` on the series: that occurrence does not take place; the next one is shown. Several are allowed. A skip whose date has passed says nothing any more: clients that may write the journal remove it at the next sync, and none shows it (0.9.46). A skip of today or later stays, or the occurrence would come back.
 - **Reschedule one occurrence.** The series gets `#skip-<original date>`, and a single entry takes the occurrence's place on the new day: same text, facets, topics and time, `#type-fix`, and `#ref-<id of the series>` (4.10b). Its time and date can then be changed like any entry's.
 - **Done for one occurrence** no longer exists as an action (0.9.36): it wrote the same `#skip-<date>` as *Skip* and suggested that the series itself was done. *Skip instance* covers both, an occurrence attended and one that did not take place.
 - **Delete series** ends the whole series (`#done`).

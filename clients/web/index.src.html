@@ -2039,6 +2039,19 @@ async function syncOne() {
     const ls = S.wc.split("\n"), nl = ls.map(migrateLine), n = nl.filter((l, i) => l !== ls[i]).length;
     if (n) { S.wc = nl.join("\n"); log(jl(CUR) + ": " + n + " line(s) brought to the spelling of 0.5.0 (#anchor, #type-meta, #type-memo without date)"); }
   }
+  // A skipped occurrence that has passed says nothing any more (architecture 4.4b): its #skip
+  // goes at the next sync. A skip of today or later stays, else the occurrence would return.
+  {
+    const t0 = today(), ls = S.wc.split("\n");
+    let n = 0;
+    const nl = ls.map(l => {
+      const e = parse(l);
+      if (!e || has(e, "done") || !e.tags.some(t => t.dim === "skip" && t.val < t0)) return l;
+      e.tags = e.tags.filter(t => !(t.dim === "skip" && t.val < t0)); n++;
+      return toLine(e);
+    });
+    if (n) { S.wc = nl.join("\n"); log(jl(CUR) + ": passed skips removed from " + n + " line(s)"); }
+  }
   if (parseLines(S.wc).some(e => has(e, "type") || has(e, "skip") || JTYPE_RE.test(e.text))) ensureVersion(BINDING_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "anchor") || ["event", "task", "memo", "meta"].includes(get(e, "type")))) ensureVersion(ANCHOR_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "color") || /^Facet colour:/.test(e.text))) ensureVersion(COLOR_FORMAT);
@@ -2265,7 +2278,10 @@ function fmtDT(d, opts = {}) {
     if (L.mode === "iso") out += [v.year && (v.year.length === 2 ? "20" + v.year : v.year), v.month && v.month.padStart(2, "0"), v.day && v.day.padStart(2, "0")].filter(Boolean).join("-");
     else {
       const o = {}; for (const p of run) o[p.type] = p.value.length === 2 && p.type !== "year" ? "2-digit" : p.type === "year" && p.value.length === 2 ? "2-digit" : "numeric";
-      out += new Intl.DateTimeFormat(L.native, o).format(d);
+      const nat = new Intl.DateTimeFormat(L.native, o).format(d);
+      out += nat;
+      // "Fr., 27.11." already ends with the dot that follows the run in a German base.
+      if (nat.endsWith(".") && parts[j] && parts[j].type === "literal" && parts[j].value.startsWith(".")) { out += parts[j].value.slice(1); j++; }
     }
     i = j;
   }
@@ -4204,6 +4220,8 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     // #cal only links the entry to its calendar event (architecture 6.3); a hash is no
     // information for the reader, so it gets no chip. It stays in the Text tab.
     if (t.dim === "cal") return "";
+    // A skip that has passed is gone at the next sync (architecture 4.4b); it is not shown.
+    if (t.dim === "skip" && t.val < today()) return "";
     // A tag of the user's own overlay (dashed: only this user sees it).
     if (t.ov) {
       const c = t.dim === "facet" ? facetColor(facetKey(t.val, "")) : "";

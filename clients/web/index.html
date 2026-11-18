@@ -1065,7 +1065,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.45</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.46</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span id="aboutProject">οὐθείς Agenda is an <b>ergonoi</b> project: </span><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1097,7 +1097,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.45</span>
+    <span class="ver">v0.9.46</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -2947,6 +2947,19 @@ async function syncOne() {
     const ls = S.wc.split("\n"), nl = ls.map(migrateLine), n = nl.filter((l, i) => l !== ls[i]).length;
     if (n) { S.wc = nl.join("\n"); log(jl(CUR) + ": " + n + " line(s) brought to the spelling of 0.5.0 (#anchor, #type-meta, #type-memo without date)"); }
   }
+  // A skipped occurrence that has passed says nothing any more (architecture 4.4b): its #skip
+  // goes at the next sync. A skip of today or later stays, else the occurrence would return.
+  {
+    const t0 = today(), ls = S.wc.split("\n");
+    let n = 0;
+    const nl = ls.map(l => {
+      const e = parse(l);
+      if (!e || has(e, "done") || !e.tags.some(t => t.dim === "skip" && t.val < t0)) return l;
+      e.tags = e.tags.filter(t => !(t.dim === "skip" && t.val < t0)); n++;
+      return toLine(e);
+    });
+    if (n) { S.wc = nl.join("\n"); log(jl(CUR) + ": passed skips removed from " + n + " line(s)"); }
+  }
   if (parseLines(S.wc).some(e => has(e, "type") || has(e, "skip") || JTYPE_RE.test(e.text))) ensureVersion(BINDING_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "anchor") || ["event", "task", "memo", "meta"].includes(get(e, "type")))) ensureVersion(ANCHOR_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "color") || /^Facet colour:/.test(e.text))) ensureVersion(COLOR_FORMAT);
@@ -3173,7 +3186,10 @@ function fmtDT(d, opts = {}) {
     if (L.mode === "iso") out += [v.year && (v.year.length === 2 ? "20" + v.year : v.year), v.month && v.month.padStart(2, "0"), v.day && v.day.padStart(2, "0")].filter(Boolean).join("-");
     else {
       const o = {}; for (const p of run) o[p.type] = p.value.length === 2 && p.type !== "year" ? "2-digit" : p.type === "year" && p.value.length === 2 ? "2-digit" : "numeric";
-      out += new Intl.DateTimeFormat(L.native, o).format(d);
+      const nat = new Intl.DateTimeFormat(L.native, o).format(d);
+      out += nat;
+      // "Fr., 27.11." already ends with the dot that follows the run in a German base.
+      if (nat.endsWith(".") && parts[j] && parts[j].type === "literal" && parts[j].value.startsWith(".")) { out += parts[j].value.slice(1); j++; }
     }
     i = j;
   }
@@ -5112,6 +5128,8 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     // #cal only links the entry to its calendar event (architecture 6.3); a hash is no
     // information for the reader, so it gets no chip. It stays in the Text tab.
     if (t.dim === "cal") return "";
+    // A skip that has passed is gone at the next sync (architecture 4.4b); it is not shown.
+    if (t.dim === "skip" && t.val < today()) return "";
     // A tag of the user's own overlay (dashed: only this user sees it).
     if (t.ov) {
       const c = t.dim === "facet" ? facetColor(facetKey(t.val, "")) : "";
@@ -6552,7 +6570,7 @@ $("btnLogSave").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.45, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.46, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -6769,7 +6787,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.45";
+const APP_VERSION = "0.9.46";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
