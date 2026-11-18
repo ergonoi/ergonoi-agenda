@@ -151,7 +151,8 @@
     html #btnSide { display:inline-flex; position:absolute; left:8px; top:50%; transform:translateY(-50%); align-items:center; justify-content:center; width:var(--tap); height:var(--tap); padding:0; border:0; border-radius:6px; background:transparent; color:var(--fg); cursor:pointer; }
     html #btnSide:hover { background:rgba(26,26,26,.06); }
     html.panelhide #fpanel { display:none; }
-    html.panelhide main, html.panelhide header .row { margin-left:max(64px, calc((100% - 1200px) / 2)); max-width:min(1200px, calc(100% - 128px)); }
+    /* Hidden panel: the list gains its room on the left, from a fixed 64 px (the width of the panel button) */
+    html.panelhide main, html.panelhide header .row { margin-left:64px; margin-right:auto; max-width:min(1480px, calc(100% - 128px)); }
   }
   #btnSide { display:none; }
 
@@ -213,6 +214,9 @@
        symbols close the middle column on the right (contract 16). */
     header #status { position:absolute; left:calc(100% + 24px); top:0; bottom:0; width:352px; padding:0 0 0 16px; align-content:center; flex:none; row-gap:0; line-height:1.35; }
     header .row .vtabs { margin:0 40px 0 auto; }
+    /* Hidden panel with the detail column: the list stops at 1480 px, the header still runs to the column, so the sync block stays over it */
+    html.panelhide main { margin-left:64px; margin-right:auto; max-width:min(1480px, calc(100% - 464px)); }
+    html.panelhide header .row { margin-left:64px; margin-right:400px; max-width:none; }
     #detail { display:block; position:fixed; z-index:4; top:var(--hh, 61px); right:0; bottom:0; width:400px; overflow:auto; padding:0 24px 24px; background:var(--side, var(--bg)); border-left:.5px solid var(--line); }
     #detail .dhead { display:flex; align-items:center; justify-content:space-between; min-height:52px; border-bottom:.5px solid var(--line); margin-bottom:12px; font:500 13px "Inter", var(--font, sans-serif); color:var(--muted); letter-spacing:.4px; }
     #detail .dx { border:0; background:transparent; font-size:24px; min-height:var(--tap); padding:0 4px; color:var(--fg2); }
@@ -1083,7 +1087,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.57</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.58</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1115,7 +1119,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.57</span>
+    <span class="ver">v0.9.58</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -6687,7 +6691,7 @@ $("btnLogSave").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.57, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.58, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -6904,7 +6908,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.57";
+const APP_VERSION = "0.9.58";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
