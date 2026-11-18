@@ -1,4 +1,4 @@
-// "Go to item" for an entry hidden by the filter (ui.md 4.2): the search shows it without the
+// "Go to item" for an entry hidden by the filter (contract 17): the search shows it without the
 // filter, and the filter applies again once the search is left.
 import { device, newAccount, addLine, check, sleep } from "./lib.mjs";
 

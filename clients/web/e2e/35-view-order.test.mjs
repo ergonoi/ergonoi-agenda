@@ -1,4 +1,4 @@
-// Order of the views (ui.md 4.14): ↑ and ↓ beside the name of the selected view; kept in a View
+// Order of the views (contract 23): ↑ and ↓ beside the name of the selected view; kept in a View
 // order line, shown the same in the panel and in the menu at the title, kept on renaming.
 import { device, newAccount, check, sleep } from "./lib.mjs";
 

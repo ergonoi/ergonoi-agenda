@@ -14,6 +14,8 @@ code, .mono { font-family:var(--font-mono); font-size:.86em; }
 nav.toc { position:sticky; top:var(--h-header); align-self:start; height:calc(100vh - var(--h-header)); overflow:auto; border-right:var(--l-hair) solid var(--c-line); padding:var(--s-6) 0; }
 nav.toc a { display:flex; align-items:center; gap:var(--s-3); min-height:36px; padding:0 var(--gutter); text-decoration:none; font-size:var(--t-control); color:var(--c-ink-2); }
 nav.toc a .no { width:22px; font-size:var(--t-label); color:var(--c-muted); font-variant-numeric:tabular-nums; }
+nav.toc .part { padding:var(--s-4) var(--gutter) var(--s-2); font:var(--w-bold) var(--t-label)/1 var(--font-head); letter-spacing:.08em; text-transform:uppercase; color:var(--c-muted); }
+nav.toc .part:first-child { padding-top:0; }
 nav.toc a:hover { background:var(--c-hover); color:var(--c-ink); }
 
 main { padding:var(--s-8) var(--s-8) 96px; max-width:960px; }
@@ -97,6 +99,7 @@ figcaption { font-size:var(--t-small); color:var(--c-ink-2); margin-top:var(--s-
   .doc { grid-template-columns:1fr; }
   nav.toc { position:static; height:auto; border-right:0; border-bottom:var(--l-hair) solid var(--c-line); padding:var(--s-2) 0; display:flex; overflow-x:auto; }
   nav.toc a { white-space:nowrap; padding:0 var(--s-3); }
+  nav.toc .part { display:none; }
   main { padding:var(--s-6) var(--gutter) 64px; }
 }
 @media (max-width: 600px) {

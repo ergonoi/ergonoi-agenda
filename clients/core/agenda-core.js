@@ -560,7 +560,7 @@ function shownDate(e, t0) {
 }
 
 
-// Days of [from, to] on which an entry takes place, for a calendar (ui.md 4.15): every
+// Days of [from, to] on which an entry takes place, for a calendar (contract 28): every
 // occurrence of a series except those passed over by #skip, and every day of a span.
 // An entry without a date has no day of its own and yields none.
 function occurrences(e, from, to) {

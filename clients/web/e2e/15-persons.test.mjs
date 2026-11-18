@@ -1,4 +1,4 @@
-// Several persons on one browser (ui.md 4.11e): each keeps its journals apart under a PIN of
+// Several persons on one browser (contract 28): each keeps its journals apart under a PIN of
 // its own; the chooser comes after Switch person (Settings, Device); every person chooses a PIN, any PIN will do;
 // clearing removes only the current person.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";

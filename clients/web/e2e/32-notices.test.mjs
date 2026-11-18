@@ -1,4 +1,4 @@
-// Notices go by themselves after 30 minutes (ui.md 4.12); a new one is shown with its text only.
+// Notices go by themselves after 30 minutes (contract 33); a new one is shown with its text only.
 import { device, newAccount, check, sleep } from "./lib.mjs";
 
 export default async function ({ svc, b }) {

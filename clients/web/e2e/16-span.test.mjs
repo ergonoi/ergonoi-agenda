@@ -1,4 +1,4 @@
-// A span when adding (ui.md 4.2): one calendar, a second pick makes a span, each date has its
+// A span when adding (contract 17): one calendar, a second pick makes a span, each date has its
 // own ×; the line and the sheet together make at most two dates, the earlier first.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 

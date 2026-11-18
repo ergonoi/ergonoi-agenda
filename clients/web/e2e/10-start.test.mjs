@@ -1,4 +1,4 @@
-// The start page of a new device (ui.md 4.11a): what it is, the server and whether it answers,
+// The start page of a new device (contract 29): what it is, the server and whether it answers,
 // two ways in; a shared journal's code entered first leads to the own journal, then adds it.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 

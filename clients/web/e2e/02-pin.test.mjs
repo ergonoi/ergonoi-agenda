@@ -1,4 +1,4 @@
-// PIN levels (ui.md 4.12a): required at setup, unlock, wrong attempts, change, silent.
+// PIN levels (contract 28): required at setup, unlock, wrong attempts, change, silent.
 import { device, newAccount, addLine, check, sleep, settled } from "./lib.mjs";
 
 export default async function ({ svc, b }) {

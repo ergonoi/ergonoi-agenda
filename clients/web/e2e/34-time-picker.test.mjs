@@ -1,4 +1,4 @@
-// Time from the system picker in the detail column (ui.md 4.7): a click that closes the picker
+// Time from the system picker in the detail column (contract 17, 20): a click that closes the picker
 // does not close the popover, which waits for an end time or ✓; a time chosen is applied, not
 // lost, when the popover is closed by a click outside it.
 import { device, newAccount, check, sleep } from "./lib.mjs";

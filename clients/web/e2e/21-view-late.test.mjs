@@ -1,4 +1,4 @@
-// A view chosen before all journals are loaded (ui.md 4.14): facets of a journal that comes
+// A view chosen before all journals are loaded (contract 23): facets of a journal that comes
 // later follow the view; the line "changed" appears only after the user's own change.
 import { device, newAccount, addLine, check, sleep, settled } from "./lib.mjs";
 

@@ -1,7 +1,7 @@
 # Rebranding a clone as ergonoi Agenda
 
 The repository builds οὐθείς Agenda; the ergonoi look and name are built in as a second
-theme, switched on per device in *Settings → Device → Display → ergonoi theme* (ui.md 2.10).
+theme, switched on per device in *Settings → Device → Display → ergonoi theme* (design contract 34).
 That switch is the preview: whatever a clone would show can be tried here first.
 
 A clone that is to show *ergonoi Agenda* by default:

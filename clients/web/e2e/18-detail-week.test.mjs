@@ -1,4 +1,4 @@
-// The detail column on wide screens (ui.md 1a, step 3): the note is written in the column and
+// The detail column on wide screens (contract 20): the note is written in the column and
 // wraps at the field's width; Done and Reschedule work there; a double click opens the
 // larger note dialog. The month view (4.13b): a week at a time from the week column.
 import { device, newAccount, addLine, check, sleep, settled } from "./lib.mjs";

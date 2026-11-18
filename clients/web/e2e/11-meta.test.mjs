@@ -1,7 +1,7 @@
 // Meta lines and memos appear in no view (decisions 3.2, architecture 5.6), also not under
 // Show all; a facet with only its Tag definition is not listed in the facet panel; several
-// facets can be removed from a journal at once (ui.md 4.10); on a wide screen with a mouse
-// the sheet opens below the add field (ui.md 4.2).
+// facets can be removed from a journal at once (contract 30); on a wide screen with a mouse
+// the sheet opens below the add field (contract 17).
 import { device, newAccount, check, sleep } from "./lib.mjs";
 
 export default async function ({ svc, b }) {

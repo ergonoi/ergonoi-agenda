@@ -1,4 +1,4 @@
-// Editing views (ui.md 4.6): after Edit each view offers Select; the selected view takes every
+// Editing views (contract 23): after Edit each view offers Select; the selected view takes every
 // change of the filter at once, without Save and without the line "changed"; another view can be
 // selected next; Done ends editing. About stands below Log in System.
 import { device, newAccount, addLine, check, sleep } from "./lib.mjs";

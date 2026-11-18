@@ -1,4 +1,4 @@
-// Reschedule (ui.md 4.9): the steps count from the entry's date when it lies ahead, from today
+// Reschedule (contract 21): the steps count from the entry's date when it lies ahead, from today
 // when it is overdue or has none; Next week is the Monday after the week of that day; the grid
 // holds one column per unit, Other date last.
 import { device, newAccount, check, sleep } from "./lib.mjs";

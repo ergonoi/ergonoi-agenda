@@ -19,6 +19,7 @@
 
 <div class="doc">
 <nav class="toc" aria-label="Contents">
+  <div class="part">I · Appearance</div>
   <a href="#scope"><span class="no">1</span>Scope and status</a>
   <a href="#principles"><span class="no">2</span>Principles</a>
   <a href="#colour"><span class="no">3</span>Colour</a>
@@ -34,6 +35,27 @@
   <a href="#enforce"><span class="no">13</span>Enforcement</a>
   <a href="#state"><span class="no">14</span>Current deviations</a>
   <a href="#open"><span class="no">15</span>Open decisions</a>
+  <div class="part">II · Behaviour</div>
+  <a href="#page"><span class="no">16</span>Page and header</a>
+  <a href="#adding"><span class="no">17</span>Adding</a>
+  <a href="#list"><span class="no">18</span>List</a>
+  <a href="#tags"><span class="no">19</span>Tags</a>
+  <a href="#detail"><span class="no">20</span>Detail column</a>
+  <a href="#done"><span class="no">21</span>Done and reschedule</a>
+  <a href="#note"><span class="no">22</span>Note</a>
+  <a href="#views"><span class="no">23</span>Views, panel, filter</a>
+  <a href="#search"><span class="no">24</span>Search</a>
+  <a href="#memos"><span class="no">25</span>Memos</a>
+  <a href="#month"><span class="no">26</span>Month</a>
+  <a href="#text"><span class="no">27</span>Text view</a>
+  <a href="#settings"><span class="no">28</span>Settings</a>
+  <a href="#setup"><span class="no">29</span>Setup</a>
+  <a href="#journals"><span class="no">30</span>Journals</a>
+  <a href="#exchange"><span class="no">31</span>Import, export, print</a>
+  <a href="#clipboard"><span class="no">32</span>Clipboard</a>
+  <a href="#feedback"><span class="no">33</span>Notices, undo</a>
+  <a href="#identity"><span class="no">34</span>Name, theme, icon</a>
+  <div class="part">Appendix</div>
   <a href="#shots"><span class="no">A</span>Screenshots 0.9.34</a>
 </nav>
 
@@ -41,7 +63,7 @@
 
 <section id="scope">
   <h1>Design contract</h1>
-  <p class="lead">The values and rules every ergonoi interface follows: colours, type, spacing, lines, controls and surfaces. Whoever changes the interface checks the change against this contract. A change the contract does not cover first changes the contract.</p>
+  <p class="lead">The values and rules every ergonoi interface follows: colours, type, spacing, lines, controls and surfaces (Part I), and what every view, dialog and gesture does (Part II). Whoever changes the interface checks the change against this contract. A change the contract does not cover first changes the contract.</p>
   <h2><span class="no">1</span>Scope and status</h2>
   <ul class="rules">
     <li>Applies to ergonoi Agenda (web client, all widths, both colour schemes). ergonoi Map and the documentation site follow once this draft is accepted (<a href="#open">15</a>).</li>
@@ -524,6 +546,297 @@
   <div class="open"><h3>O4 · Danger as a text colour</h3><p>#D42600 instead of Scarlet for overdue, Now and danger buttons. Scarlet stays a facet colour.</p></div>
   <div class="open"><h3>O5 · Compact layout</h3><p>Keep it as an option that reduces space only, or remove it once the default layout follows the contract.</p></div>
   <div class="open"><h3>O6 · Desktop sheet</h3><p>Centred dialog everywhere above 600 px, or, on the desktop, open the detail column instead of the sheet.</p></div>
+</section>
+
+<section id="part2">
+  <h1>Part II · Behaviour</h1>
+  <p class="lead">What every view, dialog and gesture of ergonoi Agenda does. Sizes, colours, lines and the look of controls come from Part I and are not repeated here; where this part names a control by its role (Default, Primary, Quiet, Danger, Small, value buttons, tabs), Part I says how it looks. The data model and the format of the journal are in <code>docs/architecture.md</code>, the reasons for past choices and the history of the interface in <code>docs/decisions.md</code>.</p>
+  <ul class="rules">
+    <li><span class="must">The entry leads.</span> Text and time are the reading line; tags are secondary and stand in canonical order (architecture 3.2), each in a predictable place.</li>
+    <li><span class="must">Few taps.</span> Changing a tag: two taps. Adding a tag: two taps. Closing an entry: one swipe, one tap. Everything is reachable with one thumb; nothing depends on hover.</li>
+    <li><span class="must">Local first.</span> No action waits for the network (architecture 7.7). The interface shows what it displays and what is pending.</li>
+    <li><span class="must">One task per area.</span> Choices in menus and panels rather than in bars over the content; nothing on screen that is needed only now and then.</li>
+    <li><span class="must">Nothing half done.</span> Every dialog has a ×; it does what the dialog's own <i>Cancel</i> does. The setup and the PIN have none.</li>
+  </ul>
+</section>
+
+<section id="page">
+  <h2><span class="no">16</span>Page and header</h2>
+  <h3>Columns</h3>
+  <ul class="rules">
+    <li>Phone (≤ 600 px): one column; <i>List</i>, <i>Month</i> and <i>Text</i> in a bar at the bottom; the panel and the settings open as pages or drawers from the menu.</li>
+    <li>From 1240 px the side panel stands as a column of 280 px left of the list. The button at the left edge of the header (side-panel symbol, 7) hides it and shows it again; the list then takes its room. The choice holds for this device (<code>agenda.panelhide</code>). Narrower screens open the panel as a drawer with the filter symbol or the menu.</li>
+    <li>From 1440 px a detail column stands right of the list (<a href="#detail">20</a>). The content column is at most 1200 px wide; the areas beside it are the ground of the side columns.</li>
+    <li>The page scrolls; <code>main</code> clips sideways overflow, so that a swiped row does not move the page. The bottom keeps room for system bars.</li>
+  </ul>
+  <h3>Header</h3>
+  <ul class="rules">
+    <li>Sticky, in the header colour of the person (<a href="#settings">28</a>). Wide screens: one row with title, the view tabs <i>List</i> / <i>Month</i> / <i>Text</i>, the symbols Memos (bookmark), Search, Sync, Settings, on desktops Lock, and the status block. With the detail column the status block stands over it, its dot flush with the column's text; tabs and symbols close the middle column.</li>
+    <li>Phone: menu, title, Memos, Search and the sync dot in one row. Up to 430 px tabs and symbols move closer together.</li>
+    <li><b>Title.</b> The active view under the small name <i>ergonoi Agenda</i>; without a view the name alone. A caret follows; a tap opens <i>Switch view</i> (<a href="#views">23</a>). The name is also the way back to the list: it closes open dialogs and menus, switches to <i>List</i> and scrolls to the top (not during a manual edit).</li>
+    <li>View tabs carry the symbols of the phone's bottom bar; the chosen one is marked as a tab (<a href="#controls">8</a>). While the memos are shown, none is chosen; the open search and the open settings mark their symbol in the same way.</li>
+  </ul>
+  <h3>Status</h3>
+  <ul class="rules">
+    <li>The sync dot and up to three lines: <i>in sync HH:MM:SS</i>, <i>offline</i> or <i>unreachable (reason)</i>; <i>nothing pending</i> or <i>n pending</i> (outbox and unsent changes); <i>last change &lt;date, time&gt;</i> from the highest revision known here. The dot: OK in sync, Attention with changes pending, Muted offline or unknown.</li>
+    <li>A ring in the clipboard colour around the dot shows that the clipboard holds something (<a href="#clipboard">32</a>).</li>
+    <li>A tap on the dot syncs; on wide screens a click opens the clipboard, on phones a long press.</li>
+  </ul>
+</section>
+
+<section id="adding">
+  <h2><span class="no">17</span>Adding</h2>
+  <h3>Add field</h3>
+  <ul class="rules">
+    <li>A single-line field with the placeholder <i>New item, talk or type</i>, a clear button while it holds something, the microphone where the browser recognises speech, and <i>Add</i> (Primary).</li>
+    <li>Dictation: a tap starts, the next tap ends; text in the field is kept in front, what is recognised appears while speaking. The app listens in short sessions and starts a new one after each pause (Safari on iOS answers a second continuous session with silence); a stop that does not end within a second is aborted. Going to the background stops. Errors other than silence appear as a notice and in the log.</li>
+    <li>In the month view with another day than today chosen the field reads <i>New item on &lt;date&gt;</i>; with a week chosen the new entry gets its Monday.</li>
+  </ul>
+  <h3>Facet sheet</h3>
+  <ul class="rules">
+    <li>Opens when the new line has no facet. Phone: a sheet from the bottom. Wide screens without touch: below the add field, in its width.</li>
+    <li>Title row: the text, then calendar, clock <i>from</i> (<i>to</i> after a start time), the anchor and the bookmark. The first date picked is the date, a second one makes a span, the earlier first; with two dates the calendar goes. Chosen dates and times stand below, each with its own ×. Dates of the line and of the sheet make at most a span of two; were it more, the line keeps its own. A time is added unless the line has one. Without a date the entry gets today.</li>
+    <li><b>Anchor:</b> one tap fixes the date of the new entry: the sheet shows <i>fixed date</i>, the entry gets <code>#anchor-fix</code> (and today's date if none is chosen) and passes with its day instead of moving on to <i>Today</i>. <b>Bookmark:</b> the entry becomes a memo (<code>#type-memo</code>, without date, time or repetition); the pickers turn faint. Anchor and bookmark exclude each other; a date chosen undoes the memo.</li>
+    <li>Facets as value buttons (<a href="#controls">8</a>): one per facet and journal, the journal's name small beside a name that several journals have; with more than one journal every facet carries it. Order: the default journal, then the user's other journals, then shared journals the user may write.</li>
+    <li>Below, a field with the fixed prefix <code>#facet-</code>, a <i>?</i> (help, below) and <i>Add</i>; then <i>Without facet</i> (the line gets <code>#review-needed</code>) and <i>Cancel</i> (back to the field, text kept). A tap on the veil cancels.</li>
+    <li>A name typed in the add field that several journals have, or only a journal the user has joined, opens the sheet limited to those journals and the default journal (<i>&lt;name&gt;, new here</i>), headed <i>#facet-x belongs to … Write the entry to:</i>.</li>
+  </ul>
+  <h3>Date and time pickers</h3>
+  <ul class="rules">
+    <li>Calendar and clock are the system's own fields laid invisibly over the symbol, so that a tap opens the system picker directly (opening a hidden field from script is unreliable on iOS). Each field is clipped to its symbol.</li>
+    <li>The picker starts at the current value, else today, 09:00 (<i>from</i>) or the start time (<i>to</i>). A value counts when the picker closes with it, also unchanged (iOS reports no change then). There is no end without a start.</li>
+    <li>While a picker is open, and briefly after it closes, a click is not taken for one outside the popover or sheet (some pickers let their closing click reach the page). A value received from a picker is applied, not lost, when the popover is then closed by a click outside it.</li>
+  </ul>
+  <h3>After adding</h3>
+  <ul class="rules">
+    <li>A card below the add field names the new entry (<i>Added: …</i>) with <i>Go to item</i> for four seconds; it stays while a pointer or finger rests on it. <i>Go to item</i> scrolls to the entry, opens it and marks it briefly; if the filter or the shown days hide it, the search opens with its text and without the filter until it is closed.</li>
+    <li>An entry the filter hides gets a notice (<a href="#feedback">33</a>).</li>
+  </ul>
+  <h3>New values</h3>
+  <ul class="rules">
+    <li>A facet or topic typed into a field for a new value gets a Tag definition at once (<code>Tag definition: &lt;value&gt; #facet-&lt;value&gt; #type-meta</code>). With several journals the field asks where: a facet <i>belongs to</i> one journal (the entry goes there), a topic is <i>kept in</i> the journals ticked. Values that arrive in typed lines, the text view or an import get no definition.</li>
+    <li>The <i>?</i> beside such a field opens a short help: a value exists once an entry carries it, disappears after the retention period once none does, a Tag definition keeps it, how to remove it, and that facets of shared journals belong to that journal.</li>
+  </ul>
+</section>
+
+<section id="list">
+  <h2><span class="no">18</span>List</h2>
+  <h3>Groups and limits</h3>
+  <table>
+    <thead><tr><th>Group</th><th>Shown date</th><th>Limit</th></tr></thead>
+    <tbody>
+      <tr><td>Past</td><td>in the search only: fixed entries whose day has passed</td><td>none</td></tr>
+      <tr><td>Today</td><td>today, and flexible entries carried from earlier days (date in Danger, marker <i>now</i>)</td><td>5</td></tr>
+      <tr><td>Tomorrow</td><td>tomorrow</td><td>5</td></tr>
+      <tr><td>Next 7 days</td><td>day 2 to 7</td><td>10</td></tr>
+      <tr><td>Later</td><td>day 8 to 30</td><td>10</td></tr>
+      <tr><td>After 30 days</td><td>from day 31, only after <i>Show all (n)</i></td><td>none</td></tr>
+    </tbody>
+  </table>
+  <ul class="rules">
+    <li>Every open entry appears once, in the group of its shown date: the first date; for a series the next occurrence from today; for a span in progress today. Entries after day 90 never appear in the list; memos and meta lines never.</li>
+    <li>Entries with a clock time do not count against a limit and are always shown. The rest beyond the limit stands behind <i>+n more</i> per group (<i>Show fewer</i> after opening). An entry never moves to another group because a group is full. Empty groups are not shown.</li>
+    <li><b>Passed entries</b> (architecture 5.5): a flexible entry is carried to <i>Today</i> and counts as urgent; a fixed one (time, repetition, calendar import, anchor, a facet with fixed dates, a journal of fixed dates) is gone once its day or time span is over. Nothing is written; the search finds it in <i>Past</i>.</li>
+  </ul>
+  <h3>Order within a group</h3>
+  <ul class="rules">
+    <li>Groups over several days run by date; entries carried into <i>Today</i> count as today. Within a day: series without a clock time first, then entries with a clock time by start, then the rest by <i>now</i> first, then rank (high; none or medium; low), date and id. A missing rank counts as medium.</li>
+  </ul>
+  <h3>Rows</h3>
+  <ul class="rules">
+    <li>Stick in the facet colour (the first facet), the <b>when</b> (in <i>Today</i> and <i>Tomorrow</i> the time only, else weekday and date, plus time; a span as 09:00–15:00, a duration as ⏱ 1h; overdue in Danger), the <b>text</b>, then small symbols in the text line: repetition, anchor, note. Below, state markers: the action value (<i>now</i> in Danger), <i>high</i>, <i>review</i>, <i>not synced</i>.</li>
+    <li>A series with two dates shows its reading: a range for one occurrence over several days, or the next occurrence and <i>until &lt;date&gt;</i>; a doubtful case adds <i>check dates</i> with the reason as tooltip.</li>
+    <li>Phone: the when above the text, the tags folded behind a chevron (kept open per entry while the page is open). From 1100 px one row per entry: the when in a fixed column, the text up to 55 % of the row, all tags as chips on the right, no folding. An entry of a further journal carries the journal's name as a small tag after the text.</li>
+    <li>The text is edited in place on a tap: Enter or leaving saves, Escape cancels; trailing <code>#tokens</code> typed into the text are dropped.</li>
+  </ul>
+  <h3>Feedback</h3>
+  <ul class="rules">
+    <li>Changes not yet confirmed: Attention dot, <i>n pending</i>, <i>not synced</i> on the entry. Every change edits the working copy at once; sync runs 1.5 s after the last change, every 60 s, on reconnecting and on demand. While a popover, sheet or text edit is open, the list is not redrawn and background sync waits.</li>
+  </ul>
+</section>
+
+<section id="tags">
+  <h2><span class="no">19</span>Tags</h2>
+  <ul class="rules">
+    <li>Chips in canonical order (architecture 3.2), <code>dimension:value</code>; a facet chip with a dot in its colour; <code>#cal</code>, <code>#id</code> and <code>#rev</code> get no chip. A facet chip names its journal only as tooltip. <i>now</i> and <i>review</i> carry their signal colour.</li>
+    <li><b>+</b> opens <i>Add tag</i>: only the kinds the entry may still take (an end date after one date, <i>another facet</i> and <i>another topic</i> up to three each, <i>reference to an entry</i>); choosing one replaces the list with its values. <b>−</b> opens <i>Remove tag</i>: one option per removable tag (not the only facet, not <code>#cal</code>, not a facet given to a whole journal).</li>
+    <li><b>Value popover</b> on a chip: the dimension as heading with ×, the values as rows (the current one marked), an input row with the fixed prefix for free values, <i>Remove tag</i> last in Danger. Below the tag, or above it without room, shifted into the window; on screens up to 700 px a sheet at the bottom. While the keyboard is open the sheet fits the visible part of the screen. A tap outside closes it without change (<a href="#adding">17</a> for pickers).</li>
+  </ul>
+  <table>
+    <thead><tr><th>Dimension</th><th>Choices</th></tr></thead>
+    <tbody>
+      <tr><td>facet</td><td>field for a new value; one row per facet and journal; the current facet also in each journal that lacks it (<i>&lt;journal&gt;, new here</i>): choosing it moves the entry (<i>Moved to …</i> with Undo)</td></tr>
+      <tr><td>date</td><td>field with calendar; Today, Tomorrow, Next week (Monday), Next month (1st), each with its date</td></tr>
+      <tr><td>time</td><td>field (08:00, 09:00-10:30, 45m, 1h30m) with <i>from</i> and <i>to</i>; durations 15m, 30m, 45m, 1h, 2h</td></tr>
+      <tr><td>recurring</td><td>field; daily, weekly, biweekly, monthly, yearly, weekdays, mon-wed …</td></tr>
+      <tr><td>rank, size, action</td><td>their fixed values</td></tr>
+      <tr><td>topic</td><td>field for a new value; topics in use</td></tr>
+      <tr><td>anchor</td><td>fix, flex</td></tr>
+      <tr><td>ref</td><td>a search over the open entries of all journals; on the chip <i>Go to the original</i>, <i>Change reference</i></td></tr>
+    </tbody>
+  </table>
+  <ul class="rules">
+    <li>An invalid value marks the field in Danger and names the allowed forms below it; nothing is applied.</li>
+    <li>Facets and topics added to an entry of another journal are kept as the user's overlay (architecture 8.11c) and shown with a dashed frame; a facet given to a whole journal appears so on each of its entries and opens that journal's dialog.</li>
+    <li>After a repetition or a second date is added, a notice states how the entry is read.</li>
+  </ul>
+</section>
+
+<section id="detail">
+  <h2><span class="no">20</span>Detail column</h2>
+  <ul class="rules">
+    <li>From 1440 px a click on an entry shows it in the column right of the list; without a choice the column shows a short hint. Below 1440 px nothing changes.</li>
+    <li>Head: the journal's name and ×. Then the card with the stick of the entry: the when, the text, the tags as rows (dimension left, value right). Everything about time stands in one row <i>date</i>, at the place of the first such tag: the dates (a second one as <i>until</i> for a series, <i>to</i> for a span), the time, the repetition, the skipped dates still ahead (<i>not &lt;date&gt;</i>) and the day of completion (<i>done …</i>); each value opens its menu. <i>+</i> and <i>−</i> below.</li>
+    <li><b>Note</b>: a field of the column's width that wraps and grows with its text; leaving it saves; a redraw while writing keeps text and cursor; a counter below. A double click or the symbol at its top right opens the note dialog (<a href="#note">22</a>).</li>
+    <li><b>Status</b>: <i>Mark as done</i>, for a series <i>Skip instance</i>; then <i>Reschedule</i> with the grid of the sheet (<a href="#done">21</a>) and <i>Other date</i>; for a series <i>Delete series</i>. The same order for every kind of entry, nothing emphasised, so that a click after writing the note does not close the entry by mistake. A memo shows <i>Mark as done</i> only.</li>
+  </ul>
+</section>
+
+<section id="done">
+  <h2><span class="no">21</span>Done and reschedule</h2>
+  <ul class="rules">
+    <li><b>Swipe left</b> on an entry (finger or mouse, anywhere but chips, inputs and the chevron) opens the sheet. The direction is decided after 8 px: mostly vertical is scrolling, rightward is the panel, leftward the row follows the finger with the hint <i>← done / reschedule</i>. Released beyond 30 % of the width or 100 px the sheet opens, otherwise the row springs back; every end of a gesture resets the row.</li>
+    <li><b>Swipe right</b> anywhere in the list opens the drawer of the panel where it is a drawer (touch, below 1240 px), after 60 px; leftward 60 px on the open drawer closes it.</li>
+    <li><b>Sheet</b>: the entry's text as label; <i>Done / remove</i> (Primary); for a series <i>Skip instance</i> and <i>Delete series</i> (Danger). <i>Reschedule</i>: nine buttons in three columns read downwards: <i>Next day</i>, <i>2 days</i>, <i>3 days</i>; <i>Next week</i>, <i>1 week</i>, <i>2 weeks</i>; <i>1 month</i>, <i>3 months</i>, <i>Other date</i>. <i>Cancel</i>. While it is open the page does not scroll (Safari closes its date picker on scrolling).</li>
+    <li>The steps count from the entry's date when it lies ahead, otherwise from today, so that <i>Next day</i> never leaves an overdue entry in the past; for a series from the occurrence shown. Months keep the day, or take the last day of a shorter month. <i>Next week</i> is the Monday after the week of that day; the other steps stay relative, so that not everything gathers on Mondays. All dates of the entry move by the same number of days.</li>
+    <li>A series: only the occurrence shown moves (it is skipped and a single entry takes its place, architecture 4.4b); <i>Skip instance</i> leaves it out. The bar confirms <i>Rescheduled &lt;date&gt; to &lt;date&gt;</i> or <i>Skipped &lt;date&gt;</i>. A skip whose date has passed leaves the series at the next sync and is not shown.</li>
+  </ul>
+</section>
+
+<section id="note">
+  <h2><span class="no">22</span>Note of an entry</h2>
+  <ul class="rules">
+    <li>Up to 3000 characters, with line breaks; the line it lives in must fit one encrypted line of 4 KB (architecture 2.4), so a note of many two-byte letters is cut to fit, with a notice.</li>
+    <li>Opened from the note button beside <i>+</i>, the note symbol after an entry's text, or the detail column. The dialog: the entry's text, the field with a counter, a clear button, a microphone that dictates at the cursor, a hint. On screens wider than 600 px it can be resized by its corner.</li>
+    <li>No <i>Save</i>: closing keeps the text, a field without visible characters removes the note, nothing is written if it is unchanged; Undo takes a change back. The note never appears in the list.</li>
+  </ul>
+</section>
+
+<section id="views">
+  <h2><span class="no">23</span>Views, panel and filter</h2>
+  <ul class="rules">
+    <li>A filter hides values: within one kind an entry matches if its value is shown, across kinds it must match every kind; <i>without</i> a tag is a value of its own. The filter is kept per device.</li>
+    <li><b>View</b>: a named filter, a private line of the default journal (architecture 3.4), so it holds on all the user's devices; which view is active is kept per device. Views keep neither tab nor search.</li>
+    <li><b>Switch view</b> (the menu at the title): the label <i>Switch view</i>, <i>Show all</i> (leaves the view, every filter off; marked when no view is active), the views in the user's order with their facet colours, the active one marked; <i>+ Save current as view</i> (inline field); <i>Edit views</i> (opens the panel in edit mode). Choosing a view applies it and shows the list, also from <i>Text</i> or <i>Settings</i>.</li>
+    <li><b>Changed view</b>: a view left as chosen stands for itself, so facets of journals loaded later follow it. When the filter differs, the title gets a dot and the line below the add field names the difference (<i>Work changed: + family, − admin</i>) with <i>Save</i> and <i>Revert</i>.</li>
+    <li><b>Panel</b>: <i>Views</i> with <i>Edit</i> and <i>+ Save current as view</i>; <i>Facets</i> with <i>All</i> and <i>None</i>, then the facets under their journal (default journal first, within a journal by name, so each keeps its place), each with the number of matching entries; every facet stands there, also one without current entries. <i>without facet</i> below the default journal's facets, only when such entries exist. <i>More journals (n) · m facets</i>, folded: further journals with facets, allies first, then guests, each group by name; a journal read as guest carries a lock. <i>More filters</i>, folded (open while one of them filters): topic, action, rank, size, time, repeats, each value with its count. Folds keep the state they were left in.</li>
+    <li><b>Editing views</b>: after <i>Edit</i> (then <i>Done</i>) every view offers <i>Select</i>. The selected view becomes active; its row shows the name as a field with ↑ and ↓ (move one place at once; the order holds in the panel and the menu), then <i>Revert</i> once something changed, <i>Delete</i> (with Undo) and <i>Save</i> (off while nothing changed). Changes of the filter and of the name go into the view with <i>Save</i> or Enter only; selecting another view, <i>Done</i> or closing the panel drops what was not saved.</li>
+    <li><b>Interaction</b>: a tap switches a facet on or off; a long press shows only this facet, with a toast and Undo. A tap on a journal's heading switches all its facets; a long press shows only this journal. Other kinds: a tap hides or shows a value, a long press shows only this value.</li>
+    <li><b>Filter line</b>: without an active view a line below the add field says what is hidden (<i>Filter: 3 of 14 facets · not low</i>) with <i>Show all</i>. Counts and filters cover all open entries; definitions and meta lines never appear. Choices for new entries still offer values that have only a Tag definition.</li>
+  </ul>
+</section>
+
+<section id="search">
+  <h2><span class="no">24</span>Search</h2>
+  <ul class="rules">
+    <li>The magnifier (or <kbd>/</kbd> outside text fields) turns the header into the search: back arrow, field (<i>Search in &lt;view&gt;</i>), clear button. The magnifier again, the arrow or Escape close it and clear the query. On phones the other header symbols and the add field hide meanwhile.</li>
+    <li>Matched in the client against text, note and tags of all journals, ignoring case and accents; several words must all occur. Definitions and comments are not found.</li>
+    <li>While a query is set the list shows every match, groups without limits, passed fixed entries in <i>Past</i>, entries after 30 days. A line reads <i>Search: query · n entries</i>, with <i>m more hidden by the filter</i> and <i>Show them</i> (searches without the filter until the search is closed; the filter stays as it was), and at its end <i>include done</i>: closed entries still in the journal appear in <i>Done</i>, greyed but usable; removing <code>#done</code> reopens them.</li>
+  </ul>
+</section>
+
+<section id="memos">
+  <h2><span class="no">25</span>Memos</h2>
+  <ul class="rules">
+    <li>The bookmark in the header shows the memos instead of the list: one group, by facet, then text; filters apply, no view tab is chosen. The bookmark again or a view tab leave them. Without memos a hint says how one is made. Memos appear in no other view; the search finds them.</li>
+  </ul>
+</section>
+
+<section id="month">
+  <h2><span class="no">26</span>Month</h2>
+  <ul class="rules">
+    <li>A way of showing the list: add field and filters stay and apply; the choice is kept per device; a search shows the list until it is closed.</li>
+    <li>Navigation: ‹, ›, <i>Today</i> and the month name. Grid of six weeks from Monday; on the left the ISO week of each row, a tap chooses the whole week (one band). Today's number underlined, the chosen day framed; below each number up to three dots in the colours of the entries' first facets, a fourth and more as +.</li>
+    <li>Days of an entry: every occurrence of a series not skipped, every day of a span. Entries without a date and flexible ones carried from earlier days appear on today only; passed calendar entries are left out; passed fixed entries stay on their day.</li>
+    <li>Below the grid the chosen day with its entries as in the list (for a series, skip and reschedule concern that day's occurrence), or with a week chosen <i>Week n · first–last</i> and its days with entries, each under its heading; a tap on a day goes to that day.</li>
+  </ul>
+</section>
+
+<section id="text">
+  <h2><span class="no">27</span>Text view and manual edit</h2>
+  <ul class="rules">
+    <li>The journal as text, read-only, monospace, without wrapping; one tab per journal when there are several; above it <i>Import entries</i> and <i>Manual edit</i>.</li>
+    <li><b>Manual edit</b> makes the field editable; nothing is written before <i>Save</i>. A gutter with one box per line marks changed (Attention), new (OK) and unreadable (Danger) lines. Ticked lines are emptied by <i>Delete</i> or <i>Delete selected</i> and stay as empty lines, so nothing below moves; ticks follow their lines while editing.</li>
+    <li>A bar at the bottom: the number of unsaved changes, <i>Delete selected</i>, <i>Review</i> (a summary like a commit message), <i>Dismiss</i>, <i>Save</i>. The status shows <i>text edit not saved</i>.</li>
+    <li><i>Save</i> checks every line strictly (text, known tags, valid values, counts, facet) and blocks with the reasons listed and marked. Removed lines are closed with <code>#done</code> in the journal, changed lines become revisions, new lines entries; lines that arrived meanwhile are kept. <i>Dismiss</i>, or leaving the view, discards the edit.</li>
+  </ul>
+</section>
+
+<section id="settings">
+  <h2><span class="no">28</span>Settings</h2>
+  <ul class="rules">
+    <li>Opened with the gear; <i>List</i>, the title or the gear again lead back. On wide screens four tabs <i>Data</i>, <i>Account</i>, <i>Device</i>, <i>System</i> (the last one open is kept); on phones pages with a back arrow. Sections are headed as Part I, <a href="#type">4</a>, says. While starter lines are unchanged, a row <i>Example tags and entries</i> stands at the top (<a href="#setup">29</a>).</li>
+    <li><b>Data</b>: <i>Journals</i> (<a href="#journals">30</a>), <i>+ Add journal</i>, <i>Rename tag</i>; <i>Storage</i>; <i>Import and export</i> (<a href="#exchange">31</a>); <i>Local journal and print</i>.</li>
+    <li><b>Storage</b>: for each journal this browser writes, its size on the server against the 5 MB a journal may hold, as a bar and <i>1.2 MB · 24 %</i> (estimated from the stored lines, every version counts); below, the 20 largest entries with date and year, text, size, size of the note and number of versions. A tap searches for the entry. From 80 % a notice once per session, from 95 % at every sync.</li>
+    <li><b>Account</b>: the mode (<i>Server account</i> or <i>Local journal file</i>), the server address (applied when the field is left; <i>Test connection</i>), <i>Delete account on server</i> (Danger, two taps). Words, codes and account ID of the default journal are in its journal dialog; here only for a local file.</li>
+    <li><b>Device</b>: <i>PIN</i> with its three levels, <i>Change PIN</i>, <i>Lock</i>, <i>Switch person</i>; <i>Clear data in this browser</i> (Danger, two taps; the server is not touched); <i>Display</i>: compact layout, date format, header colour, ergonoi theme.</li>
+    <li><b>PIN</b>: required on every device, six to twelve digits. Levels <i>Silent PIN</i> (opens without asking; words and codes still need it), <i>Once per session</i> (default), <i>Every time</i>; a weaker level asks for the PIN first unless it was entered in the last five minutes. The dialog has no ×; with a keyboard Enter confirms; on touch screens it brings its own keypad (3 × 4 keys, ⌫ and ✓) and the system keyboard stays closed. <i>Lock</i> drops the key and reloads; it is offered where it closes something (several persons, or a level above silent); on desktops also as the lock in the header.</li>
+    <li><b>Persons</b>: several people may use one browser, each with own journals and PIN. <i>Switch person</i> locks the one who leaves and asks <i>Who is using this browser?</i>: one row per person, then <i>Someone new</i>. The first switch asks for the name of the person already here. <i>Header colour</i> colours the header per person (Wisteria, Dark Amethyst, Teal, Robin, Amber, Scarlet at 50 % on white; in dark mode a stick below the header) and the browser's theme colour.</li>
+    <li><b>Date format</b>: <i>Automatic</i> (default; browsers report only the language, so the region comes from the time zone: texts in the browser's language, numeric dates and the 24-hour clock as the region writes them), <i>Browser</i>, <i>ISO</i>; per device, with an example. The row <i>date</i> of the detail column shows the tag value in ISO.</li>
+    <li><b>System</b>: <i>Log</i>, then <i>About</i>: name and version, author, the motto, links to the documentation, the source and ergonoi.com. The version (<code>v</code> + <code>VERSION</code>) also stands at the end of every view.</li>
+    <li><b>Log</b>: a switch to write a log in this browser; <i>Copy log</i>, <i>Save log</i>, <i>Flush log</i>, the number of lines. The last 2000 lines: start, requests with status and counts, sync errors, journal list changes, undo, script errors; never entry text, words or keys; journals by the first four characters of their id. Clearing the browser keeps a running log.</li>
+  </ul>
+</section>
+
+<section id="setup">
+  <h2><span class="no">29</span>Setup and first entries</h2>
+  <ul class="rules">
+    <li><b>Start</b> on a new device: the name and two sentences on what it is; the server with whether it answers and <i>Change</i>; <i>Start a new journal</i> and <i>I have a wordlist</i>; a line <i>More: open a local journal file · account ID</i>; how to install it as an app; the motto. It cannot be dismissed until set up.</li>
+    <li><b>I have a wordlist</b> tells the kinds apart: the account's own eight words open it after checking whose journal it is (if it has content, the dialog names it and offers <i>Create my own journal first</i>, after which it can be added, or <i>It is mine, continue</i>); a handover code takes a journal over; the code of a shared journal asks for an own journal first.</li>
+    <li><b>New account</b>: the eight words numbered, two of them asked back, the name of the journal (default <i>Journal</i>). Then a PIN (<a href="#settings">28</a>). Deriving the keys takes about a second; the dialog says so.</li>
+    <li><b>Starter entries</b> in a new, empty journal: its name, Tag definitions for <i>private</i>, <i>work</i> and three topics, and four entries beginning with <i>Example:</i>. While they are unchanged, the settings show <i>Example tags and entries</i> with <i>Delete</i> and <i>Keep</i>; <i>Keep</i> writes <code>Journal examples: kept</code>; <i>Delete</i> closes them at once with Undo, or, where own entries carry a starter value, first asks per entry: keep the value, move to another, or delete the entry.</li>
+  </ul>
+</section>
+
+<section id="journals">
+  <h2><span class="no">30</span>Journals</h2>
+  <ul class="rules">
+    <li><b>List</b> in <i>Settings → Data</i>: per journal its name (or alias), its facets with their colours, the shortened account ID, version and level (owner, ally, guest), states (deleted on the server, lines vanished, handover pending); the default journal marked <i>DEFAULT</i>; <i>Edit</i> (or <i>Name</i> for a journal without one). Below, where the migration to version 2 stands, and journals deleted here in the last 7 days with <i>Undo deletion</i>.</li>
+    <li><b>Add journal</b>: words or a code (or <i>Scan QR code</i>), <i>Create a new journal</i>, name, <i>Add</i>. For a new journal the name becomes its own, for an existing one the user's alias. A journal already here is refused.</li>
+    <li><b>Journal dialog</b>, states first, sections without content left out. <i>Sharing</i>: who uses it (member IDs with last use, revealing no name), words, ally and guest code, QR code (content <code>agenda-phrase: …</code>, never in a URL), servers with their state, account ID. <i>Content</i>: overlay facet (<i>For you only: every entry of this journal also has the facet</i>), <i>Facet colours</i>, <i>Facets with fixed dates</i>, <i>Fixed dates by default</i>, <i>Add a facet</i>, <i>Remove facets</i>, <i>Pass facets</i>, export, backups (server and browser, <i>Download</i>, <i>Restore</i> for the owner). <i>Version</i>: upgrade, the former journal of version 1. <i>Ending</i>: <i>Hand over</i>, <i>Stop sharing</i>, <i>Delete on server</i> (can be undone for 7 days), <i>Remove from my journals</i>, each with a sentence on what it does and two taps. Results (new words, a handover code) replace the dialog's content: title, instruction, the code, <i>Done</i>.</li>
+    <li><b>Facet colours</b>: the journal's facets with their colour; a tap opens the chooser (the 19 colours of Part I, <a href="#colour">3</a>, and <i>Other colour</i> with the system's chooser); <i>Save</i> writes <code>#color</code> on the facet's Tag definition, or for a journal the user only reads a private <i>Facet colour</i> line. Without either, the colour follows from the facet's place among its journal's facets in alphabetical order, the same on every device.</li>
+    <li><b>Facets with fixed dates</b>: the facets as value buttons with an anchor; <i>Save</i> writes or removes <code>#anchor-fix</code> on their Tag definitions. A definition that defines several facets is left alone; the facet gets one of its own.</li>
+    <li><b>Remove facets</b>: several can be chosen, each with its number of open entries or <i>definition only</i>; if open entries carry them, the dialog asks which facet they get instead; <i>Remove</i> (two taps) gives it to them and closes the definitions; Undo takes it back.</li>
+    <li><b>Rename tag</b>: journals as value buttons (all chosen from the settings), the type (facet, topic) as tabs, the values with counts, the new value with its prefix; a preview per journal (revisions, definitions, merge with an existing value, shared journal). A value with definitions only offers <i>Delete the definition</i>. Saved views follow the new name.</li>
+    <li>With several journals every facet choice lists each facet once per journal that has it, with the journal's name; choosing the first facet of another journal moves the entry. A computed notice lists entries whose facet only another journal declares, with <i>Move to</i> and <i>Keep in</i>.</li>
+  </ul>
+</section>
+
+<section id="exchange">
+  <h2><span class="no">31</span>Import, export, print</h2>
+  <ul class="rules">
+    <li><b>Import entries</b>: a field to paste into and <i>Choose files</i> (text and <code>.ics</code>, several at once; pasted text with <code>BEGIN:VCALENDAR</code> is read as a calendar). Lines are read as typed lines are (architecture 7.2); lines already present are skipped. The preview shows what was understood (new, already present, not taken over), the new entries as they will be stored, and, folded, what is not imported with the reasons; <i>Back</i>, <i>Discard</i>, <i>Import</i>. With nothing to take over only <i>Back</i> and <i>Close</i>.</li>
+    <li>Calendar files: each event shows the text and tags it gets, a facet per new event, above them <i>Facet for all calendar entries</i> with a field for a new facet. Events that change an entry are marked <i>update</i> and keep its facet; events not imported are listed with the reason (cancelled, past, series ended, changed occurrence, already present). Imported events carry <code>#cal</code> and are fixed.</li>
+    <li><b>Export journal file</b>: encrypted, or with a checkbox as plain text; built from the local copy. <b>Export calendar</b>: facets (preselected from the filter), period, <i>Download</i>; the dialog says the file is not encrypted.</li>
+    <li><b>Print</b>: <i>Events and tasks</i> or <i>Memos</i>, the facets (remembered), then one A4 page in portrait through the browser's print dialog: a working sheet to tick by hand and photograph. One row per entry by date (overdue as today): a box to tick, date on a day's first row, time, text, facet in bold (colours are lost in print), a reference number (the last four digits of the id, more where two would share them; <i>new</i> before the first sync) and room for notes. Only what fits; the foot says how many entries of the next 7 and 30 days did not, and when it was printed.</li>
+  </ul>
+</section>
+
+<section id="clipboard">
+  <h2><span class="no">32</span>Clipboard</h2>
+  <ul class="rules">
+    <li>One encrypted item per account for moving something between one's own devices, kept 24 hours (architecture 8.15); not in local mode. Dropping a file anywhere, or a file or text on the status block, puts it there; so does Ctrl/Cmd+V outside any field.</li>
+    <li>The dialog: a preview (picture, start of a text, or name and size), a hint, <i>Paste</i>, <i>Choose file or photo</i>, <i>Copy</i>, <i>Save / share</i> (the system's share sheet), <i>Download</i>, <i>Clear</i> (two taps). Opening it copies a text or picture into the system clipboard where allowed and first asks the server for something newer.</li>
+    <li>Sending shows the item at once, a picture pale until sent, with a stick that fills with the share sent; a picture above 4 MB is first made a JPEG of at most 2560 px. A new item is loaded in the background as soon as the app sees it, with the same stick while it loads. Too large an item is refused with its size. Every step goes to the log.</li>
+  </ul>
+</section>
+
+<section id="feedback">
+  <h2><span class="no">33</span>Notices, toasts, undo</h2>
+  <ul class="rules">
+    <li><b>Notices</b> above the add field, with <i>dismiss</i>: quarantined lines, superseded local edits, lines that cannot be decrypted, lines added through <code>#add=</code>, an entry hidden by the filter, storage. A notice goes by itself after 30 minutes; a condition that still holds gives it again at the next sync. Computed notices (a value defined twice in a journal, a facet only another journal declares) stand as long as their cause, with their choices.</li>
+    <li><b>Undo</b>: the last five changes (list, tag menu, done, reschedule, moves, renaming, import, manual edit) can be undone; changes within 400 ms count as one. After each change a bar shows <i>Changed: …</i> with <i>Undo</i> for 6 seconds; Ctrl-Z / ⌘-Z undoes outside text fields and dialogs. Undoing writes the earlier content as new revisions; entries created since are closed. The buffer lives in the open page.</li>
+  </ul>
+</section>
+
+<section id="identity">
+  <h2><span class="no">34</span>Name, theme, icon</h2>
+  <ul class="rules">
+    <li>The name is <i>ergonoi Agenda</i>: the word <i>ergonoi</i> in Mona Sans Mono 700, <i>Agenda</i> in Inter 600. The theme carries the name into the header, the window title, <i>About</i>, the log, the calendar export and the printout. Protocol, keys and journals are those of οὐθείς Agenda, so both names open the same accounts; which theme a build shows by default is set in <code>clients/web/brand.json</code>, and <i>Settings → Device → Display</i> switches it per device.</li>
+    <li>App icon: pale Robin over a stick of Robin filling the lower 37.5 %, with an A in Mona Sans Mono 700 standing across the edge; square, full bleed. Rendered for both themes by <code>clients/web/icon-src/render.mjs</code>; <code>build.py</code> copies the default theme's set. The theme colour of the page is the header colour.</li>
+    <li>Link preview: Open Graph title, description and a 1200 × 630 image with the icon and the name; the service writes scheme and host of the request into the page, so no domain needs to be configured.</li>
+    <li><b>Compact layout</b> (per device): smaller spacing and the time left of the entry; it changes measures, never behaviour. Its future is open (<a href="#open">15</a>, O5).</li>
+  </ul>
 </section>
 
 <section id="shots">

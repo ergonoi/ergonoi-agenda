@@ -1,4 +1,4 @@
-// The list (architecture 5.5, ui.md 5.4): passed fixed entries are gone, flexible ones are
+// The list (architecture 5.5, contract 18): passed fixed entries are gone, flexible ones are
 // carried to Today, everything after 30 days on request, the search finds what is hidden.
 import { device, newAccount, addLine, check, sleep, itemTexts } from "./lib.mjs";
 

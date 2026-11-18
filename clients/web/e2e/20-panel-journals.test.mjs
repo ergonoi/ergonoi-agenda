@@ -1,4 +1,4 @@
-// The panel (ui.md 4.6): the own journal's facets first; the further journals folded below as
+// The panel (contract 23): the own journal's facets first; the further journals folded below as
 // "More journals (n)", allies first, then guests, each by name; it keeps the state it was left
 // in and names hidden facets; one journal only: no fold. "without facet" only with such entries.
 import { device, newAccount, addLine, check, sleep, settled } from "./lib.mjs";

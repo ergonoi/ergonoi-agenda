@@ -1,4 +1,4 @@
-// Header on wide screens (ui.md 1a): view tabs with symbols, no buttons; the sync block over the
+// Header on wide screens (contract 16): view tabs with symbols, no buttons; the sync block over the
 // right column, its dot flush with the column's text; the clipboard as a ring around the sync dot (4.16); the bookmark shows the memos (4.2b); the
 // microphone on the middle line of the add field.
 import { device, newAccount, check, sleep } from "./lib.mjs";

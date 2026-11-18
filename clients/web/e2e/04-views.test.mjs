@@ -1,4 +1,4 @@
-// Views and the facet panel (ui.md 1a, 4.14), on a phone, in the click dummy.
+// Views and the facet panel (contract 23), on a phone, in the click dummy.
 import { device, check, sleep, DUMMY } from "./lib.mjs";
 
 export default async function ({ b }) {

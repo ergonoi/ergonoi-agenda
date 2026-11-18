@@ -452,7 +452,7 @@ func (s *server) mux() *http.ServeMux {
 	return mux
 }
 
-// handleHealth answers the connection test of the clients (ui.md 1a): which service
+// handleHealth answers the connection test of the clients (contract 2a): which service
 // answers and in which version. It reads no account and stores nothing.
 func handleHealth(w http.ResponseWriter, r *http.Request) {
 	cors(w)

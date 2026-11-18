@@ -1,4 +1,4 @@
-// Side panel on wide screens (ui.md 3.1): the button at the left of the header hides it and
+// Side panel on wide screens (contract 16): the button at the left of the header hides it and
 // shows it again; the choice holds after a reload; narrower screens do not show the button.
 import { device, newAccount, check, sleep } from "./lib.mjs";
 

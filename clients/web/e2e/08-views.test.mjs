@@ -1,4 +1,4 @@
-// Views (architecture 3.4, ui.md 4.14): saved, renamed, changed and deleted on one device;
+// Views (architecture 3.4, contract 23): saved, renamed, changed and deleted on one device;
 // a deleted view stays deleted after the next sync and on a second device.
 import { device, newAccount, joinAccount, addLine, check, sleep, settled } from "./lib.mjs";
 

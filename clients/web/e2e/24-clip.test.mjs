@@ -1,4 +1,4 @@
-// The clipboard (ui.md 4.16): a chosen picture shows at once, a stick shows the share sent,
+// The clipboard (contract 32): a chosen picture shows at once, a stick shows the share sent,
 // the result is the item; a picture above 4 MB is made smaller before sending.
 import { device, newAccount, check, sleep } from "./lib.mjs";
 

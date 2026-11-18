@@ -1,4 +1,4 @@
-// Date format (ui.md 4.11f): with an English browser in Germany, "automatic" writes dates the
+// Date format (contract 28): with an English browser in Germany, "automatic" writes dates the
 // German way and times to 24 hours; "Browser" keeps the browser's own format, "ISO" writes
 // year-month-day; the choice stays after a reload.
 import { device, newAccount, check, sleep } from "./lib.mjs";

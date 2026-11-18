@@ -40,7 +40,7 @@
     --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676;
     --line:#B8B4B4; --rule:#1A1A1A;
     --teal:#218380; --amber:#FFB400; --scarlet:#FF2E00; --wisteria:#C490D1; --aqua:#97EAD2; --amethyst:#460A46;
-    /* Not a journal colour: only marks a filled clipboard (ui.md 4.16). */
+    /* Not a journal colour: only marks a filled clipboard (contract 32). */
     --blue:#2B3BD6;
     --tap:44px; --off:.45; --bs:32px; --bm:44px;
     --veil:rgba(255,255,255,.92);
@@ -69,7 +69,7 @@
   button.tab[aria-pressed="true"] { color:var(--fg); border-bottom-color:var(--fg); }
   /* Filter: facet legend in the list (style of the outheis web UI), other tags in the filter tab. */
 
-  /* Title: the active view (ui.md 4.14), a tap opens the views. */
+  /* Title: the active view (contract 23), a tap opens the views. */
   header h1 button#homeLink { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font:inherit; }
   header h1 button#homeLink:focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
   header h1 .brand { display:block; }
@@ -94,7 +94,7 @@
   .vname { display:flex; gap:8px; align-items:center; padding:4px 18px 8px; }
   .vname input { flex:1; min-width:0; }
   .vname button { min-height:var(--bs); padding:0 12px; }
-  /* Facet panel (ui.md 4.14): views, then the facets grouped by journal, then the other
+  /* Facet panel (contract 23): views, then the facets grouped by journal, then the other
      tags. A drawer on narrow screens, a column beside the list on wide ones. */
   #fpanel { position:fixed; top:0; bottom:0; left:0; width:min(320px, 86vw); z-index:20; background:var(--bg); border-right:.5px solid var(--line); overflow-y:auto; padding:12px 0 40px; transform:translateX(-102%); transition:transform .2s; }
   #fpanel.open { transform:none; }
@@ -158,7 +158,7 @@
   }
   #btnSide { display:none; }
 
-  /* Phone layout (ui.md 1a, step 2): a header with one task (menu, the view as title, search,
+  /* Phone layout (contract 16): a header with one task (menu, the view as title, search,
      tray, sync dot), List / Month / Text at the bottom, everything else behind the menu. */
   #btnMenu, #hdot, #bnav { display:none; }
   @media (max-width: 600px) {
@@ -197,7 +197,7 @@
   #fpanel .mlist { display:none; }
   @media (max-width: 600px) { #fpanel .mlist { display:block; } }
 
-  /* Settings on the phone (ui.md 1a, step 2): one page per area with a back arrow and the
+  /* Settings on the phone (contract 28): one page per area with a back arrow and the
      area's name; rows instead of tabs, switches instead of check boxes, actions as rows,
      dangerous ones in Scarlet at the end. */
   .ctest { list-style:none; margin:8px 0 0; padding:0; font-size:14px; }
@@ -213,7 +213,7 @@
   @media (min-width: 1440px) {
     html main, html header .row { margin-left:280px; margin-right:400px; max-width:none; }
     /* The sync block stands over the right column, its dot flush with the column's text; view tabs and
-       symbols close the middle column on the right (ui.md 1a). */
+       symbols close the middle column on the right (contract 16). */
     header #status { position:absolute; left:calc(100% + 24px); top:0; bottom:0; width:352px; padding:0 0 0 16px; align-content:center; flex:none; row-gap:0; line-height:1.35; }
     header .row .vtabs { margin:0 40px 0 auto; }
     #detail { display:block; position:fixed; z-index:4; top:var(--hh, 61px); right:0; bottom:0; width:400px; overflow:auto; padding:0 24px 24px; background:var(--side, var(--bg)); border-left:.5px solid var(--line); }
@@ -295,7 +295,7 @@
   #fline button { min-height:var(--bs); font-size:14px; margin-left:auto; }
   #fline button + button { margin-left:0; }
   #sbar { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:4px 16px 8px; border-bottom:.5px solid var(--line); }
-  /* Search in the header (ui.md 1a, step 4): the field takes the place of the title and
+  /* Search in the header (contract 24): the field takes the place of the title and
      searches the open view. */
   #hsearch { flex:1 1 320px; display:flex; align-items:center; gap:4px; min-width:0; }
   #hsearch.hidden { display:none; }
@@ -335,7 +335,7 @@
   #viewSettings h3 { font:600 17px "Inter", var(--font, sans-serif); letter-spacing:0; text-transform:none; color:var(--fg); margin:28px 0 8px; }
   #viewSettings .slbl { margin:16px 0 0; font-size:14px; color:var(--fg2); }
   #viewSettings hr { border:0; border-top:.5px solid var(--line); margin:24px 0 0; }
-  /* Settings in four tabs (ui.md 4.12): Data, Account, Device, System; the last one open is kept. */
+  /* Settings in four tabs (contract 28): Data, Account, Device, System; the last one open is kept. */
   .stabs { display:flex; flex-wrap:wrap; border-bottom:.5px solid var(--line); margin:4px 0 6px; }
   .stabs button.tab { min-height:var(--tap); font-size:17px; padding:0 14px; }
   .stabs button.tab:first-child { padding-left:0; }
@@ -361,7 +361,7 @@
     #btnClip, #btnMemo, #btnSearch, #btnSync, #btnSettings { padding:0 4px !important; min-width:38px !important; }
   }
   #btnClip, #btnMemo, #btnSearch, #btnSync, #btnSettings, #btnLock { border:0; min-width:var(--tap); padding:0 10px; color:var(--fg2); }
-  /* All symbols of the header on one centre line, that of the view tabs (ui.md 3). */
+  /* All symbols of the header on one centre line, that of the view tabs (contract 16). */
   header .hbtns > button { display:inline-flex; align-items:center; justify-content:center; height:var(--tap); }
   header .hbtns > button > svg { display:block; }
   /* Shown memos: the bookmark in Amethyst, not filled (Teal is too weak on Pearl Aqua). */
@@ -389,9 +389,9 @@
   #status .dot.filled, #hdot.filled .dot { box-shadow:0 0 0 2.5px var(--blue); }
   #status.over, #hdot.over { outline:2px dashed var(--teal); outline-offset:2px; }
 
-  /* The clipboard (ui.md 4.16): grey when empty, Teal with a light fill when it holds something. */
+  /* The clipboard (contract 32): grey when empty, Teal with a light fill when it holds something. */
   #btnClip.filled { color:var(--blue); }
-  /* The keypad of the PIN dialog on touch devices (ui.md 4.12a): iOS opens no keyboard
+  /* The keypad of the PIN dialog on touch devices (contract 28): iOS opens no keyboard
      for a field the page focuses itself, so the app brings its own. */
   #pinPad { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin:12px 0 4px; }
   #pinPad.hidden { display:none; }
@@ -408,7 +408,7 @@
   #clipPreview { margin:10px 0; min-height:48px; display:flex; align-items:center; justify-content:center; border:.5px solid var(--line); border-radius:6px; padding:8px; overflow:hidden; }
   #clipPreview img { max-width:100%; max-height:40vh; display:block; }
   #clipPreview.sending img { opacity:.55; }
-  /* Sending (ui.md 4.15): a stick that fills with the share already sent. */
+  /* Sending (contract 28): a stick that fills with the share already sent. */
   #clipProg { height:4px; background:var(--line); margin:-4px 0 8px; }
   #clipProg i { display:block; height:100%; width:0; background:var(--teal); transition:width .2s; }
   #clipPreview pre { white-space:pre-wrap; word-break:break-word; margin:0; font:inherit; font-size:14px; max-height:30vh; overflow:auto; width:100%; }
@@ -417,7 +417,7 @@
   @keyframes syncspin { to { transform:rotate(360deg); } }
   #status { display:flex; flex-wrap:wrap; align-items:center; gap:2px 14px; flex:1; min-width:0; padding:0 12px 0 28px; font-size:13px; color:var(--muted); }
   /* Narrow screens: title and the four icons in the first row; below, the status on the
-     left and the views (List, Text) on the right (ui.md 4.1). */
+     left and the views (List, Text) on the right (contract 16). */
   @media (max-width: 600px) {
     header h1 { flex:1; order:1; }
     header .hbtns { order:2; }
@@ -451,12 +451,12 @@
   #btnMic svg { display:block; }
   #btnMic.rec, #noteMic.rec { color:var(--scarlet); }
   /* Dictation into the note: the microphone sits below the clear button, inside the field. */
-  /* The note (ui.md): clear inside the field, top right, clear of the frame; dictation below
+  /* The note (design contract 22): clear inside the field, top right, clear of the frame; dictation below
      it on the left, the count on the right. */
   #noteText { padding-right:36px; }
   #noteClear { top:18px; right:6px; transform:none; }
   #dlgNote .nrow { display:flex; align-items:center; gap:8px; margin:4px 0 0; min-height:36px; }
-  /* The note dialog can be made larger by its corner, for longer notes (ui.md 4.9). */
+  /* The note dialog can be made larger by its corner, for longer notes (contract 22). */
   @media (min-width: 601px) {
     #dlgNote[open] { resize:both; overflow:hidden; width:460px; min-width:360px; min-height:340px; max-width:96vw; max-height:92vh; display:flex; flex-direction:column; }
     #dlgNote form { flex:1; display:flex; flex-direction:column; min-height:0; }
@@ -501,7 +501,7 @@
   /* Reading of a recurring entry with two dates: on its own line below the date. */
   .item .when .until, .item .when .mk { display:block; font-size:13px; font-weight:400; white-space:normal; }
   .item .when .until { color:var(--fg2); }
-  /* Everything about time in one row "date:" of the detail column (ui.md 1a, step 3); the list
+  /* Everything about time in one row "date:" of the detail column (contract 20); the list
      keeps one chip per tag. */
   .item .chron { display:contents; }
   .item .chron .clbl, .item .chip .dl2 { display:none; }
@@ -537,7 +537,7 @@
   section.empty { display:none; }
   .hint.none { padding:12px 0; margin:0; }
   #viewText { padding:16px; }
-  /* Manual edit of the working copy (ui.md 4.12a) */
+  /* Manual edit of the working copy (contract 27) */
   #wc[readonly] { color:var(--fg); }
   /* The bar stays at the bottom of the screen while editing (main clips overflow, so sticky does not work). */
   .mbar { position:fixed; left:0; right:0; bottom:0; z-index:15; background:var(--bg); display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; padding:8px 16px calc(8px + env(safe-area-inset-bottom)); border-top:.5px solid var(--line); box-shadow:0 -6px 20px rgba(0,0,0,.06); }
@@ -577,13 +577,13 @@
   #appfoot a:hover { color:var(--fg); }
   @media (min-width: 1500px) { #appfoot { position:fixed; left:0; bottom:0; padding:0 20px 16px; } }
   #agenda section h2, #agenda .more, #agenda > .hint { border-left:6px solid var(--mist); padding-left:10px; }
-  /* Month view (ui.md 4.15) */
+  /* Month view (contract 26) */
   .cal { max-width:560px; margin:0 auto; padding:12px 12px 4px; }
   .cal .nav { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
   .cal .nav b { flex:1; text-align:center; font-weight:500; }
   .cal .nav button { min-height:var(--bs); min-width:var(--bs); padding:0 10px; font-size:14px; }
   .cal .grid { display:grid; grid-template-columns:30px repeat(7, minmax(0, 1fr)); row-gap:2px; text-align:center; }
-  /* Calendar weeks (ui.md 4.13b): a narrow column on the left, centred in the row, apart from
+  /* Calendar weeks (contract 26): a narrow column on the left, centred in the row, apart from
      Monday; a tap shows the whole week. */
   .cal .cwk { height:46px; display:flex; flex-direction:column; align-items:flex-start; padding:5px 0 0; margin-right:8px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--muted); font:inherit; font-size:15px; text-align:left; }
   .cal .cwk small { font-size:12px; vertical-align:middle; font-variant-numeric:tabular-nums; }
@@ -607,7 +607,7 @@
   #agenda section.calday h2 { text-transform:none; letter-spacing:0; font-size:15px; color:var(--fg); font-weight:500; }
   #notices { padding:0 16px; }
   #toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom)); z-index:25; display:flex; align-items:center; gap:12px; max-width:min(560px, 92vw); padding:4px 4px 4px 16px; background:var(--bg); border:.5px solid var(--line); border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.12); font-size:14px; color:var(--fg2); }
-  /* After adding (ui.md 4.2a): the new item, with a way to it, for a few
+  /* After adding (contract 17): the new item, with a way to it, for a few
      seconds, below the add field; it stays while touched or hovered. */
   #added { position:fixed; left:50%; transform:translateX(-50%); top:calc(var(--hh, 56px) + 10px); z-index:26; /* top: set below the add field when shown */ display:flex; align-items:center; gap:12px; max-width:min(560px, 92vw); padding:4px 4px 4px 16px; background:var(--bg); border:.5px solid var(--line); border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.12); font-size:14px; color:var(--fg2); }
   #added span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -647,18 +647,18 @@
   .jr .def { margin-left:auto; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:2px 6px; }
   .jr button { margin-left:auto; }
   .jr .def + button { margin-left:0; }
-  /* Text view: one tab per journal (ui.md 4.11d). */
+  /* Text view: one tab per journal (contract 30). */
   .mtitle { min-height:var(--tap); align-items:center; font-size:15px; font-weight:500; color:var(--fg); margin-top:16px; }
   .jtabs { display:flex; flex-wrap:wrap; gap:0 18px; margin:8px 0 12px; border-bottom:.5px solid var(--line); }
   .jtabs button { border:0; border-radius:0; padding:0; min-height:var(--tap); background:transparent; color:var(--fg2); font-size:15px; }
   .jtabs button[aria-pressed="true"] { color:var(--fg); font-weight:500; box-shadow:inset 0 -2px 0 var(--fg); }
-  /* Choosing one tag value: the buttons of the facet choice (ui.md 4.2), never filled. */
+  /* Choosing one tag value: the buttons of the facet choice (contract 17), never filled. */
   /* Choosing tag values, one or several, everywhere in the style of the facet bar
-     (ui.md 2.3b): a colour line and the name; the chosen ones in --fg and bold. */
+     (contract 8): a colour line and the name; the chosen ones in --fg and bold. */
   #dlgRename .vals, .valbtns, #facetSheet .facets { display:flex; flex-wrap:wrap; gap:0 18px; padding:2px 0; }
   #dlgRename .vals { max-height:34vh; overflow:auto; }
   #dlgRename .vals button, .valbtns button, #facetSheet .facets button.tag, .tog button { min-height:var(--tap); padding:0; border:0; border-radius:0; background:transparent; font-size:15px; display:inline-flex; align-items:center; gap:7px; color:var(--fg); opacity:var(--off); text-align:left; }
-  /* As in the facet bar (ui.md 2.3b): chosen dark, not chosen lighter, nothing in between. */
+  /* As in the facet bar (contract 8): chosen dark, not chosen lighter, nothing in between. */
   #dlgRename .vals button[aria-pressed="true"], .valbtns button[aria-pressed="true"], .tog button:not(.off), #facetSheet .facets button.tag { opacity:1; }
   #facetSheet .facets button.tag { color:var(--fg); }
   #dlgRename .vals small, .valbtns small, #facetSheet .facets small { color:var(--muted); font-size:12px; font-weight:400; }
@@ -691,7 +691,7 @@
   a.btnlink { display:inline-flex; align-items:center; min-height:var(--tap); padding:0 14px; border-radius:6px; text-decoration:none; color:#1A1A1A; background:var(--wisteria); border:.5px solid var(--wisteria); }
   details.more { margin-top:12px; }
   details.more summary { cursor:pointer; color:var(--muted); font-size:14px; }
-  /* Dialogs: one scale for text, captions, hints and buttons (ui.md 2.11). */
+  /* Dialogs: one scale for text, captions, hints and buttons (contract 9). */
   dialog { padding:20px 22px 18px; font-size:15px; line-height:1.45; }
   dialog form > strong:first-child, dialog form > .dhead strong { display:block; font-size:17px; font-weight:600; margin:0 32px 4px 0; }
   dialog label { margin:16px 0 6px; line-height:1.35; }
@@ -702,11 +702,11 @@
   dialog label.check input { width:18px; height:18px; margin:2px 0 0; }
   dialog .acct { font:inherit; font-size:13px; color:var(--fg); margin:0; }
   dialog .phrase { margin:12px 0 0; }
-  /* The close button of every dialog (ui.md 2.11). */
+  /* The close button of every dialog (contract 9). */
   dialog .dclose { position:absolute; top:10px; right:10px; width:36px; height:36px; min-height:0; padding:0; border:0; background:none; color:var(--muted); cursor:pointer; line-height:0; display:flex; align-items:center; justify-content:center; border-radius:6px; }
   dialog .dclose:hover { color:var(--fg); background:var(--mist); }
   dialog { position:fixed; }
-  /* First start (ui.md 4.11): the setup is a page of its own, like the first visit of the map:
+  /* First start (contract 29): the setup is a page of its own, like the first visit of the map:
      what it is, the server, two ways in as rows, the rest in one line. */
   #dlgSetup.first { width:100%; max-width:none; height:100%; max-height:none; margin:0; inset:0; border:0; border-radius:0; padding:0; overflow:auto; }
   #dlgSetup.first > form { max-width:440px; margin:0 auto; padding:min(6vh, 44px) 20px 28px; }
@@ -752,7 +752,7 @@
   .jend .hint { margin:6px 0 0; }
   .acct { font:13px/1.5 "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace; word-break:break-all; white-space:pre-line; margin:6px 0; }
   dialog textarea { width:100%; min-height:0; font:inherit; white-space:normal; border:0; border-bottom:.5px solid var(--line); padding:4px 2px; }
-  /* Choosing several of a set (ui.md 2.3b): as in the facet bar, tap toggles, off is faint. */
+  /* Choosing several of a set (contract 8): as in the facet bar, tap toggles, off is faint. */
   .tog { display:flex; flex-wrap:wrap; gap:0 18px; margin:2px 0 4px; }
   .tog .ck { width:14px; color:var(--teal); font-weight:600; }
   .tog button.off .ck { visibility:hidden; }
@@ -811,7 +811,7 @@
   #sheet .done.series { background:transparent; border-color:var(--scarlet); color:var(--scarlet); }
   #sheet .sheettop { display:flex; gap:8px; }
   #sheet .sheettop button { flex:1; min-height:var(--bm); padding:0 8px; }
-  /* On a wide screen with a mouse both sheets open below the add field, in its width (ui.md 4.2). */
+  /* On a wide screen with a mouse both sheets open below the add field, in its width (contract 17). */
   #sheet.anchored, #facetSheet.anchored { align-items:flex-start; justify-content:flex-start; }
   html #sheet.anchored .panel, html #facetSheet.anchored .panel { position:absolute; left:var(--sx); top:var(--sy); width:var(--sw); max-width:none; max-height:calc(100vh - var(--sy) - 16px); overflow:auto; border:.5px solid var(--line); border-radius:8px; padding-bottom:16px; }
   #facetSheet { position:fixed; inset:0; background:var(--veil); z-index:30; display:flex; align-items:flex-end; justify-content:center; }
@@ -838,7 +838,7 @@
   #facetSheet .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
   #facetSheet .grid2 button { min-height:var(--bm); font-size:15px; color:var(--fg2); }
   .hidden { display:none !important; }
-  /* ===== Experimental: compact layout (ui.md 2.9). Measures and surfaces only, no structure. ===== */
+  /* ===== Experimental: compact layout (contract 34). Measures and surfaces only, no structure. ===== */
   html.compact { --bs:28px; --bm:36px; --panel:#F8F7F7; }
   @media (prefers-color-scheme: dark) { html.compact { --panel:#222; } }
   html.compact body { font-size:15px; }
@@ -893,20 +893,20 @@
     html.compact #agenda .item .text { font-size:15px; }
     html.compact #agenda .item .body { padding-right:0; }
   }
-  /* ===== Experimental: minimal colours (ui.md 2.10). Colour only where it directs attention
+  /* ===== Experimental: minimal colours (contract 34). Colour only where it directs attention
      (facet colours, overdue, now, review, danger, sync state), not as decoration. Buttons are
      set off from the ground by a light grey fill, tags stay unfilled. ===== */
   html.minimal { --btn:#EFEEEE; }
   @media (prefers-color-scheme: dark) { html.minimal { --btn:#2C2C2C; } }
   /* A light Wisteria (50 % on white) for the header with minimal colours; dark mode keeps
-     the plain surface (ui.md 2.10). */
+     the plain surface (contract 34). */
   html.minimal header { background:#E2C8E8; border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676; }
-  /* A header colour of the person's own (ui.md 4.11e): the same light tone in both themes;
+  /* A header colour of the person's own (contract 28): the same light tone in both themes;
      in dark mode a stick of the colour under the plain header instead. */
   html[data-hdr] header { background:var(--hdrbg); border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676; color:#1A1A1A; }
   @media (prefers-color-scheme: dark) { html.minimal header { background:var(--bg); --fg:#f0f0f0; --fg2:#a0a0a0; --muted:#707070; }
     html[data-hdr] header { background:var(--bg); border-bottom:3px solid var(--hdrline); --fg:#f0f0f0; --fg2:#a0a0a0; --muted:#707070; color:#f0f0f0; } }
-  /* Lock (ui.md 4.12a): desktop only, at the right end, on the centre line of the icons. */
+  /* Lock (contract 28): desktop only, at the right end, on the centre line of the icons. */
   #btnLock.hidden { display:none !important; }
   @media (max-width: 600px) { #btnLock { display:none !important; } }
   /* The title keeps the size and the Inter of οὐθείς Agenda; only the word ergonoi is set as
@@ -920,7 +920,7 @@
   html.minimal #demoBar button { background:transparent; border-color:currentColor; }
   html.minimal button.tab { min-height:28px; padding:0 10px; font-size:14px; border:1px solid var(--btn); border-radius:6px; color:var(--fg); margin-left:4px; }
   html.minimal button.tab[aria-pressed="true"] { border-color:var(--fg); }
-  /* The view tabs in the header are tabs, not buttons (ui.md 1a): symbol and name as in the phone's
+  /* The view tabs in the header are tabs, not buttons (contract 16): symbol and name as in the phone's
      bottom bar, in the dark of the header's symbols; the chosen one bold and underlined; no frame, no fill. */
   header .vtabs button.tab, html.minimal header .vtabs button.tab { display:inline-flex; align-items:center; gap:6px; min-height:var(--tap); margin:0; padding:0 10px; border:0; border-top:2px solid transparent; border-bottom:2px solid transparent; border-radius:0; background:transparent; font-size:14px; font-weight:400; color:var(--fg2); }
   header .vtabs button.tab svg { width:18px; height:18px; flex:none; }
@@ -1083,7 +1083,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.53</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.54</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span id="aboutProject">οὐθείς Agenda is an <b>ergonoi</b> project: </span><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1115,7 +1115,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.53</span>
+    <span class="ver">v0.9.54</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -1184,7 +1184,7 @@
   <div class="title" id="sheetTitle"></div>
   <div class="sheettop"><button class="sec hidden" data-act="skip" id="sheetSkip">Skip instance</button><button class="done" data-act="done" id="sheetDone">Done / remove</button></div>
   <div class="title" style="margin:12px 0 0" id="sheetRe">Reschedule</div>
-  <!-- One column per unit, read downwards: days, weeks, months; Other date closes the last (ui.md 4.9). -->
+  <!-- One column per unit, read downwards: days, weeks, months; Other date closes the last (contract 21). -->
   <div class="grid">
     <button class="sec" data-act="tomorrow">Next day</button>
     <button class="sec" data-act="nextweek">Next week</button>
@@ -2145,7 +2145,7 @@ function shownDate(e, t0) {
 }
 
 
-// Days of [from, to] on which an entry takes place, for a calendar (ui.md 4.15): every
+// Days of [from, to] on which an entry takes place, for a calendar (contract 28): every
 // occurrence of a series except those passed over by #skip, and every day of a span.
 // An entry without a date has no day of its own and yields none.
 function occurrences(e, from, to) {
@@ -2576,7 +2576,7 @@ const S = {
 let serverState = "not checked";
 
 // ---------------------------------------------------------------------------
-// Diagnostic log (ui.md 4.18): optional, kept in this browser only. It records
+// Diagnostic log (contract 28): optional, kept in this browser only. It records
 // what happens (syncs, HTTP status, journal list, errors), never entry text,
 // phrases or keys. Journals appear by the start of their ID.
 // ---------------------------------------------------------------------------
@@ -3143,7 +3143,7 @@ async function maybeCompact(force) {
 // A notice may name its cause; it goes when the cause is resolved (audit U4).
 const NOTICE_KEY = /^\u0001([^\u0001]*)\u0001/;
 // A notice carries the time it was given after \u0002 and goes by itself after 30 minutes
-// (ui.md 4.12): what it says is of no interest any more by then.
+// (contract 33): what it says is of no interest any more by then.
 const NOTICE_TTL = 30 * 60 * 1000, NOTICE_AT = /\u0002(\d+)$/;
 const noticeText = m => m.replace(NOTICE_AT, "");
 const hasNotice = msg => S.notices.some(m => noticeText(m) === msg);
@@ -3180,7 +3180,7 @@ function dropNotice(cause) {
 
 const $ = id => document.getElementById(id);
 let view = "agenda";
-// Month view (ui.md 4.15): a way of showing the agenda, not a view of its own.
+// Month view (contract 26): a way of showing the agenda, not a view of its own.
 let monthMode = LS.getItem("agenda.month") === "1", calMonth = "", calDay = "", calWeek = "";
 // ISO 8601 week number of a date (Monday first; week 1 holds the first Thursday).
 function isoWeek(d) {
@@ -3192,7 +3192,7 @@ function isoWeek(d) {
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c])); }
 
 
-// Date format (ui.md 4.11f). Browsers report the system language only, not the region and its
+// Date format (contract 28). Browsers report the system language only, not the region and its
 // formats, so "automatic" takes the region from the time zone: the texts stay in the browser's
 // language, the numeric dates follow the region (25.11. in Germany) and times run to 24 hours
 // where the region does. "Browser" keeps what the browser reports; "ISO" writes 2026-11-25.
@@ -3322,7 +3322,7 @@ function facetValues() { return usedValues("facet"); }
 
 // The name is the text of the newest open "Journal name:" line; without one,
 // the first four characters of the account ID.
-// The name shown for a journal: the alias the user gave it, else its own name (ui.md 4.11d).
+// The name shown for a journal: the alias the user gave it, else its own name (contract 30).
 function journalName(j) { return (j && journalAlias(j)) || journalOwnName(j); }
 // Aliases live in the user's default journal: "Journal alias: <journal id> <alias>".
 const ALIAS_RE = /^Journal alias:\s*([0-9a-f]{12})\s+(.*)$/;
@@ -3900,11 +3900,11 @@ function facetOwners(f, res = reservations()) {
   return journals().filter(j => used.has(j) || dec.includes(j));
 }
 // The facets to choose from: one per name and journal, with an explicit key
-// ("name@journal") wherever there are several journals (ui.md 4.7).
+// ("name@journal") wherever there are several journals (contract 30).
 function facetChoices() {
   const multi = journals().length > 1, res = reservations(), out = [];
   for (const f of facetValues()) for (const j of facetOwners(f, res)) if (!readOnly(j)) out.push({ f, j, k: multi ? f + "@" + j : f, label: multi ? journalName(j) : "" });
-  // Own facets first (ui.md 4.2): the default journal, then the other own journals, then
+  // Own facets first (contract 17): the default journal, then the other own journals, then
   // shared ones; within each group the order stays.
   const rank = j => j === "" ? 0 : isOwner(j) ? 1 : 2;
   return out.map((c, i) => [rank(c.j), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
@@ -3966,7 +3966,7 @@ function differingDefinitions() {
 
 // Moving an entry closes it in its journal and adds it, with the same id, to the other.
 // ---------------------------------------------------------------------------
-// Undo (ui.md 4.17): the state of all working copies before each of the last five
+// Undo (contract 33): the state of all working copies before each of the last five
 // changes made by the user. Undoing restores it as new revisions.
 // ---------------------------------------------------------------------------
 
@@ -4236,7 +4236,7 @@ function updateLine(ref, fn, to) {
 
 const hasClock = e => /^\d\d:\d\d/.test(get(e, "time"));
 const RANK_ORDER = { high: 0, medium: 1, "": 1, low: 2 };
-// Fallback order within a group (docs/ui.md 5.4): recurring items without a
+// Fallback order within a group (docs/contract 18): recurring items without a
 // clock time, then items with a clock time by date and time, then the rest by
 // action:now, rank (missing rank counts as medium), date.
 function orderKey(it) {
@@ -4246,7 +4246,7 @@ function orderKey(it) {
   return [cls, (get(e, "action") === "now" ? "0" : "1") + (RANK_ORDER[get(e, "rank")] ?? 1) + it.d + (e.id || "z")];
 }
 
-// Groups, limits and horizon (docs/ui.md 5.4). Items with a clock time do not count
+// Groups, limits and horizon (docs/contract 18). Items with a clock time do not count
 // against the limit and are always shown.
 const GROUPS = [
   { key: "past", title: "Past", limit: Infinity }, // in the search only
@@ -4260,7 +4260,7 @@ const openGroups = new Set();
 let showBeyond = false;
 
 // ---------------------------------------------------------------------------
-// Filter (ui.md 4.14): facets in the list, the other tags in the filter tab.
+// Filter (contract 23): facets in the list, the other tags in the filter tab.
 // A filter hides values; within one kind any shown value matches, across kinds all must.
 // The empty value "" stands for "without this tag".
 // ---------------------------------------------------------------------------
@@ -4321,7 +4321,7 @@ function countBy(items, dim) {
 }
 
 // ---------------------------------------------------------------------------
-// Facet bar: order and folding (ui.md 4.14). The facets are ordered by how often they
+// Facet bar: order and folding (decisions 6.10). The facets are ordered by how often they
 // are assigned (entries of the current state, open and closed carrying them), or, with
 // the experiment of 4.14b, by how the user uses them. The order is fixed for the day, so
 // that buttons do not move while one works. Folded, the bar shows two rows; facets that
@@ -4331,7 +4331,7 @@ function countBy(items, dim) {
 // The journal of a facet key of the bar (name, or name@journal).
 function keyJ(k) { const kj = keyJournal(k); return kj !== null ? kj : ([...(facetJournals().get(keyName(k)) || [])][0] || ""); }
 // ---------------------------------------------------------------------------
-// Experiment: facet bar ordered by use (ui.md 4.14b). One line in the default journal
+// Experiment: facet bar ordered by use (decisions 6.10). One line in the default journal
 // holds the state and the scores of all facets, rewritten at most once a day:
 //   Addon function: statistical facet order on 2026-11-16 work@<journal id>:12.40 … #type-meta
 // Signals of the day are collected in the browser and folded in on the next day, with
@@ -4374,7 +4374,7 @@ function fuPending() {
 }
 function fuSave(P) { try { LS.setItem("agenda.fu.pending", JSON.stringify(P)); } catch {} }
 // The experiment's entries go into the diagnostic log like every other; switching the
-// experiment on switches the log on, so that it can be evaluated (ui.md 4.14b).
+// experiment on switches the log on, so that it can be evaluated (decisions 6.10).
 const logExp = msg => log(msg);
 // A signal: kind "assign" (a facet given to an entry), "filter" (set as filter),
 // "seen" (entries with it in Today or Tomorrow when the list is shown; once a day).
@@ -4419,7 +4419,7 @@ function fuSetOn(on) {
 }
 
 // ---------------------------------------------------------------------------
-// Views and the facet panel (ui.md 4.14). A view is a named filter: the facets switched on
+// Views and the facet panel (contract 23). A view is a named filter: the facets switched on
 // and the other tags hidden. Views are lines of the default journal, so that they apply on
 // all devices of the account:
 //   View: Workshop | on workshop@ admin@ | hide rank:low #type-meta
@@ -4429,7 +4429,7 @@ function fuSetOn(on) {
 // ---------------------------------------------------------------------------
 
 const VIEW_RE = /^View: ([^|]+?) \| on ([^|]*?)(?: \| hide ([^|]*))?\s*$/;
-// Order of the views (ui.md 4.14): `View order: A | B | C #type-meta` in the default journal.
+// Order of the views (contract 23): `View order: A | B | C #type-meta` in the default journal.
 const VORDER_RE = /^View order:\s*(.*)$/;
 function viewOrderLine() {
   return withJ("", () => { let at = -1; S.wc.split("\n").forEach((l, i) => { const e = parse(l); if (e && !has(e, "done") && VORDER_RE.test(e.text)) at = i; }); return at; });
@@ -4463,7 +4463,7 @@ function viewLines() {
       const on = m[2].trim().split(/\s+/).filter(Boolean), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean);
       out.push({ idx, name: m[1].trim(), on, hide });
     });
-    // The order the user gave (ui.md 4.14): the View order line; views it does not name follow.
+    // The order the user gave (contract 23): the View order line; views it does not name follow.
     const ord = viewOrder(), at = n => { const i = ord.indexOf(n); return i < 0 ? ord.length : i; };
     return out.map((v, i) => [v, i]).sort((a, b) => at(a[0].name) - at(b[0].name) || a[1] - b[1]).map(x => x[0]);
   });
@@ -4557,7 +4557,7 @@ function renderViewTitle() {
   $("homeLink").title = v ? "View: " + v.name + (d ? " (changed)" : "") : "Switch view";
 }
 let viewNaming = false;
-// Switching to someone else (ui.md 4.11e).
+// Switching to someone else (contract 28).
 function switchPerson(firstName) {
   if (!Persons.list().length) Persons.ensureFirst(firstName);
   log("switch person");
@@ -4568,7 +4568,7 @@ function switchPerson(firstName) {
 }
 function renderViewMenu() {
   const vs = viewLines(), cur = LS.getItem("agenda.view");
-  // Switch view (ui.md 4.11d): Show all first, then the saved views.
+  // Switch view (contract 23): Show all first, then the saved views.
   const on = viewByName(cur) ? cur : "";
   let h = `<div class="vlbl">Switch view</div>`
     + `<button type="button" role="menuitem" class="vrow${on ? "" : " on"}" data-vall="1"><span class="vsw"></span>Show all${on ? "" : '<span class="ck" aria-hidden="true">✓</span>'}</button>`
@@ -4581,7 +4581,7 @@ function renderViewMenu() {
   $("viewMenu").innerHTML = h; $("viewMenu").style.setProperty("--vswn", vswn(vs));
   if (viewNaming) $("viewNewName").focus();
 }
-// Show all: no view, every filter off (ui.md 4.11d).
+// Show all: no view, every filter off (contract 23).
 function showAll() {
   LS.removeItem("agenda.view");
   saveFilter({ facet: [], off: {} });
@@ -4612,13 +4612,13 @@ document.addEventListener("pointerdown", ev => {
 
 // The panel: a drawer on narrow screens, a column on wide ones (CSS decides).
 let panelEdit = false, panelNaming = false;
-// Editing views (ui.md 4.6): after Edit each view offers Select; the selected one is edited,
+// Editing views (contract 23): after Edit each view offers Select; the selected one is edited,
 // and every change of the filter is written into it at once, without Save. Another view can
 // be selected next; Done ends editing.
 let vEdit = "";
 function editingView() { return panelEdit && vEdit && LS.getItem("agenda.view") === vEdit && viewByName(vEdit) ? vEdit : ""; }
 // On wide screens the panel stands beside the list; the button at the left of the header hides
-// it and shows it again, remembered for this device (ui.md 3.1).
+// it and shows it again, remembered for this device (contract 16).
 const panelHidden = () => { try { return LS.getItem("agenda.panelhide") === "1"; } catch { return false; } };
 const panelDocked = () => window.matchMedia("(min-width: 1240px)").matches && !panelHidden();
 function applyPanelHidden() {
@@ -4675,7 +4675,7 @@ function renderPanel() {
   // Facets grouped by the journal they belong to, in the order of the journals; within a
   // journal by name, so that each keeps its place.
   // Every facet of the journals, with entries or not: switched on it must stay in the list,
-  // since its first entry may come any moment (ui.md 4.6).
+  // since its first entry may come any moment (contract 19).
   const keys = valuesOf("facet").filter(k => k);
   const jblock = j => {
     const ks = keys.filter(k => keyJ(k) === j).sort((a, b) => facetName(a).localeCompare(facetName(b)));
@@ -4687,7 +4687,7 @@ function renderPanel() {
   h += jblock("");
   // Entries without a facet: only when there are some (a hidden value without entries hides nothing).
   if (total.get("")) h += `<button type="button" class="fac${f.facet.includes("") ? " off" : ""}" data-facetf="" style="margin-top:8px"><span class="sw" style="background:var(--line)"></span>without facet<span class="n">${c.get("") || 0}</span></button>`;
-  // The further journals folded below the own one (ui.md 4.6): allies first, then guests,
+  // The further journals folded below the own one (contract 23): allies first, then guests,
   // each by name. Open or closed as left last; until then open when one of their facets is
   // hidden. Closed, the line says how many of their facets are hidden.
   const others = journals().filter(j => j && keys.some(k => keyJ(k) === j))
@@ -4823,7 +4823,7 @@ for (const id of ["fpanel", "fline"]) {
     if (b && b.dataset.vall) { showAll(); if (!panelDocked()) openPanel(false); return; }
     if (b && b.dataset.view !== undefined) { applyView(b.dataset.view); if (!panelDocked()) openPanel(false); return; }
     if (b && b.dataset.mset) { openPanel(false); setView("settings"); settingsTab(b.dataset.mset); return; }
-    // Done ends editing; what was not saved goes back to the view as it is (ui.md 4.14).
+    // Done ends editing; what was not saved goes back to the view as it is (contract 23).
     if (b && b.dataset.vedit) {
       const ed = editingView(), v = ed && viewByName(ed);
       panelEdit = !panelEdit; vEdit = "";
@@ -4833,7 +4833,7 @@ for (const id of ["fpanel", "fline"]) {
     if (b && b.dataset.vsave) { panelNaming = true; renderPanel(); return; }
     if (b && b.dataset.vdel) { deleteView(b.dataset.vdel); return; }
     if (b && b.dataset.vmove) { if (vEdit) moveView(vEdit, Number(b.dataset.vmove)); return; }
-    // Changed facets go into the selected view with Save only (ui.md 4.14); a changed name too.
+    // Changed facets go into the selected view with Save only (contract 23); a changed name too.
     if (b && b.dataset.vsavesel) {
       const old = b.dataset.vsavesel, inp = document.querySelector(`#fpanel [data-vren="${CSS.escape(old)}"]`), nn = inp ? inp.value.trim() : old;
       if (nn && nn !== old) renameView(old, nn);
@@ -4898,7 +4898,7 @@ function journalFixed(j) {
 }
 
 // ---------------------------------------------------------------------------
-// Search (ui.md 4.14a): in the client only, over text, note and tags of all journals.
+// Search (contract 24): in the client only, over text, note and tags of all journals.
 // While a query is set, the list shows every match regardless of the 30-day horizon and
 // the group limits; the facet selection and the filter tab still apply.
 // ---------------------------------------------------------------------------
@@ -4935,7 +4935,7 @@ document.addEventListener("keydown", ev => {
   if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable) || document.querySelector("dialog[open]")) return;
   ev.preventDefault(); openSearch(true);
 });
-// Entries the filter hides: one tap searches without it until the search is closed (ui.md 4.6).
+// Entries the filter hides: one tap searches without it until the search is closed (contract 24).
 $("sline").addEventListener("click", ev => { if (ev.target.closest("[data-sall]")) { SEARCH.unfiltered = true; log("search without the filter"); renderAgenda(); } });
 $("sline").addEventListener("change", ev => { if (ev.target.closest("[data-sdone]")) { SEARCH.done = ev.target.checked; renderAgenda(); } });
 
@@ -4946,7 +4946,7 @@ function renderAgenda() {
   const groups = Object.fromEntries(GROUPS.map(g => [g.key, []]));
   const t0 = today(), t1 = addDays(t0, 1), t7 = addDays(t0, 7), t30 = addDays(t0, 30);
   let beyondCount = 0;
-  // "Go to item" searches without the filter until the search is left (ui.md 4.2).
+  // "Go to item" searches without the filter until the search is left (contract 17, 24).
   const flt = SEARCH.open && SEARCH.unfiltered ? openFilter() : filterState();
   renderFilters();
   refIndex = null;
@@ -5059,7 +5059,7 @@ function renderAgenda() {
     : `<p class="hint">No open items in the next 30 days. Add a line above or edit the working copy in the Text tab.</p>`;
 }
 
-// The month view (ui.md 4.15): a grid of six weeks with the facet colours of each day, and
+// The month view (contract 26): a grid of six weeks with the facet colours of each day, and
 // below it the entries of the chosen day with the same handling as in the list. Filters
 // apply. Entries without a date, and flexible ones carried from earlier days, belong to
 // today only; a calendar would otherwise show commitment where there is none.
@@ -5118,7 +5118,7 @@ function renderMonth() {
   const itemsOf = items => items.map(it => it.occ ? itemHtml(it, "month").replace('<div class="item', `<div data-occ="${it.occ}" class="item`) : itemHtml(it, "month")).join("");
   const none = `<p class="hint none">Nothing${flt.facet.length || otherActive(flt) ? " with the current filter" : ""}</p>`;
   if (calWeek) {
-    // The whole week (ui.md 4.13b): its days with entries, each under its own heading.
+    // The whole week (contract 26): its days with entries, each under its own heading.
     const w1 = addDays(calWeek, 6), m0 = new Date(calWeek + "T12:00:00"), m1 = new Date(w1 + "T12:00:00");
     const fmt = new Intl.DateTimeFormat(locale().base, { day: "numeric", month: "long" });
     const span = fmt.formatRange ? fmt.formatRange(m0, m1) : fmt.format(m0) + " – " + fmt.format(m1);
@@ -5139,7 +5139,7 @@ function renderMonth() {
   $("addLine").placeholder = calDay === t0 ? "New item — talk or type" : "New item on " + fmtDate(calDay);
 }
 
-// The detail column (ui.md 1a, step 3): the chosen entry with all its tags, on screens
+// The detail column (contract 20): the chosen entry with all its tags, on screens
 // wide enough for panel, list and detail side by side.
 const wide3 = () => matchMedia("(min-width: 1440px)").matches;
 let selKey = null;
@@ -5162,12 +5162,12 @@ function renderDetail() {
   box.dataset.key = selKey;
   let act = "";
   if (idx && !el.dataset.ro) {
-    // The note and the actions of the sheet, in the column itself (ui.md 1a, step 3).
+    // The note and the actions of the sheet, in the column itself (contract 20).
     const rec = has(e, "recurring");
     const steps = [["tomorrow", "Next day"], ["nextweek", "Next week"], ["months1", "1 month"], ["days2", "2 days"], ["weeks1", "1 week"], ["months3", "3 months"], ["days3", "3 days"], ["weeks2", "2 weeks"]];
     act = `<div class="dnote"><div class="dlbl"><label for="dNote">Note</label><button type="button" class="dexp" data-dnotebig="1" title="Larger field" aria-label="Larger field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></div>`
       + `<textarea id="dNote" maxlength="${NOTE_MAX}" rows="3" placeholder="Add a note" data-ref="${esc(idx)}">${esc(e.note || "")}</textarea><div class="dcount" id="dNoteCount">${(e.note || "").length} / ${NOTE_MAX}</div></div>`
-      // Status apart from the note, the same order for every kind of entry (ui.md 1a, step 3):
+      // Status apart from the note, the same order for every kind of entry (contract 20):
       // nothing stands out, so that a click after writing does not close the entry by mistake.
       // A memo has no date, so it is not rescheduled.
       + `<div class="dre" data-dline="${esc(idx)}"><div class="dlbl">Status</div>`
@@ -5245,7 +5245,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     const cls = t.dim === "action" && t.val === "now" ? "now" : t.dim === "review" ? "review" : "";
     const c = t.dim === "facet" ? facetColor(facetKey(t.val, j)) : "";
     const sw = c ? `<span class="sw" style="background:${c}"></span>` : "";
-    // The journal a facet belongs to is shown on hover only (ui.md 4.4).
+    // The journal a facet belongs to is shown on hover only (contract 19).
     const own = t.dim === "facet" && journals().length > 1 ? ` title="${esc(journalName(j))}"` : "";
     // Inside the row "date:" of the detail column a word replaces the dimension.
     const word = t.dim === "skip" ? "not" : t.dim === "done" ? "done" : t.dim === "date" && t.val === ds[1] && ds.length > 1 ? (mode === "series" ? "until" : "to") : "";
@@ -5262,7 +5262,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
       chips[at[0]] = group;
     }
   }
-  // + and the note button stay together when the chips wrap; the note button opens the note editor (ui.md 4.9a).
+  // + and the note button stay together when the chips wrap; the note button opens the note editor (contract 22).
   chips.push(`<span class="cbtns">` + (ADDABLE.some(d => !has(e, d)) ? `<button class="chip plus" data-line="${idx}" data-plus="1" title="Add tag">+</button>` : "")
     + (removableTags(e).length ? `<button class="chip plus" data-line="${idx}" data-minus="1" title="Remove a tag" aria-label="Remove a tag">−</button>` : ""));
   chips.push(`<button class="chip notebtn" data-note="${idx}" title="${e.note ? "Edit note" : "Add note"}" aria-label="${e.note ? "Edit note" : "Add note"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button></span>`);
@@ -5307,7 +5307,7 @@ function openPop(anchor, build, title) {
   head.append(t, x); pop.appendChild(head);
   build(pop);
   pop.classList.remove("hidden");
-  // Phones: a sheet at the bottom of the screen, always visible (ui.md 4.4). Wide screens:
+  // Phones: a sheet at the bottom of the screen, always visible (contract 18). Wide screens:
   // a menu at the tag, opening upwards when there is not enough room below.
   const narrow = window.matchMedia("(max-width: 700px)").matches;
   pop.classList.toggle("sheet", narrow);
@@ -5410,7 +5410,7 @@ function inputRow(pop, type, value, placeholder, valid, onOk, prefix, hint) {
   }
   row.append(ok, x); pop.appendChild(row);
 }
-// Native pickers (ui.md 4.3a): the system's date or time field lies invisibly over the
+// Native pickers (contract 17): the system's date or time field lies invisibly over the
 // icon, so that a tap opens the system picker directly (reliable on iOS, where opening
 // a hidden field from script is not).
 // While a system picker is open, and shortly after it closes, a click is not taken for one
@@ -5473,7 +5473,7 @@ const FACET_HINT = "Lowercase letters, digits and underscore; no spaces, no hyph
 const TOPIC_HINT = "Lowercase words joined by hyphens; no spaces.";
 
 // Fill a popover with the values for one dimension. setVal(v) applies, remove() deletes (may be null).
-// A value typed into a new-value field is kept by a Tag definition (ui.md 4.11f).
+// A value typed into a new-value field is kept by a Tag definition (contract 17).
 function isNewValue(dim, v) { return !usedValues(dim).includes(v); }
 function writeDefinition(j, dim, v) {
   checkpoint("New " + dim + ": " + v);
@@ -5533,7 +5533,7 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
     }, "#" + dim + "-", dim === "facet" ? FACET_HINT : TOPIC_HINT);
     row = pop.lastChild;
     if (dim === "facet") {
-      // One choice per facet and journal, the journal as a small label (ui.md 4.7).
+      // One choice per facet and journal, the journal as a small label (contract 19).
       const cj = ref ? lineRef(ref).j : "";
       const cs = facetChoices();
       // The current value can also be taken to any journal that does not have it yet:
@@ -5578,7 +5578,7 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
   if (remove) { sep(pop); opt(pop, "Remove tag", () => { remove(); closePop(); }, "danger"); }
 }
 
-// Tags the − of an entry offers (ui.md 4.4): all shown as chips except the one facet an
+// Tags the − of an entry offers (contract 19): all shown as chips except the one facet an
 // entry must keep and the tags the user gave a whole journal (removed in its dialog).
 function removableTags(e) {
   const own = e.tags.filter(t => !t.ov && t.dim === "facet").length;
@@ -5697,7 +5697,7 @@ function editText(div) {
 // ---------------------------------------------------------------------------
 
 let swipe = null, lastDrag = 0;
-// Wide screen with a mouse: the sheet as a panel below the add field (ui.md 4.2); on touch
+// Wide screen with a mouse: the sheet as a panel below the add field (contract 17); on touch
 // screens it stays at the bottom, within reach of the thumb.
 function placeSheet(el) {
   const wide = !matchMedia("(pointer: coarse)").matches && innerWidth >= 900;
@@ -5760,7 +5760,7 @@ function rescheduleOccurrence(idx, target) {
 const lines0 = idx => { const { j, idx: i } = lineRef(idx); return withJ(j, () => S.wc.split("\n")[i]); };
 // The steps count from the date of the entry when it lies ahead, otherwise from today, so that
 // an overdue entry does not land in the past again; a series counts from the occurrence shown.
-// Next week is the Monday after the week of that day (ui.md 4.9).
+// Next week is the Monday after the week of that day (contract 21).
 function stepBase() {
   const b = $("sheet").dataset.base; if (b) return b;
   const e = entryAt($("sheet").dataset.line), t = today();
@@ -5802,10 +5802,10 @@ $("sheetDate").addEventListener("blur", () => { if (sheetDateOpen) { sheetDateOp
 // own calendar symbol, which is hidden here; touch browsers open it by themselves.
 $("sheetDate").addEventListener("click", ev => { ev.stopPropagation(); try { if (matchMedia("(pointer: fine)").matches && $("sheetDate").showPicker) $("sheetDate").showPicker(); } catch {} });
 
-// Swipes in the list (ui.md 5.2). Direction is decided after a few pixels: vertical movement
+// Swipes in the list (contract 21). Direction is decided after a few pixels: vertical movement
 // hands the gesture back to scrolling. Leftward on an item: the item follows the finger and
 // opens Done / reschedule. Rightward anywhere in the list, on touch screens where the panel is
-// a drawer: the panel (ui.md 5.2a). Every end of a gesture (up, cancel) resets the item.
+// a drawer: the panel (contract 21). Every end of a gesture (up, cancel) resets the item.
 function endSwipe(open) {
   if (!swipe) return;
   const { item, dx, dir } = swipe;
@@ -5856,7 +5856,7 @@ window.addEventListener("pointerup", ev => { if (swipe && ev.pointerId === swipe
 window.addEventListener("pointercancel", ev => { if (swipe && ev.pointerId === swipe.id) endSwipe(false); });
 
 function agendaClick(ev) {
-  // Wide screens (ui.md 1a, step 3): a tap on an entry chooses it for the detail column;
+  // Wide screens (contract 20): a tap on an entry chooses it for the detail column;
   // its text and tags are changed there.
   if (wide3() && !ev.target.closest("#detail")) {
     const it = ev.target.closest(".item");
@@ -5917,7 +5917,7 @@ function agendaClick(ev) {
     ev.stopPropagation(); return;
   }
   if (noteBtn) { ev.stopPropagation(); openNote(noteBtn.dataset.note); return; }
-  // An entry of a journal read as guest: say why nothing happens (ui.md 4.11a).
+  // An entry of a journal read as guest: say why nothing happens (contract 30).
   const roItem = ev.target.closest(".item[data-ro]");
   if (roItem && ev.target.closest(".chip, .text")) { ev.stopPropagation(); showInfo(READ_ONLY_MSG); lastDrag = 0; return; }
   const chip = ev.target.closest(".chip");
@@ -6035,7 +6035,7 @@ function render() {
 // Events
 // ---------------------------------------------------------------------------
 
-// The memos (ui.md 4.2b, architecture 5.6): the bookmark in the header shows them instead of the
+// The memos (contract 25, architecture 5.6): the bookmark in the header shows them instead of the
 // list, grouped by facet; any view tab leaves them.
 let memoMode = false;
 function setView(v) {
@@ -6096,7 +6096,7 @@ $("textJ").addEventListener("click", ev => {
   textJ = b.dataset.j; renderTextJ(); $("wc").value = visibleWc(textJ);
 });
 // ---------------------------------------------------------------------------
-// Manual edit of the working copy (ui.md 4.12a): one field per line, a box to
+// Manual edit of the working copy (contract 27): one field per line, a box to
 // select lines, checked before saving, applied as a whole on Save.
 // ---------------------------------------------------------------------------
 
@@ -6323,7 +6323,7 @@ function goToAdded() {
   // hidden by the filter or beyond the shown days: the search finds it
   openSearch(true, true); $("searchQ").value = w.text; $("searchQ").dispatchEvent(new Event("input"));
 }
-// Date and time chosen in the facet choice (ui.md 4.2); without a date, today applies.
+// Date and time chosen in the facet choice (contract 17); without a date, today applies.
 let sheetWhen = { date: "", until: "", from: "", to: "" };
 // Date binding chosen in the facet choice (architecture 5.5): preset from the entry (a clock
 // time or a repetition makes it fixed), written as #type-fix or #type-flex.
@@ -6415,7 +6415,7 @@ $("add").addEventListener("submit", ev => {
   if (e && (has(e, "facet") || DEF_RE.test(e.text) || COMMENT_RE.test(e.text))) { addLine(v); return; }
   openFacetSheet(v);
 });
-// The facet choice (ui.md 4.2). With `only`, just the journals that have this facet.
+// The facet choice (contract 17). With `only`, just the journals that have this facet.
 function openFacetSheet(v, only) {
   uiBusy = true;
   hideToast();
@@ -6518,7 +6518,7 @@ function twoTap(btn, label, armedLabel, action) {
   };
   btn.dataset.label = label;
 }
-// Several-of-a-set choice (ui.md 2.3b): buttons that toggle; returns the chosen values.
+// Several-of-a-set choice (contract 8): buttons that toggle; returns the chosen values.
 // Values without a colour (journals) get a tick, so that "chosen" is visible as such.
 function togHtml(items) { return items.map(x => `<button type="button" data-v="${esc(x.v)}" class="${x.on ? "" : "off"}" aria-pressed="${x.on}">${x.col !== undefined ? `<span class="ln" style="background:${x.col || "var(--line)"}"></span>` : `<span class="ck" aria-hidden="true">✓</span>`}${esc(x.label)}</button>`).join(""); }
 function togChosen(box) { return [...box.querySelectorAll("button:not(.off)")].map(b => b.dataset.v); }
@@ -6531,7 +6531,7 @@ function disarm() {
   for (const b of document.querySelectorAll("[data-armed]")) { delete b.dataset.armed; b.textContent = b.dataset.label; }
 }
 
-// Settings are a view like the filter (ui.md 4.11); its sub-dialogs open on top of it.
+// Settings are a view like the filter (contract 28); its sub-dialogs open on top of it.
 $("btnSettings").onclick = () => setView(view === "settings" ? "agenda" : "settings");
 // The settings tabs; the last one open is kept in this browser (plain, a display setting).
 const SET_TITLES = { data: "Journals and data", account: "Account", device: "Device", system: "System" };
@@ -6584,7 +6584,7 @@ $("btnCopyId").onclick = async () => {
   catch { $("btnCopyId").textContent = "Select and copy the ID above"; }
   setTimeout(() => { $("btnCopyId").textContent = "Copy account ID"; }, 2000);
 };
-// Every dialog gets a close button at its top right (ui.md 2.11). It does what the
+// Every dialog gets a close button at its top right (contract 9). It does what the
 // dialog's own Cancel does, where there is one, so that nothing half done remains; the
 // setup cannot be closed before an account is set up.
 for (const d of document.querySelectorAll("dialog")) {
@@ -6608,7 +6608,7 @@ $("cfgCompact").onchange = () => {
   document.documentElement.classList.toggle("compact", on);
   try { LS.setItem("agenda.compact", on ? "1" : "0"); } catch {}
 };
-// Header colour per person in this browser (ui.md 4.11e); applied by the boot script.
+// Header colour per person in this browser (contract 28); applied by the boot script.
 function renderHdrColor() {
   const cur = PS.getItem("agenda.hdr") || "";
   $("hdrColor").innerHTML = HDR_COLORS.map(([k, label, , line]) => `<button type="button" data-hdr="${k}" role="radio" aria-checked="${k === cur}" class="${k === cur ? "" : "off"}"><span class="ln" style="background:${line}"></span>${label}</button>`).join("");
@@ -6618,7 +6618,7 @@ $("hdrColor").addEventListener("click", ev => {
   if (b.dataset.hdr) PS.setItem("agenda.hdr", b.dataset.hdr); else PS.removeItem("agenda.hdr");
   applyHdr(); renderHdrColor();
 });
-// Date format for this device (ui.md 4.11f).
+// Date format for this device (contract 28).
 function renderDateFmt() {
   const cur = dateFmt(), d = new Date();
   $("dateFmt").innerHTML = DATE_FMTS.map(([v, label]) => `<button type="button" data-v="${v}" role="radio" aria-checked="${v === cur}" class="${v === cur ? "" : "off"}"><span class="ck" aria-hidden="true">✓</span>${label}</button>`).join("");
@@ -6638,7 +6638,7 @@ $("cfgMinimal").onchange = () => {
   try { LS.setItem("agenda.minimal", on ? "1" : "0"); } catch {}
   applyBrand();
 };
-// The ergonoi theme (ui.md 2.10) carries the name ergonoi Agenda; the protocol, the keys and
+// The ergonoi theme (contract 34) carries the name ergonoi Agenda; the protocol, the keys and
 // the journals are the same, so both names open the same accounts.
 const brandName = () => document.documentElement.classList.contains("minimal") ? "ergonoi Agenda" : "οὐθείς Agenda";
 function applyBrand() {
@@ -6683,7 +6683,7 @@ $("btnLogSave").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.53, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.54, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -6882,7 +6882,7 @@ function saveNote(v) {
 }
 $("noteClear").onclick = () => { $("noteText").value = ""; noteCount(); $("noteText").focus(); };
 $("noteText").addEventListener("input", noteCount);
-// Closing the dialog (×, Escape, outside) keeps the text (ui.md 4.9); a note without
+// Closing the dialog (×, Escape, outside) keeps the text (contract 22); a note without
 // visible characters is removed from the entry; nothing is written if it is unchanged.
 $("dlgNote").addEventListener("close", () => {
   if (noteDictation) noteDictation.stop();
@@ -6900,7 +6900,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.53";
+const APP_VERSION = "0.9.54";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -6928,7 +6928,7 @@ function ensureVersion(need) {
 }
 function tooNew() { const v = journalVersion(); return !!v && cmpVersion(v, APP_VERSION) > 0; }
 
-// QR code of an account phrase (ui.md 4.11h): shown on one device, read by the
+// QR code of an account phrase (contract 30): shown on one device, read by the
 // camera of another in this app; the phrase is never put into a URL.
 const QR_PREFIX = "agenda-phrase:";
 function toggleQr(box, phrase) {
@@ -7015,13 +7015,13 @@ $("btnOpenFile").onclick = () => { openLocalFile(withJ("", () => S.phrase)); };
 // The PIN (architecture 8.13): chosen once an account exists, required on every device; it
 // can be changed, and made silent, with a plain statement of what that means.
 async function ensurePin() { if (Vault.mode !== "on" && !Vault.cfg()?.demo) { await pinDialog("choose"); log("PIN set"); renderPinRow(); } }
-// Three levels (ui.md 4.12a): silent (the key stays in this browser, the app opens without
+// Three levels (contract 28): silent (the key stays in this browser, the app opens without
 // asking, words and codes still need the PIN); once per session (the default: asked after the
 // browser or the device was restarted); every time (on each opening and after five minutes away).
 const PIN_LEVELS = [["silent", "Silent PIN"], ["session", "Once per session"], ["strict", "Every time"]];
 const PIN_RANK = { silent: 0, session: 1, strict: 2 };
 function pinLevelNow() { return Vault.mode === "on" ? Vault.level() : ""; }
-// Lock (ui.md 4.12a): offered where it closes something, with several persons or a PIN that is
+// Lock (contract 28): offered where it closes something, with several persons or a PIN that is
 // asked for; with the silent PIN the app would open again at once.
 const lockable = () => multiPerson() || (Vault.mode === "on" && Vault.level() !== "silent");
 function renderLock() {
@@ -7040,7 +7040,7 @@ function lockNow() {
 }
 $("btnLock").onclick = lockNow;
 $("btnLockNow").onclick = lockNow;
-// Switching person lives with the PIN (ui.md 4.11e); the first time, the person here gives a name.
+// Switching person lives with the PIN (contract 28); the first time, the person here gives a name.
 $("btnSwitchPerson").onclick = () => {
   if (!Persons.list().length) { $("personFirst").classList.remove("hidden"); $("personFirstName").focus(); return; }
   switchPerson();
@@ -7079,7 +7079,7 @@ $("btnPinChange").onclick = async () => {
 };
 // Everything this browser keeps, encrypted or not, and the PIN with it.
 // Clears what the current person keeps in this browser; with several persons the others
-// stay, and so do their backups (ui.md 4.11e).
+// stay, and so do their backups (contract 28).
 async function clearThisBrowser(keepLog) {
   const others = multiPerson();
   let accts = [];
@@ -7124,10 +7124,10 @@ $("cfgServer").addEventListener("change", () => {
 $("cfgServer").addEventListener("keydown", ev => { if (ev.key === "Enter") ev.target.blur(); });
 
 // ---------------------------------------------------------------------------
-// Journals in the settings (architecture 8.11, ui.md 4.11d)
+// Journals in the settings (architecture 8.11, contract 30)
 // ---------------------------------------------------------------------------
 
-// Storage (ui.md 4.11g): the size of a journal on the server, estimated from the lines it holds
+// Storage (contract 28): the size of a journal on the server, estimated from the lines it holds
 // (each encrypted, padded to 256 bytes, in base64, one per line), and the entries that take
 // most of it. A warning from 80 %, from 95 % at every sync.
 const JOURNAL_MAX = 5 << 20;
@@ -7383,7 +7383,7 @@ $("migGo").onclick = async () => {
   finally { $("migGo").disabled = false; }
 };
 $("jMig").onclick = () => openMigrate(jEditing);
-// A facet added explicitly (ui.md 4.10): its Tag definition in this journal.
+// A facet added explicitly (contract 30): its Tag definition in this journal.
 function jAddFacet() {
   const v = $("jNewFacet").value.trim().toLowerCase().replace(/^#?facet-/, "");
   if (!RE_FACET.test(v)) { $("jFacetMsg").textContent = FACET_HINT; return; }
@@ -7397,7 +7397,7 @@ function jAddFacet() {
   render(); scheduleSync();
 }
 $("jAddFacet").onclick = jAddFacet;
-// Removing facets from a journal (ui.md 4.10): one or several at once. Their open entries
+// Removing facets from a journal (contract 30): one or several at once. Their open entries
 // get another facet of the journal first, then their Tag definition lines are closed. No
 // entry is closed.
 const JRM = { fs: new Set(), to: "" };
@@ -7686,7 +7686,7 @@ function openJournal(j) {
     jOvSel = journalOverlay(j)[0] || "";
     const own = [...new Set(facetChoices().filter(c => c.j === "").map(c => c.f))];
     if (jOvSel && !own.includes(jOvSel)) own.push(jOvSel);
-    // One tag value: the buttons of the facet choice (ui.md 2.3b).
+    // One tag value: the buttons of the facet choice (contract 8).
     $("jOv").innerHTML = own.sort((a, b) => a.localeCompare(b)).map(v => `<button type="button" data-jov="${esc(v)}" aria-pressed="${v === jOvSel}"><span class="ln" style="background:${facetColor(facetKey(v, "")) || "var(--line)"}"></span>${esc(v)}</button>`).join("") || `<p class="hint">You have no facets of your own yet.</p>`;
   }
   if (!adding) showMembers(j);
@@ -8186,7 +8186,7 @@ function followDefaultMove() {
 }
 
 // ---------------------------------------------------------------------------
-// The clipboard (architecture 8.15, ui.md 4.16): one encrypted item per account to move a
+// The clipboard (architecture 8.15, contract 32): one encrypted item per account to move a
 // picture, a file or a text between one's own devices. The server keeps it beside the
 // journal; the client asks for it only when its ETag changed. It is encrypted with the
 // owner's private key of the default journal (version 1: its key), so only the owner reads it.
@@ -8251,7 +8251,7 @@ async function clipFetch() {
   clipSet(new Blob([plain.subarray(4 + n)], { type: meta.type }), meta, r.headers.get("ETag") || "");
   return CLIP.blob;
 }
-// Sending shows the item at once and a stick with the share sent (ui.md 4.15); XHR, since
+// Sending shows the item at once and a stick with the share sent (contract 28); XHR, since
 // fetch reports no upload progress.
 function clipProgress(f) {
   const p = $("clipProg");
@@ -8388,13 +8388,13 @@ for (const el of [$("btnClip"), $("dlgClip")]) {
 document.addEventListener("paste", ev => {
   if (!ev.clipboardData) return;
   if ($("dlgClip").open) { ev.preventDefault(); clipFrom(ev.clipboardData); return; }
-  // Outside any field and dialog, Ctrl/Cmd+V puts into the clipboard (ui.md 4.16).
+  // Outside any field and dialog, Ctrl/Cmd+V puts into the clipboard (contract 32).
   const t = ev.target, field = t && t.closest && t.closest("input, textarea, [contenteditable], dialog");
   if (field || !clipUsable() || document.querySelector("dialog[open]")) return;
   ev.preventDefault(); openClip(); clipFrom(ev.clipboardData);
 });
 // Dropping a file anywhere in the window, or a file or text on the sync block, puts it into the
-// clipboard (ui.md 4.16); fields and open dialogs keep their own drops.
+// clipboard (contract 32); fields and open dialogs keep their own drops.
 const dropFiles = ev => ev.dataTransfer && [...ev.dataTransfer.types].includes("Files");
 const dropOwn = ev => !!(ev.target.closest && ev.target.closest("input, textarea, dialog"));
 document.addEventListener("dragover", ev => {
@@ -8538,10 +8538,10 @@ async function joinJournal(phrase, created = false, name = "", v2 = false) {
 }
 
 // ---------------------------------------------------------------------------
-// Rename a tag value in one journal (ui.md 4.11e)
+// Rename a tag value in one journal (contract 30)
 // ---------------------------------------------------------------------------
 
-// Rename tag (ui.md 4.11e): one value of facet or topic, in the chosen journals, as new
+// Rename tag (contract 30): one value of facet or topic, in the chosen journals, as new
 // revisions; Tag definition lines carry the tag and are renamed with it.
 const RN = { js: new Set([""]), dim: "facet", val: "" };
 function openRename(j, dim, val) {
@@ -8573,7 +8573,7 @@ function renderRename() {
   renderRenamePreview();
 }
 // Whether any open entry of any journal, or an own overlay, still carries the value
-// (Tag definitions do not count): a value only defined may be deleted (ui.md 4.11e).
+// (Tag definitions do not count): a value only defined may be deleted (contract 30).
 function valueInUse(dim, v) {
   for (const j of journals()) {
     const used = withJ(j, () => parseLines(S.wc).some(e => !has(e, "done") && (!DEF_RE.test(e.text) || OV_RE.test(e.text) || JOV_RE.test(e.text)) && e.tags.some(t => t.dim === dim && t.val === v)));
@@ -8657,7 +8657,7 @@ $("rnOk").onclick = () => {
 };
 
 // ---------------------------------------------------------------------------
-// Example tags and entries (ui.md 4.11i): what a new journal starts with, and the
+// Example tags and entries (contract 29): what a new journal starts with, and the
 // one-time choice in the settings to delete or keep it.
 // ---------------------------------------------------------------------------
 
@@ -8875,7 +8875,7 @@ async function finishSetup(phrase, cfg, examples, keys = null) {
     render();
     await ensurePin();
     await sync();
-    // A new, empty journal gets its name, basic Tag definitions (ui.md 4.11c)
+    // A new, empty journal gets its name, basic Tag definitions (contract 29)
     // and a few examples so that the format is visible. `examples` is the name.
     // Lines the client writes by itself (Journal id, Journal version) do not count.
     const own = t => t.split("\n").filter(l => l.trim() && !/^Journal (id|version):/.test((parse(l) || { text: l }).text));
@@ -8894,7 +8894,7 @@ async function finishSetup(phrase, cfg, examples, keys = null) {
     }
   } finally { $("setupOk").disabled = false; }
 }
-// Connection test (ui.md 1a): address, reachability, service and, with an account, the
+// Connection test (contract 28): address, reachability, service and, with an account, the
 // default journal. It sends no lines and changes nothing; a read counts as a use of the
 // journal like any sync. Clients talk to the service only over https (decisions 6.4b).
 function normServer(v) {
@@ -9067,7 +9067,7 @@ $("setupOk").onclick = async () => {
     const err = phraseProblem($("phraseInput").value);
     if (err) { $("setupMsg").textContent = err; return; }
     // Someone given the phrase of another person's journal would make it their own and
-    // write into it (ui.md 4.11a): say whose journal it is before it is set up.
+    // write into it (contract 29): say whose journal it is before it is set up.
     $("setupMsg").textContent = "Looking up the journal";
     $("setupOk").disabled = true;
     let peek = null;
@@ -9224,7 +9224,7 @@ function showImportStep(step) {
   $("impPreview").classList.toggle("hidden", step !== "preview");
 }
 // ---------------------------------------------------------------------------
-// Calendar files (ui.md 4.11g): events become entries; #cal-<hash> recognises them on re-import
+// Calendar files (contract 31): events become entries; #cal-<hash> recognises them on re-import
 // ---------------------------------------------------------------------------
 
 let icsItems = null; // null: plain text import; else [{line, cal, note, ref, facet}]
@@ -9266,7 +9266,7 @@ async function previewIcs(texts, names) {
   previewButtons(items.length);
   showImportStep("preview");
 }
-// The facet for all (value buttons, ui.md 2.3b) applies to every row not set individually.
+// The facet for all (value buttons, contract 8) applies to every row not set individually.
 let impAll = "";
 function renderImpFacets() {
   $("impFacetAll").innerHTML = facetChoices().map(c => `<button type="button" data-v="${esc(c.k)}" aria-pressed="${c.k === impAll}"><span class="ln" style="background:${facetColor(c.k) || "var(--line)"}"></span><span>${esc(c.f)}</span>${c.label ? `<small>${esc(c.label)}</small>` : ""}</button>`).join("");
@@ -9278,7 +9278,7 @@ $("impFacetAll").addEventListener("click", ev => {
   impAll = impAll === b.dataset.v ? "" : b.dataset.v;
   renderImpFacets();
 });
-// A new facet for the import: defined like one from the facet choice (ui.md 4.11f).
+// A new facet for the import: defined like one from the facet choice (contract 17).
 (() => {
   const row = $("impNewFacet"), inp = row.querySelector("input");
   const ok = () => {
@@ -9381,7 +9381,7 @@ $("impKeep").onclick = () => {
   sync();
 };
 
-// Export of a calendar file (ui.md 4.11g), from the local copy of all journals.
+// Export of a calendar file (contract 31), from the local copy of all journals.
 $("btnIcs").onclick = () => {
   const fl = filterState().facet;
   $("icsFacets").innerHTML = togHtml(facetKeys().map(k => ({ v: k, on: !fl.includes(k), col: facetColor(k), label: facetKeyLabel(k) })));
@@ -9414,7 +9414,7 @@ $("icsGo").onclick = () => {
 };
 
 // ---------------------------------------------------------------------------
-// Print: one A4 page as a checklist (docs/ui.md 4.13)
+// Print: one A4 page as a checklist (docs/contract 31)
 // ---------------------------------------------------------------------------
 
 const PRINT_FONTS = {
@@ -9649,7 +9649,7 @@ if (!S.keys) {
 // Display preferences stay plain so that the page looks right before the PIN is entered.
 // The storage layer is the one place a native app would replace (with a hardware keystore).
 // ---------------------------------------------------------------------------
-// Persons (ui.md 4.11e): several people may use one browser, as is usual in a family. Each
+// Persons (contract 28): several people may use one browser, as is usual in a family. Each
 // keeps everything apart under a prefix of its own ("p<6 letters>/") with a PIN of its own;
 // the first person of a browser keeps its keys without a prefix. Shared are only the list of
 // persons (name and colour, shown before anyone is unlocked) and the display preferences.
@@ -9710,7 +9710,7 @@ function personChooser() {
   });
 }
 const PIN_PLAIN = new Set(["agenda.compact", "agenda.minimal", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt", "agenda.panelhide"]);
-// Header colours (ui.md 4.11e): key, name, light tone (50 % on white), the colour itself.
+// Header colours (contract 28): key, name, light tone (50 % on white), the colour itself.
 // Without a choice the theme's own header stays.
 const HDR_COLORS = [["", "Wisteria", "#E2C8E8", "#C490D1"], ["amethyst", "Dark Amethyst", "#A385A3", "#460A46"], ["teal", "Teal", "#90C1C0", "#218380"],
   ["robin", "Robin", "#97E2E3", "#2EC4C6"], ["amber", "Amber", "#FFDA80", "#FFB400"], ["scarlet", "Scarlet", "#FF9780", "#FF2E00"]];
@@ -9942,7 +9942,7 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("pagehide", () => Vault.flush());
 (async () => {
-  // Who is using this browser (ui.md 4.11e): asked when there are several persons and this
+  // Who is using this browser (contract 28): asked when there are several persons and this
   // tab has none yet, or after Switch person.
   const plist = Persons.list();
   let who = Persons.cur();

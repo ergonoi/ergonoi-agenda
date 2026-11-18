@@ -1,4 +1,4 @@
-// Swipes (ui.md 5.2, 5.2a): leftward on an entry opens Done / reschedule; rightward anywhere in
+// Swipes (contract 21): leftward on an entry opens Done / reschedule; rightward anywhere in
 // the list opens the panel on touch screens; leftward on the panel closes it. The desktop with
 // its docked panel has no panel swipe.
 import { device, newAccount, addLine, check, sleep } from "./lib.mjs";

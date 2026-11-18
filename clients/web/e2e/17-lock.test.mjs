@@ -1,4 +1,4 @@
-// Header colour per person (ui.md 4.11e) and Lock (4.12a): the colour stays with the person in
+// Header colour per person (contract 28) and Lock (4.12a): the colour stays with the person in
 // this browser; the lock sits at the right end on desktops only, centred with the other icons,
 // and closes the journals until the PIN is entered again.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
