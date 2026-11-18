@@ -3141,6 +3141,11 @@ async function syncOne() {
   }
   // A guest only reads (architecture 8.11e): nothing is sent or compacted.
   if (!canWrite(S.keys)) { await fetchJournal(); rebuildWorkingCopy(); S.outbox = []; return; }
+  // A journal that this device follows (after an upgrade, from the journal list of the
+  // account or by a code) and has never fetched holds nothing yet: it is read first, so that
+  // the steps below do not take lines the server already has for missing (docs/next 005,
+  // version lines). Journals created on this device are not marked (markFollowed).
+  if (!S.etag && LS.getItem(K("follow"))) { await fetchJournal(); if (S.gone) return; if (S.etag) { rebuildWorkingCopy(); LS.removeItem(K("follow")); } }
   if (parseLines(S.wc).some(e => e.note)) ensureVersion(NOTE_FORMAT);
   if (parseLines(S.wc).some(e => facetsOf(e).length > 1 || e.tags.filter(t => t.dim === "topic").length > 1)) ensureVersion(FACETS_FORMAT);
   // Older spellings (architecture 3.2): #type-fix/-flex become #anchor-fix/-flex, the far
@@ -4046,6 +4051,7 @@ async function adoptJournals() {
     if (withJ("", () => S.keys && LS.getItem(K("acct"))) === acct) continue;
     saveExtraJournals(extraJournals().concat([{ id, role: k.role }]));
     withJ(id, () => { S.keys = dk; S.phrase = k.phrase; S.etag = ""; S.snap = ""; S.wc = ""; S.outbox = []; LS.setItem(K("acct"), acct); });
+    markFollowed(id);
     log(jl(id) + ": added from the journal list of the account");
     changed = true;
   }
@@ -8072,7 +8078,7 @@ async function handleUpgrade(j) {
     if (defAcct === nk.acct) return false;
     await withJAsync("", syncOne);
     if (withJ("", () => S.outbox.length)) return false;
-    await switchDefault(nk, code, "");
+    await switchDefault(nk, code, ""); markFollowed("");
     log("default journal: upgraded to version 3 on another device; followed");
     return true;
   }
@@ -8085,7 +8091,7 @@ async function handleUpgrade(j) {
   else {
     const role = nk.level === "owner" ? "own" : "joined";
     saveExtraJournals(extraJournals().concat([{ id: tid, role }]));
-    freshJournal(tid, nk, code);
+    freshJournal(tid, nk, code); markFollowed(tid);
     if (!keyLines().has(tid)) writeKeyLine(tid, role, code);
     target = tid;
   }
@@ -8301,6 +8307,10 @@ async function applyCode(j, code) {
 // (8.11h) and handing over (8.11i) share these steps and differ only in what remains of
 // the old journal: nothing, a pointer, a confirmation.
 // ---------------------------------------------------------------------------
+
+// Marks journal j as followed: it exists on the server and is read before anything is
+// written into it (syncOne).
+function markFollowed(j) { withJ(j, () => LS.setItem(K("follow"), "1")); }
 
 // Sets up journal j ("" = the default journal) with fresh state under keys.
 function freshJournal(j, keys, phrase) {
@@ -8770,6 +8780,7 @@ async function joinJournal(phrase, created = false, name = "") {
   log(jl(id) + ": added (" + role + ")");
   if (name && !created) setJournalAlias(id, name);
   withJ(id, () => { S.keys = keys; S.phrase = normCode(phrase); S.etag = ""; S.snap = ""; S.wc = ""; S.outbox = []; LS.setItem(K("acct"), acct); });
+  if (!created) markFollowed(id);
   sync();
   return "";
 }

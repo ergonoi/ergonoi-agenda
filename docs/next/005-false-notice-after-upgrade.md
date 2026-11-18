@@ -1,6 +1,6 @@
 # 005 False notice after upgrading a journal (bug)
 
-- **Status:** Partly implemented in 0.9.61: notice yes, version lines no
+- **Status:** Implemented: notice in 0.9.61, version lines in 0.9.62
 - **Scope:** agenda
 - **Date:** 2026-12-05 (log of the second device added)
 - **Related:** architecture 8.11h (upgrade from version 2 to version 3); e2e 37-upgrade-v3
@@ -92,3 +92,10 @@ Built by the planning side with the owner's consent (2026-12-05), because the ch
 - **Tests:** `e2e/37-upgrade-v3.test.mjs`, four new checks (no notice on the first and the second device after the upgrade, a foreign line gives one notice, fetching the same file again gives none). They fail on the code before this change and pass after it. Run alone, every test file passes except `33-contract` (see 008). In the full suite `20-panel-journals`, `24-clip`, `27-storage-search`, `30-facet-colors`, `31-skip-prune`, `33-contract` and `37-upgrade-v3` fail or time out, but each passes when run alone; probably the service's limit of new accounts per address and day (`too many new accounts`). Not checked against the code before this change in the full suite.
 - **Documentation:** `architecture.md` 8.11h (pointer not counted, notice once); design contract (ergonoi-design), *Notices*.
 - **Not done:** no new `VERSION`, no deployment.
+
+### Version lines (building side, 2026-12-05)
+
+- A device marks a journal it follows (`markFollowed`): after an upgrade on another device (`handleUpgrade`, both for the default journal and for further journals), when it adds a journal from the journal list of the account, and when it joins a journal by a code (`joinJournal` without `created`). `syncOne()` reads a marked journal that it has never fetched before anything else and rebuilds the working copy from it; the mark goes after the first successful fetch. Journals created on the device are not marked, so their first lines are sent as before. This tells the two cases apart that the attempts above mixed up.
+- Test: `e2e/37-upgrade-v3` counts the version lines on the server before and after the second device follows: equal with the fix, two more without it (7 before, 9 after). `13-delete` and `14-mirror` pass.
+- Documentation: architecture 3.7 (version lines), last bullet.
+

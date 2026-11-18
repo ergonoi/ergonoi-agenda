@@ -84,8 +84,13 @@ export default async function ({ svc, b }) {
   const ptr = await A.evaluate(old => withJAsync(old, async () => { const k = await allyPointerKey(S.keys); const out = []; for (const l of (await backend().get("")).text.split("\n")) { const p = l.trim() && await decryptWith(k, l); if (p) out.push(p); } return out; }), shared.id);
   check(ptr.length === 1 && /^Journal upgraded for allies: .+ #type-meta #id-(\d{19}) #rev-\1$/.test(ptr[0]), "the pointer for allies has #id and #rev: " + ptr.join(" | "));
 
-  // The second device follows without new words.
+  // The second device follows without new words, and writes no version lines into the
+  // journals it follows, since they have them already (docs/next 005).
+  const versionLines = async () => { let n = 0; for (const j of ["", nid]) n += (await stored(A, j)).filter(l => /^Journal version:/.test(l)).length; return n; };
+  const vBefore = await versionLines();
   await syncs(A2, 4);
+  const vAfter = await versionLines();
+  check(vAfter === vBefore, "the following device writes no version lines into the journals it follows: " + vBefore + " before, " + vAfter + " after");
   check(await level(A2, "") === "v3 owner", "the second device follows the default journal: " + await level(A2, ""));
   check(await A2.evaluate(id => extraJournals().some(m => m.id === id && m.upgraded === undefined), nid) && await level(A2, nid) === "v3 owner", "the second device holds the new shared journal as owner");
 

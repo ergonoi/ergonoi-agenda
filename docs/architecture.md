@@ -164,6 +164,7 @@ The version of the app and of the service binary is the content of `VERSION` (0.
 - The line is written by a client when a journal first uses a feature that older clients would misread; for the note (2.4) that is 0.2.0, for `#type`, `#skip` and `Journal type:` 0.4.0, for `#anchor` and `#type-event/-task/-memo` 0.5.0, for journals of version 2 0.6.0, for journals of version 3 and for journals whose key lines hold their codes 0.9.55. It is not raised with every release, so that a client is not held back by updates that did not change the format.
 - A client whose own version is lower than the journal's only reads the journal: it fetches and shows it, but sends nothing to it, and asks the user to reload the page to update. Local changes stay in its working copy.
 - Of several open version lines the highest applies.
+- A journal that a device follows (after an upgrade on another device, from the journal list of the account, or by a code) exists on the server already. The device reads it before it writes anything into it, so that it does not write version lines the journal has already; only journals created on the device write their version lines before their first fetch.
 
 ---
 
