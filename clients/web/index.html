@@ -42,10 +42,14 @@
     --tap:44px; --off:.45; --bs:32px; --bm:44px;
     --veil:rgba(255,255,255,.92);
     --side:#F8F7F7; --mist:#E8E6E6;
+    /* #focus-off: text of entries out of focus (architecture 4.5) */
+    --offc:#E0E0E0;
+    --danger:#FF2E00;
   }
   @media (prefers-color-scheme: dark) { :root {
-    --bg:#1a1a1a; --hover:#242424; --fg:#f0f0f0; --fg2:#a0a0a0; --muted:#707070;
-    --line:rgba(255,255,255,.14); --rule:rgba(255,255,255,.35); --amethyst:#C490D1; --mist:#2E2E2E;
+    --bg:#1A1A1A; --hover:#242424; --fg:#F0F0F0; --fg2:#A8A4A4; --muted:#8A8686;
+    --line:rgba(255,255,255,.18); --rule:rgba(255,255,255,.35); --amethyst:#C490D1; --mist:#2E2E2E;
+    --offc:#393939; --danger:#FF5A3A;
   } }
   * { box-sizing:border-box; }
   /* Behind dialogs and sheets: a white veil, no grey. */
@@ -56,8 +60,10 @@
   html { touch-action:manipulation; }
   button { touch-action:manipulation; font:inherit; color:var(--fg); background:transparent; border:.5px solid var(--line); border-radius:6px; min-height:var(--bm); padding:0 14px; font-size:15px; cursor:pointer; }
   header { position:sticky; top:0; z-index:5; background:var(--aqua); border-bottom:.5px solid #1A1A1A; }
-  /* Header on Pearl Aqua keeps dark text in both colour schemes. */
+  /* Header on Pearl Aqua with dark text; in dark mode the plain surface with a stick of
+     Pearl Aqua below it, as with minimal colours and a header colour of one's own (design tokens). */
   header { --fg:#1A1A1A; --fg2:#1A1A1A; --muted:#4A4646; color:#1A1A1A; }
+  @media (prefers-color-scheme: dark) { header { background:var(--bg); border-bottom:3px solid var(--aqua); --fg:#F0F0F0; --fg2:#A8A4A4; --muted:#8A8686; color:#F0F0F0; } }
   header button { color:var(--fg); }
   header .row { display:flex; flex-wrap:wrap; align-items:center; gap:0 4px; min-height:60px; padding:4px 8px 4px 16px; max-width:720px; margin:0 auto; }
   header h1 a { color:inherit; text-decoration:none; }
@@ -288,7 +294,7 @@
     /* actions as rows */
     #viewSettings .btnrow { flex-direction:column; gap:0; }
     #viewSettings .btnrow button { width:100%; justify-content:flex-start; text-align:left; min-height:52px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font-size:17px; color:var(--fg); padding:0; }
-    #viewSettings .btnrow button.danger, #viewSettings .btnrow button.warn { color:var(--scarlet); background:transparent; }
+    #viewSettings .btnrow button.danger, #viewSettings .btnrow button.warn { color:var(--danger); background:transparent; }
     #viewSettings .btnrow .hint { padding:8px 0; }
   }
   #fline { display:flex; align-items:center; gap:8px; padding:4px 16px; font-size:14px; color:var(--fg2); border-bottom:.5px solid var(--line); }
@@ -330,7 +336,7 @@
   /* Closed entries found by the search stay usable: a note can be read, a tag changed, and removing #done reopens them. */
   .item.isdone { opacity:.55; }
   /* #focus-off: still shown, out of focus (architecture 4.5) */
-  .item.off .text, .item.off .when, .item.off .marks, .item.off .marks .mk, #agenda .item.off .when.onlywide, #agenda .item.off .when .d { color:var(--muted); }
+  .item.off .text, .item.off .when, .item.off .marks, .item.off .marks .mk, #agenda .item.off .when.onlywide, #agenda .item.off .when .d { color:var(--offc); }
   section[data-g="past"] .item .text { color:var(--fg2); }
   section[data-g="past"] .item.overdue .when { color:var(--fg2); } /* calmer than an overdue task */
   #viewSettings { padding:4px 16px 40px; }
@@ -639,7 +645,7 @@
   #exGroups .exh { border-bottom:.5px solid var(--line); font-weight:600; }
   #exGroups .exr span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #exGroups select { flex:none; max-width:55%; }
-  button.danger { background:transparent; border:1px solid var(--scarlet); color:var(--scarlet); border-radius:6px; }
+  button.danger { background:transparent; border:1px solid var(--danger); color:var(--danger); border-radius:6px; }
   @media (prefers-color-scheme: dark) { button.sec { background:transparent; border:1px solid var(--wisteria); color:var(--wisteria); } }
   .jr { display:flex; align-items:center; gap:12px; min-height:52px; padding:14px 0; border-bottom:.5px solid var(--line); }
   .jr:last-child { border-bottom:0; }
@@ -722,6 +728,7 @@
   #dlgSetup .shbar { display:none; }
   #dlgSetup.first .shbar { display:flex; align-items:center; position:sticky; top:0; z-index:2; height:56px; padding:0 16px; background:var(--aqua); border-bottom:.5px solid #1A1A1A; color:#1A1A1A; font-size:20px; font-weight:600; }
   html.minimal #dlgSetup.first .shbar { background:#E2C8E8; border-bottom-color:var(--line); }
+  @media (prefers-color-scheme: dark) { #dlgSetup.first .shbar { background:var(--bg); border-bottom:3px solid var(--aqua); color:#F0F0F0; } html.minimal #dlgSetup.first .shbar { border-bottom-color:var(--wisteria); } }
   #dlgSetup .si { margin:0 0 18px; font-size:15px; line-height:1.5; color:var(--fg2); }
   #dlgSetup .srvrow { display:flex; align-items:center; gap:10px; min-height:52px; border-top:.5px solid var(--line); font-size:15px; }
   #dlgSetup .srvrow .k { width:52px; flex:none; color:var(--muted); }
@@ -785,7 +792,7 @@
   #pop .opt { display:block; width:100%; text-align:left; border:0; border-radius:0; padding:0 16px; min-height:var(--tap); }
   #pop .opt:hover { background:var(--hover); }
   #pop .opt.cur { font-weight:600; box-shadow:inset 2px 0 0 var(--fg); }
-  #pop .opt.danger { color:var(--scarlet); }
+  #pop .opt.danger { color:var(--danger); }
   #pop .opt.fo { display:flex; align-items:center; }
   #pop .opt .ln { flex:none; width:14px; height:2px; margin-right:10px; }
   #pop .opt .own { margin-left:auto; font-size:11px; letter-spacing:.4px; color:var(--muted); padding-left:12px; }
@@ -909,13 +916,13 @@
   html.minimal { --btn:#EFEEEE; }
   @media (prefers-color-scheme: dark) { html.minimal { --btn:#2C2C2C; } }
   /* A light Wisteria (50 % on white) for the header with minimal colours; dark mode keeps
-     the plain surface (contract 34). */
+     the plain surface with a stick of Wisteria below it, as every header (contract 34). */
   html.minimal header { background:#E2C8E8; border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676; }
   /* A header colour of the person's own (contract 28): the same light tone in both themes;
      in dark mode a stick of the colour under the plain header instead. */
   html[data-hdr] header { background:var(--hdrbg); border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676; color:#1A1A1A; }
-  @media (prefers-color-scheme: dark) { html.minimal header { background:var(--bg); --fg:#f0f0f0; --fg2:#a0a0a0; --muted:#707070; }
-    html[data-hdr] header { background:var(--bg); border-bottom:3px solid var(--hdrline); --fg:#f0f0f0; --fg2:#a0a0a0; --muted:#707070; color:#f0f0f0; } }
+  @media (prefers-color-scheme: dark) { html.minimal header { background:var(--bg); border-bottom:3px solid var(--wisteria); --fg:#F0F0F0; --fg2:#A8A4A4; --muted:#8A8686; }
+    html[data-hdr] header { background:var(--bg); border-bottom:3px solid var(--hdrline); --fg:#F0F0F0; --fg2:#A8A4A4; --muted:#8A8686; color:#F0F0F0; } }
   /* Lock (contract 28): desktop only, at the right end, on the centre line of the icons. */
   #btnLock.hidden { display:none !important; }
   @media (max-width: 600px) { #btnLock { display:none !important; } }
@@ -10186,7 +10193,7 @@ function applyHdr() {
   if (c) { r.dataset.hdr = c[0]; r.style.setProperty("--hdrbg", c[2]); r.style.setProperty("--hdrline", c[3]); }
   else { delete r.dataset.hdr; r.style.removeProperty("--hdrbg"); r.style.removeProperty("--hdrline"); }
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = c ? c[2] : "#E2C8E8";
+  if (m) m.content = matchMedia("(prefers-color-scheme: dark)").matches ? "#1A1A1A" : c ? c[2] : "#E2C8E8";
 }
 const VAULT = "agv:";          // prefix of the encrypted entries in localStorage
 const PIN_ITER = 600000;       // PBKDF2 rounds: about half a second on a phone
