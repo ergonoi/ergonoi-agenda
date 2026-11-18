@@ -7,7 +7,12 @@
 
 ## Purpose
 
-Agenda and map describe the same things with the same words: entries that belong to a life area, that are related to each other, and that someone has put together deliberately. This plan fixes the vocabulary and the format for both. The map takes it over first (it has its own format today); the agenda extends `#link-refer` to the other kinds of link and adds sets.
+Agenda and map describe the same things with the same words: entries that belong to a life area, that are related to each other, and that someone has put together deliberately.
+
+The terms are of two orders:
+
+- **First order: the facet.** It constitutes an entry. Without it an entry has no life area, no journal and no colour, and the application makes no sense of it. Every entry has one.
+- **Second order: set and topic.** They add structure and are helpful, but an entry works fully without them. They are optional. This plan fixes the vocabulary and the format for both. The map takes it over first (it has its own format today); the agenda extends `#link-refer` to the other kinds of link and adds sets.
 
 ## Vocabulary (agreed)
 
@@ -22,14 +27,14 @@ Agenda and map describe the same things with the same words: entries that belong
 - Tags are attributes, never instructions: `#set-<id>` says "belongs to this set", as `#facet-<name>` says "serves this life area".
 - A **link** is between two entries; a **set** holds any number. The words are not interchangeable.
 - What was discussed as *cascade* is a set with an order and directed links between its entries. It needs no term of its own in the format.
-- *Group* (the map's word so far) is replaced by **facet**; *relation* and *association* are not used.
+- *Group* (the map's word so far) is replaced by **set**: a map's groups are compositions of the second order (places, things to do, a status), not life areas. *Relation* and *association* are not used.
 
 ## Facets
 
 - Every entry has at least one facet, in agenda and map alike. No entry without facet is allowed.
 - **`#facet-none`** is the default facet: a client writes it where an entry gets no other facet (a node drawn without choosing, an imported line, a line from the command line). `none` is reserved; nobody can declare a facet of that name. Clients show it grey.
-- **Map groups become facets.** The map line `Group: <name> #group-<key> #color-<RRGGBB>` becomes the facet's definition `Tag definition: <name> #facet-<key> #color-<RRGGBB> #type-meta` (3.4). The map's display as stickers (`#stickers`) becomes a property of the facet that only the map view uses.
-- A node may carry up to three facets, as an entry in the agenda; the first gives the colour.
+- In a map the facet keeps its meaning: the life area the map serves. A map usually has one facet; the map writes it, or `#facet-none`, on every node it creates, so that nobody has to choose a facet in order to draw.
+- A node may carry up to three facets, as an entry in the agenda.
 
 ## Links
 
@@ -59,11 +64,13 @@ Agenda and map describe the same things with the same words: entries that belong
 ## Sets
 
 ```
-Set: <name> #set-<set id> #type-meta
+Set: <name> #set-<set id> #color-<RRGGBB> #type-meta
 Set order: <set id> <id> <id> <id> #type-meta
 ```
 
 - The `Set:` line defines the set; `<set id>` is the `#id` of that line. Members carry `#set-<set id>`; an entry may belong to several sets.
+- **Colour** is optional. In the map it colours the nodes of the set (the first set of a node decides); in the agenda it colours the set's chip. `#stickers` on the `Set:` line shows the set in the map as stickers, as groups are shown today; the agenda ignores it.
+- **Map groups become sets.** The map line `Group: <name> #group-<key> #color-<RRGGBB> [#stickers]` becomes `Set: <name> #set-<set id> #color-<RRGGBB> [#stickers] #type-meta`, and every node of the group carries `#set-<set id>`. A node may now be in several sets, where a group allowed one.
 - The order is optional and lives in one line of its own, as a list of entry ids. Without it the set has no order. With lines of up to 16 KB, a few hundred members fit.
 - Sets span journals of the same kind: members in other journals carry the tag there if the user may write; whether sets of other people's journals need an overlay (8.11c) is open (see Questions).
 - **User interface.** A set opens in a list mode like the map's: its entries, searchable, each addable by search or newly created; ordered by dragging; linked by choosing two entries. Every member shows a chip with the set's name; an ordered set shows the entries before and after at the entry.
@@ -75,7 +82,7 @@ The map today writes nodes as `#node-<n>` and a link on one node only (`docs/for
 
 - A node line is an entry: text, facets, links, edges, sets, position, `#id` and `#rev`. `#node-<n>` gives way to `#id`.
 - Links and edge attributes stand on both nodes.
-- Groups become facets as above.
+- Groups become sets as above; every node gets a facet (the map's facet or `#facet-none`).
 - The map reads every older form (until 0.9.12: `#id-<n>` and `#link-<kind>`; 0.9.13: `#node-<n>`, `#with-`, `#to-`, `#from-`, `#both-`, `#dashed`, `#label-"…"`, `Group:`) and writes only the new one.
 
 ## For the building side
@@ -83,7 +90,7 @@ The map today writes nodes as `#node-<n>` and a link on one node only (`docs/for
 When this plan is built in the agenda, document it as follows, so that the next reader finds every rule in one place:
 
 - `architecture.md`: a section on links next to 4.10b (all five kinds, both sides, errors, deleting, across journals); a section on sets (format, order, membership); 4.1 extended by `#facet-none`; 3.2 and 3.3 (order and cardinality of `link`, `edge`, `set`).
-- `decisions.md`: one entry for the vocabulary (link, set, facet instead of group; terms considered and rejected: group, cascade, relation, association, nexus, web, mesh, constellation, plexus) and one for the rule that one-sided links stay as errors.
+- `decisions.md`: one entry for the vocabulary (link, set, set instead of group, facet as the only term of the first order; terms considered and rejected: group, cascade, relation, association, nexus, web, mesh, constellation, plexus) and one for the rule that one-sided links stay as errors.
 - This plan: status, and *Implementation notes* for every deviation.
 
 The map side is built in the ergonoi-map repository; its `docs/format.md` follows this plan.
@@ -92,3 +99,4 @@ The map side is built in the ergonoi-map repository; its `docs/format.md` follow
 
 - Membership of entries in journals the user may only read: an overlay line `Set overlay: <journal id> <entry id> #set-<set id> #type-meta`, like tag overlays, or not at all.
 - Whether `#link-both` is needed in the agenda or only in the map.
+- Whether set and topic are in the end the same. Today a set is put together deliberately, has a colour and optionally an order; a topic is a category given in passing. Whether the difference holds shows only in use, once sets have a view of their own.
