@@ -4723,6 +4723,19 @@ if (window.visualViewport) {
   document.addEventListener("focusin", () => setTimeout(() => { lift(); liftSheet(); }, 300)); // iOS reports the keyboard late
   window.visualViewport.addEventListener("resize", lift);
   window.visualViewport.addEventListener("scroll", lift);
+  // The bar of views on phones: iOS 26 can leave the visual viewport shifted after the
+  // on-screen keyboard has closed, and the bar, fixed to the layout viewport, then stands in
+  // the middle of the screen. Without a keyboard it is held at the bottom of what is visible.
+  const holdBar = () => {
+    const bar = $("bnav"), vv = window.visualViewport, f = document.activeElement;
+    const typing = f && (f.isContentEditable || /^(TEXTAREA|SELECT)$/.test(f.tagName) || (f.tagName === "INPUT" && !/^(button|checkbox|radio|date|time)$/.test(f.type)));
+    const gap = window.innerHeight - vv.height - vv.offsetTop;
+    bar.style.bottom = !typing && Math.abs(gap) > 1 ? gap + "px" : "";
+  };
+  window.visualViewport.addEventListener("resize", holdBar);
+  window.visualViewport.addEventListener("scroll", holdBar);
+  window.addEventListener("scroll", holdBar, { passive: true });
+  document.addEventListener("focusout", () => setTimeout(holdBar, 350));
 }
 
 function opt(pop, label, onPick, cls = "") {
@@ -4780,7 +4793,9 @@ function nativePicker(type, iconHtml, label, initial, onPick) {
   const inp = document.createElement("input"); inp.type = type; inp.tabIndex = -1; inp.setAttribute("aria-label", label || type);
   const prime = () => { const v = initial(); if (v) inp.value = v; };
   let opened = false;
-  inp.addEventListener("pointerdown", () => { pickerBusy = Infinity; prime(); }); inp.addEventListener("focus", () => { pickerBusy = Infinity; prime(); opened = true; });
+  // With a mouse, Chrome and Edge open their picker only from its own indicator at the right
+  // edge of the field, which here lies beside the icon: a press anywhere on it opens it.
+  inp.addEventListener("pointerdown", ev => { pickerBusy = Infinity; prime(); if (ev.pointerType === "mouse") try { if (inp.showPicker) inp.showPicker(); } catch {} }); inp.addEventListener("focus", () => { pickerBusy = Infinity; prime(); opened = true; });
   inp.addEventListener("change", () => { pickerBusy = Date.now(); if (inp.value) onPick(inp.value); });
   // iOS fires no change when the preset value is confirmed unchanged: the value counts when
   // the picker is closed with it.
