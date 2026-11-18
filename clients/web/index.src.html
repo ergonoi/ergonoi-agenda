@@ -1560,7 +1560,7 @@
   </form>
 </dialog>
 <iframe id="printFrame" title="print" style="position:fixed; left:-10000px; top:0; width:210mm; height:297mm; border:0"></iframe>
-<input type="file" id="importInput" class="hidden" multiple accept=".txt,.md,.text,.ics,.ical,.ifb,text/plain,text/markdown,text/calendar">
+<input type="file" id="importInput" class="hidden" multiple accept=".txt,.md,.text,.enc,.ics,.ical,.ifb,text/plain,text/markdown,text/calendar">
 
 <dialog id="dlgIcs">
   <form method="dialog">
@@ -1588,7 +1588,7 @@
       <label for="impText">Paste text, one entry per line, or the content of a calendar file</label>
       <textarea id="impText" rows="8" autocapitalize="none" spellcheck="false"></textarea>
       <div class="btnrow" style="justify-content:space-between">
-        <button type="button" class="sec" id="impFile">Choose files (.txt, .ics)</button>
+        <button type="button" class="sec" id="impFile">Choose files (.txt, .ics, .enc)</button>
         <span style="display:flex; gap:8px">
           <button type="button" class="ghost" id="impCancel">Cancel</button>
           <button type="button" class="primary" id="impRead">Read</button>
@@ -1597,6 +1597,14 @@
     </div>
     <div id="impPreview" class="hidden">
       <p class="hint" id="impSummary"></p>
+      <div id="impRestore" class="hidden" style="margin:0 0 12px; padding:10px 12px; border:1px solid var(--line); border-radius:8px">
+        <p class="hint" id="impRestoreText" style="margin:0 0 8px"></p>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+          <select id="impRestoreJ" aria-label="Journal to restore"></select>
+          <button type="button" class="sec" id="impRestoreGo">Restore journal</button>
+        </div>
+        <p class="hint" id="impRestoreMsg" style="margin:8px 0 0"></p>
+      </div>
       <div id="impFacetRow" class="hidden"><label>Facet for all calendar entries</label><div class="valbtns" id="impFacetAll"></div>
         <div id="impNewFacet" style="margin-top:8px; display:flex; gap:8px; align-items:center"><label class="pfx" style="font-size:17px; min-height:44px; flex:1"><span>#facet-</span><input placeholder="new facet" autocapitalize="none" autocomplete="off" spellcheck="false"></label><button type="button" class="primary" data-ok="1">Add</button></div>
         <div class="hint hidden" id="impNewFacetHint"></div></div>
@@ -8876,10 +8884,68 @@ function keepIcs() {
   addNotice(`Calendar: ${added} event(s) added, ${updated} updated.`);
 }
 
+// A file exported from a journal (architecture 8.6) can also set a journal back to its state:
+// encrypted, it belongs to the journal whose key opens it; in plain text, the owner chooses
+// the journal. Restoring replaces the journal, as Restore of a backup does (owner).
+let restoreCand = null; // { kind: "enc"|"plain", lines, j?, newest }
+async function findRestore(raw) {
+  const rows = raw.replace(/\r/g, "").split("\n").map(l => l.trim()).filter(Boolean);
+  if (!rows.length) return null;
+  const plain = rows.map(parse).filter(e => e && e.id && e.rev);
+  const newestOf = es => es.reduce((m, e) => (e.rev > m ? e.rev : m), "");
+  if (plain.length && plain.length >= rows.length / 2) return { kind: "plain", lines: rows.filter(l => !accountBound(l)), newest: newestOf(plain) };
+  if (plain.length || rows.some(l => /\s/.test(l))) return null;
+  for (const j of journals().filter(isOwner)) {
+    const open = await withJAsync(j, async () => { const out = []; for (const l of rows.slice(0, 50)) { const t = await decryptLine(l).catch(() => null); if (t) out.push(t); } return out; });
+    if (open.length) return { kind: "enc", lines: rows, j, newest: newestOf(open.map(parse).filter(e => e && e.rev)) };
+  }
+  return null;
+}
+async function showRestore(raw) {
+  restoreCand = await findRestore(raw);
+  const box = $("impRestore"), owned = journals().filter(isOwner);
+  box.classList.toggle("hidden", !restoreCand || !owned.length);
+  if (!restoreCand) return;
+  if (restoreCand.kind === "enc") {
+    // An encrypted file holds no entries that could be added one by one.
+    $("impSummary").textContent = (importName ? importName + ": " : "") + "an encrypted journal file. Its entries cannot be added one by one; the journal can be set back to its state.";
+    $("impNew").innerHTML = ""; $("impSkipBox").classList.add("hidden"); previewButtons(0); $("impSkipBox").open = false;
+  }
+  const when = restoreCand.newest ? fmtDay(snowTime(restoreCand.newest).toISOString().slice(0, 10)) : "";
+  $("impRestoreText").textContent = "This is an exported journal" + (when ? ", last changed " + when : "") + " (" + restoreCand.lines.length + " lines). You can set a journal back to this state: it is replaced, as with Restore of a backup; what was changed since then is gone from it, and other devices offer to restore entries they miss.";
+  const js = restoreCand.kind === "enc" ? [restoreCand.j] : owned;
+  $("impRestoreJ").innerHTML = js.map(j => `<option value="${esc(j)}">${esc(journalName(j))}</option>`).join("");
+  $("impRestoreJ").disabled = js.length < 2;
+  $("impRestoreGo").textContent = "Restore journal"; delete $("impRestoreGo").dataset.armed;
+  $("impRestoreMsg").textContent = "";
+}
+$("impRestoreGo").onclick = async () => {
+  const b = $("impRestoreGo"), c = restoreCand, j = $("impRestoreJ").value;
+  if (!c) return;
+  if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tap again: replace " + journalName(j) + " with this state"; return; }
+  delete b.dataset.armed; b.disabled = true; $("impRestoreMsg").textContent = "Restoring";
+  try {
+    let text;
+    if (c.kind === "enc") text = c.lines.join("\n");
+    else text = await withJAsync(j, async () => {
+      // The lines bound to the account are not in a plain-text export: the journal keeps its own.
+      const own = [...currentOf(parseLines(S.snap).concat(S.outbox.map(parse).filter(Boolean))).values()].map(toLine).filter(accountBound);
+      const out = [];
+      for (const l of own.concat(c.lines)) { const x = await encryptLine(l); if (x) out.push(x); }
+      return out.join("\n");
+    });
+    await restoreBackup(j, text);
+    addNotice("The journal " + journalName(j) + " was set back to the state of the file" + (importName ? " " + importName : "") + ".");
+    closeImport();
+  } catch (err) { $("impRestoreMsg").textContent = "Failed: " + err.message; }
+  finally { b.disabled = false; }
+};
+
 function previewImport() {
   const raw = $("impText").value;
-  if (/BEGIN:VCALENDAR/i.test(raw)) { previewIcs([raw], importName ? [importName] : []); return; }
+  if (/BEGIN:VCALENDAR/i.test(raw)) { $("impRestore").classList.add("hidden"); previewIcs([raw], importName ? [importName] : []); return; }
   icsItems = null;
+  showRestore(raw);
   $("impFacetRow").classList.add("hidden");
   const { keep, dup, bad } = analyseImport(raw);
   importLines = keep.map(toLine);
