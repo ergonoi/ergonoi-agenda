@@ -219,6 +219,8 @@ function checkTag(dim, v) {
     case "color": return /^[0-9a-f]{6}$/.test(v);
     case "skip": return validDate(v);
     case "moved": return /^[0-9a-f]{12}$/.test(v);
+    // The rule of a projection (docs/next 002): only entries whose kind is event.
+    case "only": return v === "events";
   }
   return false;
 }
@@ -251,7 +253,7 @@ const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal 
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
-const PRIVATE_RE = /^(Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour|View order):/;
+const PRIVATE_RE = /^(Projection|Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour|View order):/;
 
 const TE = new TextEncoder(), TD = new TextDecoder();
 
@@ -536,6 +538,14 @@ function bindingOf(e, journalFixed, fixedFacets) {
   if (journalFixed || has(e, "cal") || has(e, "recurring") || has(e, "time")) return "fix";
   if (fixedFacets && fixedFacets.size && e.tags.some(x => x.dim === "facet" && fixedFacets.has(x.val))) return "fix";
   return "flex";
+}
+// Kind of an entry (docs/next 002): an explicit #type-event, -task or -memo holds as
+// written; otherwise an entry with fixed dates (bindingOf) is an event, any other a task.
+// derived: whether the kind follows from the rules rather than from #type.
+function kindOf(e, journalFixed, fixedFacets) {
+  const t = get(e, "type");
+  if (t === "event" || t === "task" || t === "memo") return { kind: t, derived: false };
+  return { kind: bindingOf(e, journalFixed, fixedFacets) === "fix" ? "event" : "task", derived: true };
 }
 // Facets of fixed dates (architecture 5.5): an open Tag definition of a facet with #anchor-fix
 // makes the dates of all its entries fixed, without a tag in the entries themselves.
@@ -977,5 +987,5 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
-  bindingOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
+  bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
 };

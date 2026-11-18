@@ -1092,7 +1092,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.61</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.62</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1124,7 +1124,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.61</span>
+    <span class="ver">v0.9.62</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -1314,6 +1314,15 @@
         <label>Facets with fixed dates</label>
         <div class="valbtns" id="jFixFacets"></div>
         <p class="hint">Entries of a facet with the anchor keep their dates and pass with their day instead of moving on to Today, also for everyone who shares the journal. An entry's own #anchor still decides for that entry.</p>
+      </div>
+      <div id="jProjRow" class="hidden">
+        <label>Projection</label>
+        <p class="hint" id="jProjList"></p>
+        <div class="valbtns" id="jProjFacets"></div>
+        <label class="check"><input type="checkbox" id="jProjEvents" checked><span>Only events</span></label>
+        <input id="jProjName" type="text" placeholder="Name of the projection" autocomplete="off">
+        <div class="btnrow"><button type="button" class="sec" id="jProjGo">Create projection</button></div>
+        <p class="hint" id="jProjMsg">A journal of its own into which your devices copy the entries of the facets chosen, and nothing else. Give its guest code to whom it concerns: they see these entries, not the rest of this journal, neither the source nor the rule.</p>
       </div>
       <label class="check" id="jTypeRow"><input type="checkbox" id="jType"><span>Fixed dates by default — for birthdays, holidays and the like: entries keep their dates and pass without asking, also for everyone who shares the journal. An entry's own #anchor still decides for that entry; more entries can be added as usual.</span></label>
         <div class="btnrow"><button type="button" class="sec" id="jMig">Pass facets</button><button type="button" class="sec" id="jExport">Export journal file</button></div>
@@ -1820,6 +1829,8 @@ function checkTag(dim, v) {
     case "color": return /^[0-9a-f]{6}$/.test(v);
     case "skip": return validDate(v);
     case "moved": return /^[0-9a-f]{12}$/.test(v);
+    // The rule of a projection (docs/next 002): only entries whose kind is event.
+    case "only": return v === "events";
   }
   return false;
 }
@@ -1852,7 +1863,7 @@ const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal 
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
-const PRIVATE_RE = /^(Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour|View order):/;
+const PRIVATE_RE = /^(Projection|Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour|View order):/;
 
 const TE = new TextEncoder(), TD = new TextDecoder();
 
@@ -2137,6 +2148,14 @@ function bindingOf(e, journalFixed, fixedFacets) {
   if (journalFixed || has(e, "cal") || has(e, "recurring") || has(e, "time")) return "fix";
   if (fixedFacets && fixedFacets.size && e.tags.some(x => x.dim === "facet" && fixedFacets.has(x.val))) return "fix";
   return "flex";
+}
+// Kind of an entry (docs/next 002): an explicit #type-event, -task or -memo holds as
+// written; otherwise an entry with fixed dates (bindingOf) is an event, any other a task.
+// derived: whether the kind follows from the rules rather than from #type.
+function kindOf(e, journalFixed, fixedFacets) {
+  const t = get(e, "type");
+  if (t === "event" || t === "task" || t === "memo") return { kind: t, derived: false };
+  return { kind: bindingOf(e, journalFixed, fixedFacets) === "fix" ? "event" : "task", derived: true };
 }
 // Facets of fixed dates (architecture 5.5): an open Tag definition of a facet with #anchor-fix
 // makes the dates of all its entries fixed, without a tag in the entries themselves.
@@ -3067,6 +3086,13 @@ async function sync() {
         errors.push((j ? journalName(j) + ": " : "") + err.message); log(jl(j) + ": sync failed: " + err.message); if (!j) defaultFailed = true; if (isNetError(err)) netFailed = true;
       }
     }
+    // Projections (docs/next 002): brought up to their sources and sent in the same sync.
+    if (!syncCtl.signal.aborted && S.cfg.mode !== "local") {
+      for (const p of updateProjections()) {
+        try { await withJAsync(p, async () => { await syncOne(); await mirrorFlush(); }); }
+        catch (err) { log(jl(p) + ": projection sync failed: " + err.message); if (isNetError(err)) netFailed = true; }
+      }
+    }
     await localBackups();
     storageCheck();
     // Version 2 journals that were upgraded (architecture 8.11h): found by their pointer,
@@ -3500,7 +3526,7 @@ const PALETTE = ["#460A46", "#218380", "#FF2E00", "#FFB400", "#97EAD2", "#C490D1
 function usedValues(dim) {
   const first = new Map();
   const all = [];
-  for (const j of journals()) withJ(j, () => all.push(...parseLines(S.wc)));
+  for (const j of viewJournals()) withJ(j, () => all.push(...parseLines(S.wc)));
   for (const e of all) {
     if (has(e, "done")) continue;
     for (const t of e.tags) {
@@ -4264,7 +4290,7 @@ const MOVED_KEEP_DAYS = 30;
 // the older one becomes a tombstone.
 function healMoves() {
   const seen = new Map(); let n = 0;
-  for (const j of journals()) withJ(j, () => { for (const e of parseLines(S.wc)) if (e.id && !has(e, "done")) (seen.get(e.id) || seen.set(e.id, []).get(e.id)).push({ j, e }); });
+  for (const j of viewJournals()) withJ(j, () => { for (const e of parseLines(S.wc)) if (e.id && !has(e, "done")) (seen.get(e.id) || seen.set(e.id, []).get(e.id)).push({ j, e }); });
   // A journal and the one it was handed over to hold the same entries until the old one is
   // deleted (architecture 8.11i); they are not a move.
   const handed = new Map(extraJournals().filter(m => m.handedTo).map(m => [m.id, m.handedTo]));
@@ -4340,7 +4366,7 @@ let facetJournalsCache = null;
 function facetJournals() {
   if (!facetJournalsCache) {
     facetJournalsCache = new Map();
-    for (const j of journals()) withJ(j, () => {
+    for (const j of viewJournals()) withJ(j, () => {
       for (const e of parseLines(S.wc)) if (!has(e, "done")) for (const f of facetsOf(e)) facetJournalsCache.set(f, (facetJournalsCache.get(f) || new Set()).add(j));
     });
   }
@@ -4355,7 +4381,7 @@ function facetKeyLabel(k) { const j = keyJournal(k); return j === null ? k : key
 function facetKeys() {
   const out = [];
   for (const f of facetValues()) {
-    if (facetAmbiguous(f)) for (const j of journals()) { if (facetJournals().get(f).has(j)) out.push(f + "@" + j); }
+    if (facetAmbiguous(f)) for (const j of viewJournals()) { if (facetJournals().get(f).has(j)) out.push(f + "@" + j); }
     else out.push(f);
   }
   return out;
@@ -4506,7 +4532,7 @@ function filterLabel(dim, v) {
 function viewItems() {
   const all = [];
   const ovs = overlayMap();
-  for (const j of journals()) withJ(j, () => all.push(...parseLines(S.wc).map(e => applyOverlay(Object.assign(e, { _j: j }), j, ovs))));
+  for (const j of viewJournals()) withJ(j, () => all.push(...parseLines(S.wc).map(e => applyOverlay(Object.assign(e, { _j: j }), j, ovs))));
   return all.filter(e => !has(e, "done") && !isMeta(e) && !isMemo(e));
 }
 function valuesOf(dim) {
@@ -5100,6 +5126,102 @@ function journalFixed(j) {
 }
 
 // ---------------------------------------------------------------------------
+// Projections (docs/next 002, architecture 8.11j): a journal of its own into which the
+// owner's devices copy the entries of a source journal that meet a rule, with the same #id
+// and #rev. The rule is a private line, so recipients (guests) see neither source nor rule:
+//   Projection: <source journal id> #facet-<a> #facet-<b> #only-events #type-meta
+// ---------------------------------------------------------------------------
+
+const PROJ_RE = /^Projection:\s*([0-9a-f]{12})\s*$/;
+const jidOf = j => j || (withJ("", () => LS.getItem(K("acct"))) || "").slice(0, 12);
+const jOfId = id => journals().find(j => jidOf(j) === id);
+// The rules of journal p: [{ src, facets, events }] from its open Projection lines.
+function projRules(p) {
+  return withJ(p, () => parseLines(S.wc).filter(e => !has(e, "done") && PROJ_RE.test(e.text)).map(e => ({ src: PROJ_RE.exec(e.text)[1], facets: facetsOf(e), events: get(e, "only") === "events" })));
+}
+// Projections held here whose source is held too: { p, src (journal), rules }.
+function heldProjections() {
+  const out = [];
+  for (const p of journals()) {
+    if (!p) continue;
+    const rules = projRules(p);
+    for (const r of rules) { const src = jOfId(r.src); if (src !== undefined && src !== p) out.push({ p, src, rule: r }); }
+  }
+  return out;
+}
+// Journals shown in the views: a projection whose source is held here shows its entries
+// once, from the source (docs/next 002, "What the owner sees").
+function viewJournals() {
+  const hidden = new Set(heldProjections().map(x => x.p));
+  return journals().filter(j => !hidden.has(j));
+}
+// Whether entry e of journal src meets a rule (jFixed, fFixed: of the source).
+function meetsRule(e, rule, jFixed, fFixed) {
+  if (!e.id || has(e, "done") || has(e, "moved") || isMeta(e)) return false;
+  if (rule.facets.length && !facetsOf(e).some(f => rule.facets.includes(f))) return false;
+  return !rule.events || kindOf(e, jFixed, fFixed).kind === "event";
+}
+// The copy of e: without the note, #focus, #size, #action, topics, and links to entries
+// that are not in the projection.
+const PROJ_DROP = new Set(["focus", "rank", "size", "action", "topic", "review", "decision", "source"]);
+function projCopy(e, ids) {
+  const c = { ...e, note: "", tags: e.tags.filter(t => !PROJ_DROP.has(t.dim) && !(t.dim === "link" && !ids.has(t.val.replace(/^[a-z]+-/, ""))) && !(t.dim === "ref" && !ids.has(t.val))) };
+  return toLine(c);
+}
+// The projections of journal src that entry e goes to (for the chip "shared via").
+function projectionsOf(e, src, jFixed, fFixed) {
+  return heldProjections().filter(x => x.src === src && meetsRule(e, x.rule, jFixed, fFixed)).map(x => x.p);
+}
+// The projections an entry of journal j goes to, cached per rendering.
+let projCache = null;
+function sharedVia(e, j) {
+  if (!projCache) projCache = { held: heldProjections(), fix: new Map() };
+  const list = projCache.held.filter(x => x.src === j);
+  if (!list.length || !e.id) return [];
+  if (!projCache.fix.has(j)) projCache.fix.set(j, [journalFixed(j), withJ(j, () => fixedFacetsOf(parseLines(S.wc)))]);
+  const [jf, ff] = projCache.fix.get(j);
+  return [...new Set(list.filter(x => meetsRule(e, x.rule, jf, ff)).map(x => x.p))];
+}
+// Brings every projection held here up to its sources: writes what is missing or differs,
+// with the same #id and #rev, and closes what no longer meets the rule. Returns the
+// projections changed.
+function updateProjections() {
+  const changed = new Set(), byP = new Map();
+  for (const x of heldProjections()) {
+    if (!withJ(x.p, () => S.keys && S.keys.level === "owner")) continue;
+    (byP.get(x.p) || byP.set(x.p, []).get(x.p)).push(x);
+  }
+  for (const [p, list] of byP) {
+    const want = new Map();
+    for (const { src, rule } of list) withJ(src, () => {
+      const all = parseLines(S.snap), jFixed = journalFixed(src), fFixed = fixedFacetsOf(parseLines(S.wc));
+      for (const e of currentOf(all).values()) if (meetsRule(e, rule, jFixed, fFixed)) want.set(e.id, e);
+    });
+    const ids = new Set(want.keys());
+    withJ(p, () => {
+      const have = currentOf(parseLines(S.snap).concat(S.outbox.map(parse).filter(Boolean)));
+      const out = [];
+      for (const [id, e] of want) {
+        const line = projCopy(e, ids), h = have.get(id);
+        if (!h || toLine(h) !== line) out.push(line);
+      }
+      for (const [id, h] of have) {
+        if (ids.has(id) || has(h, "done") || isMeta(h) || PROJ_RE.test(h.text)) continue;
+        const c = parse(toLine(h)); addTag(c, "done", today()); c.rev = snow(); out.push(toLine(c));
+      }
+      if (!out.length) return;
+      const byId = new Map(out.map(l => [parse(l).id, l]));
+      const kept = S.wc.split("\n").filter(l => { const e = parse(l); return !(e && e.id && byId.has(e.id)); });
+      S.wc = kept.concat(out.filter(l => !has(parse(l), "done"))).filter(l => l.trim()).join("\n");
+      S.outbox = S.outbox.concat(out);
+      log(jl(p) + ": projection: " + out.length + " line(s) brought up to the source");
+      changed.add(p);
+    });
+  }
+  return changed;
+}
+
+// ---------------------------------------------------------------------------
 // Search (contract 24): in the client only, over text, note and tags of all journals.
 // While a query is set, the list shows every match regardless of the 30-day horizon and
 // the group limits; the facet selection and the filter tab still apply.
@@ -5144,7 +5266,7 @@ $("sline").addEventListener("change", ev => { if (ev.target.closest("[data-sdone
 function renderAgenda() {
   if (uiBusy) return;
   if (monthMode && !memoMode && !searchTerms().length) { renderMonth(); return; }
-  facetColorCache = null; facetJournalsCache = null;
+  facetColorCache = null; facetJournalsCache = null; projCache = null;
   const groups = Object.fromEntries(GROUPS.map(g => [g.key, []]));
   const t0 = today(), t1 = addDays(t0, 1), t7 = addDays(t0, 7), t30 = addDays(t0, 30);
   let beyondCount = 0;
@@ -5157,7 +5279,7 @@ function renderAgenda() {
   const nowD = new Date(), nowHM = String(nowD.getHours()).padStart(2, "0") + ":" + String(nowD.getMinutes()).padStart(2, "0");
   let hits = 0, hiddenHits = 0;
   groups.done = []; groups.memo = [];
-  for (const j of journals()) withJ(j, () => {
+  for (const j of viewJournals()) withJ(j, () => {
     const known = new Set(parseLines(S.snap).map(e => e.id + "/" + e.rev + "/" + contentKey(e)));
     const jFixed = journalFixed(j), fFixed = fixedFacetsOf(parseLines(S.wc));
     S.wc.split("\n").forEach((l, idx) => {
@@ -5266,7 +5388,7 @@ function renderAgenda() {
 // apply. Entries without a date, and flexible ones carried from earlier days, belong to
 // today only; a calendar would otherwise show commitment where there is none.
 function renderMonth() {
-  facetColorCache = null; facetJournalsCache = null;
+  facetColorCache = null; facetJournalsCache = null; projCache = null;
   const flt = filterState();
   renderFilters();
   refIndex = null;
@@ -5278,7 +5400,7 @@ function renderMonth() {
   const g0 = addDays(calMonth, -lead), g1 = addDays(g0, 41);
   const byDay = new Map();
   const put = (d, it) => { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(it); };
-  for (const j of journals()) withJ(j, () => {
+  for (const j of viewJournals()) withJ(j, () => {
     const known = new Set(parseLines(S.snap).map(e => e.id + "/" + e.rev + "/" + contentKey(e)));
     const jFixed = journalFixed(j), fFixed = fixedFacetsOf(parseLines(S.wc));
     S.wc.split("\n").forEach((l, idx) => {
@@ -5469,6 +5591,8 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     + (removableTags(e).length ? `<button class="chip plus" data-line="${idx}" data-minus="1" title="Remove a tag" aria-label="Remove a tag">−</button>` : ""));
   chips.push(`<button class="chip notebtn" data-note="${idx}" title="${e.note ? "Edit note" : "Add note"}" aria-label="${e.note ? "Edit note" : "Add note"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button></span>`);
   if (local) chips.push(`<span class="chip local">not synced</span>`);
+  // What leaves the journal through a projection (docs/next 002): dashed, like overlays.
+  for (const p of sharedVia(e, j)) chips.push(`<span class="chip ov shared" title="Copied into the projection ${esc(journalName(p))}; its recipients see it"><span class="dl">shared via</span> <b>${esc(journalName(p))}</b></span>`);
   const bar = facetColor(facetKey(get(e, "facet"), j)) || "transparent";
   // Collapsed by default: when, text, facet colour and a few state markers. Expanded: all tags.
   const key = (j ? j + ":" : "") + (e.id || "line:" + idx);
@@ -5767,7 +5891,7 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
     pop.appendChild(box);
     const list = document.createElement("div"); pop.appendChild(list);
     const all = [];
-    for (const j of journals()) withJ(j, () => { for (const e of parseLines(S.wc)) if (e.id && e.id !== self && !has(e, "done") && !DEF_RE.test(e.text) && !COMMENT_RE.test(e.text)) all.push({ e, j }); });
+    for (const j of viewJournals()) withJ(j, () => { for (const e of parseLines(S.wc)) if (e.id && e.id !== self && !has(e, "done") && !DEF_RE.test(e.text) && !COMMENT_RE.test(e.text)) all.push({ e, j }); });
     all.sort((a, b) => shownDate(a.e, t0).localeCompare(shownDate(b.e, t0)));
     const show = () => {
       const q = box.firstChild.value.trim().toLowerCase();
@@ -6899,7 +7023,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.61, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.62, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -7037,7 +7161,7 @@ let refIndex = null;
 function refTarget(id) {
   if (!refIndex) {
     refIndex = new Map();
-    for (const j of journals()) withJ(j, () => { for (const e of parseLines(S.wc)) if (e.id && !has(e, "done")) refIndex.set(e.id, { e, j }); });
+    for (const j of viewJournals()) withJ(j, () => { for (const e of parseLines(S.wc)) if (e.id && !has(e, "done")) refIndex.set(e.id, { e, j }); });
   }
   return refIndex.get(id) || null;
 }
@@ -7116,7 +7240,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.61";
+const APP_VERSION = "0.9.62";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -7529,7 +7653,7 @@ async function migrateFacets(to, chosen) {
   });
   for (const x of plan.closed) withJ(x.from, () => { S.outbox = S.outbox.concat([tombstone(x.e, to)]); });
   // 3. What refers to the facets by their journal: filter, order of the bar, the experiment.
-  facetColorCache = null; facetJournalsCache = null;
+  facetColorCache = null; facetJournalsCache = null; projCache = null;
   const f = filterState();
   for (const c of chosen) {
     const o = oldKeys.get(c.name + "|" + c.from), n = facetKey(c.name, to);
@@ -7677,6 +7801,40 @@ function setFacetColors(j, cols) {
   facetColorCache = null; render(); sync();
 }
 const JFIX = new Set();
+// The projection form of the journal dialog (docs/next 002).
+const JPROJ = new Set();
+function renderJProj() {
+  const j = jEditing, fs = [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b));
+  $("jProjFacets").innerHTML = fs.map(v => `<button type="button" data-projf="${esc(v)}" aria-pressed="${JPROJ.has(v)}"><span class="ln" style="background:${facetColor(facetKey(v, j)) || "var(--line)"}"></span><span>${esc(v)}</span></button>`).join("") || `<p class="hint">This journal has no facets.</p>`;
+  const held = heldProjections().filter(x => x.src === j).map(x => journalName(x.p));
+  $("jProjList").textContent = held.length ? "Shared via " + [...new Set(held)].join(", ") + "." : "";
+  $("jProjList").classList.toggle("hidden", !held.length);
+}
+$("jProjFacets").addEventListener("click", ev => { const b = ev.target.closest("[data-projf]"); if (!b) return; const f = b.dataset.projf; if (JPROJ.has(f)) JPROJ.delete(f); else if (JPROJ.size < 3) JPROJ.add(f); renderJProj(); });
+// Creates a projection of journal src: a new journal of the owner, with the rule as a
+// private line; the first copies follow at the next sync.
+async function createProjection(src, facets, events, name) {
+  const before = new Set(extraJournals().map(m => m.id));
+  const err = await joinJournal(newPhrase(wordLangPref()), true, name);
+  if (err) return { err };
+  const p = extraJournals().map(m => m.id).find(id => !before.has(id));
+  if (!p) return { err: "the projection was not created" };
+  const rule = "Projection: " + jidOf(src) + facets.map(f => " #facet-" + f).join("") + (events ? " #only-events" : "") + " #type-meta";
+  withJ(p, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + rule; });
+  log(jl(p) + ": projection of " + jl(src) + " created (" + (facets.join(", ") || "all facets") + (events ? ", only events" : "") + ")");
+  return { p };
+}
+$("jProjGo").onclick = () => exclusive(async () => {
+  const src = jEditing, fs = [...JPROJ], name = $("jProjName").value.trim();
+  if (!fs.length) { $("jProjMsg").textContent = "Choose at least one facet."; return; }
+  if (!name) { $("jProjMsg").textContent = "Give the projection a name."; return; }
+  const r = await createProjection(src, fs, $("jProjEvents").checked, name);
+  if (r.err) { $("jProjMsg").textContent = "Not created: " + r.err; return; }
+  $("dlgJournal").close();
+  sync();
+  openJournal(r.p);
+});
+
 function renderJFix() {
   const j = jEditing, fs = [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b));
   $("jFixFacets").innerHTML = fs.map(v => `<button type="button" data-fixf="${esc(v)}" aria-pressed="${JFIX.has(v)}"><span class="ln" style="background:${facetColor(facetKey(v, j)) || "var(--line)"}"></span><span>${esc(v)}</span><span class="anc" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16M8.5 8h7M5.5 13v1.5a6.5 6.5 0 0 0 13 0V13"/></svg></span></button>`).join("") || `<p class="hint">This journal has no facets.</p>`;
@@ -7856,6 +8014,10 @@ function openJournal(j) {
   // Facets of fixed dates (architecture 5.5): #anchor-fix on their Tag definition, chosen here
   // and written with Save.
   $("jFixRow").classList.toggle("hidden", adding || gone || readOnly(j));
+  // Projections (docs/next 002): for the owner of a journal that is not a projection itself.
+  const projOk = !adding && !gone && S.cfg.mode !== "local" && withJ(j, () => S.keys && S.keys.level === "owner") && !projRules(j).length;
+  $("jProjRow").classList.toggle("hidden", !projOk);
+  if (projOk) { JPROJ.clear(); $("jProjName").value = ""; renderJProj(); }
   JFIX.clear(); if (!adding && !gone && !readOnly(j)) { for (const f of withJ(j, () => fixedFacetsOf(parseLines(S.wc)))) JFIX.add(f); renderJFix(); }
   // Facet colours (architecture 3.4): on the Tag definition where the journal is written,
   // otherwise for this user only; chosen here and written with Save.
@@ -9485,7 +9647,7 @@ async function previewIcs(texts, names) {
   const t0 = today(), items = [], skipped = [];
   // Open entries that came from a calendar, by their #cal value.
   const byCal = new Map();
-  for (const j of journals()) withJ(j, () => S.wc.split("\n").forEach((l, i) => { const e = parse(l); if (e && !has(e, "done") && get(e, "cal")) byCal.set(get(e, "cal"), { ref: j + "|" + i, e }); }));
+  for (const j of viewJournals()) withJ(j, () => S.wc.split("\n").forEach((l, i) => { const e = parse(l); if (e && !has(e, "done") && get(e, "cal")) byCal.set(get(e, "cal"), { ref: j + "|" + i, e }); }));
   const seen = new Set();
   for (const text of texts) for (const ev of parseICS(text)) {
     const r = await icsEventToLine(ev, t0);
@@ -9644,7 +9806,7 @@ $("icsGo").onclick = () => {
   const keys = new Set(togChosen($("icsFacets")));
   const days = Number($("icsRange").value), t0 = today(), until = days ? addDays(t0, days) : "9999-12-31";
   const out = [];
-  for (const j of journals()) withJ(j, () => {
+  for (const j of viewJournals()) withJ(j, () => {
     for (const e of parseLines(S.wc)) {
       if (has(e, "done") || DEF_RE.test(e.text) || COMMENT_RE.test(e.text) || sourceOf(e) === "bot" || isMemo(e)) continue;
       if (!facetsOf(e).some(f => keys.has(facetKey(f, j)))) continue;
@@ -9711,7 +9873,7 @@ $("printGo").onclick = () => {
 // Open memos of the chosen facets, by facet, then as in the list.
 function printMemos(facets) {
   const out = [];
-  for (const j of journals()) withJ(j, () => {
+  for (const j of viewJournals()) withJ(j, () => {
     for (const l of S.wc.split("\n")) {
       const e = parse(l);
       if (!e || has(e, "done") || !isMemo(e)) continue;

@@ -985,6 +985,16 @@ The default journal is the account: its words set up a device, and it holds the 
 - Another device, which still signs in with the old words, finds the pointer at its next synchronisation and swaps the same way, with a notice. A device set up later with the old words follows likewise, as long as the former default exists.
 - Only the owner of a journal can make it the default: its private lines would otherwise be readable by everyone who shares it.
 
+### 8.11j Projections
+
+A projection shares part of a journal: a journal of its own into which the owner's devices copy the entries of a source journal that meet a rule (docs/next 002). Recipients get its guest code; they read the copies and see neither the source nor the rule.
+
+- **Rule.** A private line in the projection (8.11e), written when it is created in the journal dialog of the source (*Projection*: up to three facets, *Only events*, a name): `Projection: <source journal id> #facet-<a> … #only-events #type-meta`. Without `#only-events` every entry of the facets is taken.
+- **Kind of an entry.** An explicit `#type-event`, `#type-task` or `#type-memo` holds as written; otherwise an entry with fixed dates (5.5: `#anchor-fix`, a calendar origin, a repetition, a clock time, a facet or journal of fixed dates) is an event, any other a task (`kindOf` in the core).
+- **Copying.** At every sync, a device that holds the projection as owner and its source compares both and writes into the projection what is missing or differs, with the same `#id` and `#rev`, and closes there what no longer meets the rule (with a new revision). It compares the source as stored on the server, so only revisions with their final `#rev` are copied. Not copied: the note, `#focus`, `#size`, `#action`, `#review`, `#decision`, `#source`, topics, and links to entries that are not in the projection. Meta lines are never copied.
+- **The owner's views.** A projection whose source is held on the device is left out of the views, the facet lists and the check for entries open in two journals (`viewJournals`), so every entry shows once, from the source. An entry that a projection takes carries a dashed chip *shared via <name>*.
+- **Limits of the first step.** No allies in a projection, no mode that shares only "busy"; the projection compacts itself like any journal. The derived kind is not yet shown as a chip.
+
 ### 8.12 Bots: proposals, comments, learned rules
 
 A *bot* is a program that reads a journal and writes to it on its own, typically once a night: a language model behind the command-line or MCP client (8.6), started by cron or by the scheduler of the host that runs it. Rule-based tidying (duplicates, order, compaction) is not a bot; every client does it (8.5).

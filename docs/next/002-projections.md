@@ -1,6 +1,6 @@
 # 002 Projections
 
-- **Status:** Agreed (2026-12-05, by the owner of the project, with the decisions under *Decisions for the first step*)
+- **Status:** Implemented in 0.9.62 (agreed 2026-12-05 by the owner of the project, with the decisions under *Decisions for the first step*)
 - **Scope:** agenda
 - **Date:** 2026-12-04
 - **Related:** plan 001 (journal kinds); architecture 5.5 (date binding), 8.11c (overlays), 8.11e (private lines, guest codes), 8.11g (aggregators)
@@ -64,4 +64,13 @@ Map journals (`#journal-map`) are shared as a whole for now. Partial sharing of 
 - The projection compacts itself by the same rules as every journal.
 - No `#journal-agenda` tag (plan 001) for now: a client recognises a projection by its private `Projection:` line, so that the journal format version stays untouched until plan 009.
 - Built before plan 009: recipients only read, so the projection needs no signatures. When 009 comes, the copies are signed by the owner's device in the common write path, like every line.
+
+## Implementation notes
+
+- Copying happens at every sync rather than at the moment of writing: a device holding the projection as owner and its source compares both (`updateProjections`) and sends the result in the same sync. This covers changes from other devices and from allies of the source as well. Only revisions confirmed by the server are copied, so `#rev` is final.
+- Not copied besides the note, `#focus`, `#size`, `#action` and topics: `#review`, `#decision`, `#source`; meta lines never.
+- The owner's views, facet lists and the check for entries open in two journals leave out a projection whose source is held on the device (`viewJournals`).
+- The derived kind is not shown as a chip yet.
+- Creating: journal dialog of the source, section *Projection* (up to three facets, *Only events*, name). The guest code is given from the journal dialog of the projection, as for any journal.
+- Test: `e2e/41-projection`. Documentation: architecture 8.11j, decisions 6.15.
 
