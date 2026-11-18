@@ -38,17 +38,34 @@ var (
 )
 
 // validLine checks the form of one stored line: standard base64 whose decoded
-// length is nonce + tag + n*256 bytes, at most maxLineBytes.
-func validLine(l string) bool {
+// length is that of a journal line, nonce + tag + n*256 bytes, or of a sealed line,
+// encapsulated key + tag + n*256 bytes (architecture 8.4), at most maxLineBytes.
+func validLine(l string) bool { return lineKind(l) != lineInvalid }
+
+const (
+	lineInvalid = iota
+	lineJournal // AES-GCM under the journal's content key: 28 + n*256 bytes
+	lineSealed  // HPKE for one recipient: 48 + n*256 bytes
+)
+
+const sealedOverhead = 32 + tagBytes // encapsulated X25519 key + tag
+
+// lineKind tells the two kinds of stored line apart by their decoded size.
+func lineKind(l string) int {
 	if l == "" || len(l) > base64.StdEncoding.EncodedLen(maxLineBytes) {
-		return false
+		return lineInvalid
 	}
 	b, err := base64.StdEncoding.Strict().DecodeString(l)
-	if err != nil {
-		return false
+	if err != nil || len(b) > maxLineBytes {
+		return lineInvalid
 	}
-	n := len(b) - nonceBytes - tagBytes
-	return n >= padBlock && n%padBlock == 0 && len(b) <= maxLineBytes
+	if n := len(b) - nonceBytes - tagBytes; n >= padBlock && n%padBlock == 0 {
+		return lineJournal
+	}
+	if n := len(b) - sealedOverhead; n >= padBlock && n%padBlock == 0 {
+		return lineSealed
+	}
+	return lineInvalid
 }
 
 // parseBody splits a request body into lines and validates every one. A body

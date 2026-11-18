@@ -24,6 +24,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -208,6 +209,35 @@ func (s *server) handleJournal(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		w.Write(data)
+
+	case r.URL.Path == "/append" && r.Method == http.MethodPost && level.canJoin():
+		// A join request (architecture 8.11e): one sealed line of one block, into a
+		// journal that exists.
+		if !s.writes.allow(acc) {
+			tooMany(w, 60)
+			return
+		}
+		if !s.relay.exists(acc) {
+			http.Error(w, "no such journal", http.StatusNotFound)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+		if err != nil {
+			http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		lines, err := parseBody(body)
+		if err != nil || len(lines) != 1 || lineKind(lines[0]) != lineSealed || base64.StdEncoding.DecodedLen(len(lines[0])) > sealedOverhead+padBlock+2 {
+			http.Error(w, "a join request is one sealed line of one block", http.StatusBadRequest)
+			return
+		}
+		etag, err := s.relay.Append(acc, lines)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		w.Header().Set("ETag", etag)
+		w.WriteHeader(http.StatusNoContent)
 
 	case r.URL.Path == "/append" && r.Method == http.MethodPost,
 		r.URL.Path == "/journal" && r.Method == http.MethodPut:
@@ -471,7 +501,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	// maxLine tells clients how long a line this service accepts, so that they write longer
 	// lines only where every server of a journal takes them.
-	json.NewEncoder(w).Encode(map[string]any{"service": "ergonoi-agenda", "version": web.Version(), "maxLine": maxLineBytes})
+	json.NewEncoder(w).Encode(map[string]any{"service": "ergonoi-agenda", "version": web.Version(), "maxLine": maxLineBytes, "sealed": true})
 }
 
 // securityHeaders limits what the page may load and where it may be framed (audit S5).

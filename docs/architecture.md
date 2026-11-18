@@ -617,6 +617,7 @@ The account is identified by what a request proves; the service stores nothing f
 | ally, version 3 | `Authorization: Write3 <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R = HMAC-SHA256(W, "ergonoi-agenda/v3/read")` | reading, appending, replacing |
 | ally, version 2 | `Authorization: Write <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R` derived with the read label of version 2 | reading, appending, replacing |
 | guest | `Authorization: Read <R>` and `X-Agenda-Fingerprint: <F>` | as above | reading, including `GET /members` |
+| newcomer | `Authorization: Join <SHA-256(R)>` and `X-Agenda-Fingerprint: <F>` | as above | appending one join request: one sealed line of one block, to a journal that exists; nothing else. It carries nothing secret: fingerprint and read hash only name the account |
 
 Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes, 22 hex digits. A request for an action its level does not allow is answered `403`; a request without valid values, `401`; a version 1 token (`Bearer`) is refused. Test vectors: `W = 00 01 … 1f` gives `R = 2a0b3859…6498b4df` in version 3 and `R = 1abf8e05…13b50698` in version 2; with `D = 20 21 … 3f`, `F = 72dbb733…23f83d`, and the account of version 2 `672c022e…c890cefb` (`server/auth_test.go`, `clients/core/test/keys.test.mjs`).
 
@@ -630,7 +631,7 @@ Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes
 | `GET /backups` | `{"backups":[{"slot","time","size"}]}`: the daily copies of the journal, newest first (8.4c) |
 | `GET /backups/<n>` | the copy in place `n`, as stored |
 | `GET /members` | the member IDs (first 16 hex characters) that used the journal, each with its last use, and since when the service counts (8.4a) |
-| `GET /health` | `{"service":"ergonoi-agenda","version":"…","maxLine":16384}`, no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
+| `GET /health` | `{"service":"ergonoi-agenda","version":"…","maxLine":16384,"sealed":true}` (`sealed`: the service accepts sealed lines and join requests, from 0.9.67), no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
 | `GET /` | web application |
 
 A deleted account answers every request with `410 Gone` and `{"deleted":"<day>","restorable":…,"until":"<time>"}`, except a repeated `DELETE`, the owner's `POST /undelete`, and, once the deletion is final, the owner's first write, which starts the account anew.
@@ -639,7 +640,7 @@ Every request except `GET /health` also carries the member ID `X-Agenda-Member: 
 
 **Admission rules.** The service cannot inspect content, but it enforces the form, so that it cannot be used to store or distribute anything but journals:
 
-- every line must be valid base64 whose decoded length is `12 + 16 + n × 256` bytes, at most 16384 bytes (4096 until 0.9.59); anything else is rejected as a whole request. The service announces its limit in `/health` as `maxLine`. The clients still write at most 4096 bytes per line (8.4); longer lines are meant for previews and short files in a later journal kind, and a client writes them only to a journal whose servers all announce a `maxLine` that takes them, otherwise it says so instead of queueing lines a server will refuse;
+- every line must be valid base64 whose decoded length is `12 + 16 + n × 256` bytes (a journal line: nonce, tag, the plaintext padded to blocks of 256) or, from 0.9.67, `32 + 16 + n × 256` bytes (a sealed line for one recipient: encapsulated X25519 key, tag, padded plaintext), at most 16384 bytes (4096 until 0.9.59); the two kinds differ by their size alone; anything else is rejected as a whole request. The service announces its limit in `/health` as `maxLine`. The clients still write at most 4096 bytes per line (8.4); longer lines are meant for previews and short files in a later journal kind, and a client writes them only to a journal whose servers all announce a `maxLine` that takes them, otherwise it says so instead of queueing lines a server will refuse;
 - at most 5 MB per account (a journal of many years stays far below); the limit is a constant in the service binary, not a setting, and changing it requires rebuilding the binary;
 - pacing per journal and member: a burst of six requests (one synchronisation), then one per second; a request beyond waits for its turn (up to 10 seconds) instead of being refused, so that a client that asks too often is slowed down without errors. Whether the journal has changed is asked with its ETag (`If-None-Match`); an unchanged journal is answered with 304 and no data;
 - rate limits: 60 writes and 240 reads per account per minute, 1200 requests per IP address per minute (against abuse only: the devices of a household share one address), 10 new accounts per IP address per day (`X-Forwarded-For` is trusted only from the local reverse proxy). A refusal (429) says in `Retry-After` when to ask again; the client waits that long;

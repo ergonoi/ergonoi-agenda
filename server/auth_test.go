@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -243,5 +244,60 @@ func TestClipOwnerOnly(t *testing.T) {
 	}
 	if rec := doV2(t, h, "GET", "/clip", "Write "+j.w, own, ""); rec.Code != 404 {
 		t.Fatalf("after delete: %d", rec.Code)
+	}
+}
+
+// sealed returns a sealed line (architecture 8.4) of the given number of blocks.
+func sealed(blocks int) string {
+	b := make([]byte, sealedOverhead+blocks*padBlock)
+	for i := range b {
+		b[i] = byte(i * 7)
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+func TestSealedLineSizes(t *testing.T) {
+	if lineKind(line(1)) != lineJournal || lineKind(sealed(1)) != lineSealed || lineKind(sealed(3)) != lineSealed {
+		t.Fatal("journal and sealed lines are told apart by their size")
+	}
+	odd := base64.StdEncoding.EncodeToString(make([]byte, 40+padBlock))
+	if validLine(odd) {
+		t.Fatal("a line of neither size is invalid")
+	}
+}
+
+// A join request: Join with fingerprint and read hash appends exactly one sealed line
+// of one block to an existing journal, and can do nothing else (architecture 8.11e).
+func TestJoinRequest(t *testing.T) {
+	relay, _ := newRelay(t.TempDir())
+	h := newServer(relay, newMembers("")).mux()
+	d, _ := hex.DecodeString(token())
+	w, _ := hex.DecodeString(token())
+	r := readTokenOf(w, readLabelV3)
+	fp := map[string]string{fingerprintHeader: hex.EncodeToString(fingerprintOf(d))}
+	join := "Join " + hex.EncodeToString(sha(r))
+	if rec := doV2(t, h, "POST", "/append", join, fp, sealed(1)); rec.Code != 404 {
+		t.Fatalf("join into a journal that does not exist: %d", rec.Code)
+	}
+	if rec := doV2(t, h, "POST", "/append", "Write3 "+hex.EncodeToString(w), fp, line(1)+"\n"+sealed(2)); rec.Code != 204 {
+		t.Fatalf("an ally appends a journal line and a sealed line: %d", rec.Code)
+	}
+	if rec := doV2(t, h, "POST", "/append", join, fp, sealed(1)); rec.Code != 204 {
+		t.Fatalf("join request: %d", rec.Code)
+	}
+	for name, body := range map[string]string{"journal line": line(1), "two blocks": sealed(2), "two lines": sealed(1) + "\n" + sealed(1)} {
+		if rec := doV2(t, h, "POST", "/append", join, fp, body); rec.Code != 400 {
+			t.Fatalf("join with %s: %d", name, rec.Code)
+		}
+	}
+	if rec := doV2(t, h, "GET", "/journal", join, fp, ""); rec.Code != 403 {
+		t.Fatalf("join cannot read: %d", rec.Code)
+	}
+	if rec := doV2(t, h, "PUT", "/journal", join, map[string]string{fingerprintHeader: fp[fingerprintHeader], "If-Match": "x"}, sealed(1)); rec.Code != 403 {
+		t.Fatalf("join cannot replace: %d", rec.Code)
+	}
+	rec := doV2(t, h, "GET", "/journal", "Read "+hex.EncodeToString(r), fp, "")
+	if n := strings.Count(strings.TrimSpace(rec.Body.String()), "\n") + 1; rec.Code != 200 || n != 3 {
+		t.Fatalf("the journal holds the three lines: %d %d", rec.Code, n)
 	}
 }

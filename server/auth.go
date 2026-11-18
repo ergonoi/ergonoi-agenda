@@ -14,6 +14,11 @@ package main
 //	Authorization: Write3 <W>   + X-Agenda-Fingerprint: <F>            read and write (version 3)
 //	Authorization: Write <W>    + X-Agenda-Fingerprint: <F>            read and write (version 2)
 //	Authorization: Delete <D>   + X-Agenda-Read-Hash: <SHA-256(R)>     delete
+//	Authorization: Join <SHA-256(R)> + X-Agenda-Fingerprint: <F>       append one join request
+//
+// Join carries nothing secret: fingerprint and read hash only name the account. It lets
+// a newcomer append exactly one sealed line of one block, a join request that only the
+// owner can open (architecture 8.11e); it cannot read, replace or append anything else.
 //
 // Journals of version 2 and 3 differ only in the label with which R is derived from W;
 // both are accepted until every journal is upgraded (architecture 8.11h). The label of
@@ -45,6 +50,7 @@ const (
 	accessWrite
 	accessOwnerWrite // writing and replacing
 	accessDelete     // deleting only
+	accessJoin       // appending one sealed join request only
 )
 
 const (
@@ -120,6 +126,12 @@ func authorize(r *http.Request) (string, access) {
 			return acc, accessOwnerWrite
 		}
 		return acc, accessWrite
+	case "Join":
+		fp, ok := hexN(r.Header.Get(fingerprintHeader), fingerprintBytes)
+		if !ok {
+			return "", accessNone
+		}
+		return accountID(fp, v), accessJoin
 	case "Delete":
 		rh, ok := hex32(r.Header.Get(readHashHeader))
 		if !ok {
@@ -136,3 +148,4 @@ func (a access) canRead() bool {
 func (a access) canWrite() bool   { return a == accessWrite || a == accessOwnerWrite }
 func (a access) canReplace() bool { return a == accessOwnerWrite }
 func (a access) canDelete() bool  { return a == accessDelete }
+func (a access) canJoin() bool    { return a == accessJoin }

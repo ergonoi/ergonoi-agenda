@@ -286,7 +286,7 @@ func TestHealth(t *testing.T) {
 		t.Fatalf("health: %d %v", rec.Code, rec.Header())
 	}
 	var v map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || v["service"] != "ergonoi-agenda" || v["version"] == "" || v["maxLine"] != float64(maxLineBytes) {
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || v["service"] != "ergonoi-agenda" || v["version"] == "" || v["maxLine"] != float64(maxLineBytes) || v["sealed"] != true {
 		t.Fatalf("health body: %q", rec.Body.String())
 	}
 	if rec := do(t, h, "POST", "/health", "", "", nil); rec.Code != 405 {
