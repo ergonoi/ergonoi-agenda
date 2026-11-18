@@ -18,4 +18,6 @@ Auch reiner Text lässt sich so importieren: ein Eintrag je Zeile, eingefügt od
 
 ## Die Journaldatei
 
-*Export journal file* im Dialog eines Journals lädt die verschlüsselte Datei des Journals herunter. Mit seinen Wörtern lässt sie sich in jedem Browser mit *Open a local journal file* öffnen, ohne Server. Sie ist zugleich eine Sicherung, die nur du lesen kannst.
+*Export journal file* im Dialog eines Journals, für das Standardjournal auch in *Settings*, lädt das Journal herunter. Standardmäßig ist die Datei verschlüsselt: Mit seinen Wörtern lässt sie sich in jedem Browser mit *Open a local journal file* öffnen, ohne Server, und sie ist eine Sicherung, die nur du lesen kannst.
+
+Mit *Export unencrypted as plain text* entsteht eine `.txt`-Datei, die jeder lesen kann, der sie bekommt. Bewahre sie sicher auf: Verlierst du deine Wörter, legst du ein neues Konto an und holst die Datei mit *Import entries* herein. Einträge, Facetten und Farben sind sofort wieder da; geteilten Journalen trittst du mit neuen Codes wieder bei.

@@ -43,13 +43,13 @@
     --veil:rgba(255,255,255,.92);
     --side:#F8F7F7; --mist:#E8E6E6;
     /* #focus-off: text of entries out of focus (architecture 4.5) */
-    --offc:#E0E0E0;
+    --offc:#C0C0C0;
     --danger:#FF2E00;
   }
   @media (prefers-color-scheme: dark) { :root {
     --bg:#1A1A1A; --hover:#242424; --fg:#F0F0F0; --fg2:#A8A4A4; --muted:#8A8686;
     --line:rgba(255,255,255,.18); --rule:rgba(255,255,255,.35); --amethyst:#C490D1; --mist:#2E2E2E;
-    --offc:#393939; --danger:#FF5A3A;
+    --offc:#454545; --danger:#FF5A3A;
   } }
   * { box-sizing:border-box; }
   /* Behind dialogs and sheets: a white veil, no grey. */
@@ -395,7 +395,8 @@
   .bklist .bk { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; }
   .bklist .bkb { display:flex; gap:4px; flex:none; }
   .jr.undo .meta { color:var(--scarlet); }
-  #status .dot.filled, #hdot.filled .dot { box-shadow:0 0 0 2.5px var(--blue); }
+  /* The ring of a filled clipboard stands off the dot, with the ground showing between them. */
+  #status .dot.filled, #hdot.filled .dot { box-shadow:none; outline:2px solid var(--blue); outline-offset:2.5px; }
   #status.over, #hdot.over { outline:2px dashed var(--teal); outline-offset:2px; }
 
   /* The clipboard (contract 32): grey when empty, Teal with a light fill when it holds something. */
@@ -449,7 +450,9 @@
   #dlgLog { max-width:960px; }
   #dlgLog #logView { display:block; min-height:0; height:calc(20 * 1.45em + 14px); max-height:calc(100dvh - 210px); margin:10px 0 0; padding:6px 8px; font-size:12px; line-height:1.45; white-space:pre; overflow:auto; border:.5px solid var(--line); border-radius:4px; }
   /* The dot hangs to the left of the status text, so that wrapped lines align with the text, not with the dot. */
-  #status .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--muted); margin:0 6px 0 -16px; vertical-align:-1px; }
+  #status .dot { display:inline-block; flex:none; width:10px; height:10px; border-radius:50%; background:var(--muted); margin:0 10px 0 -16px; }
+  /* The dot on the centre line of the text beside it. */
+  #status > span:first-child { display:inline-flex; align-items:center; }
   #status .dot.ok { background:var(--teal); } #status .dot.pending { background:var(--amber); }
   main { max-width:720px; margin:0 auto; padding:0 0 80px; overflow-x:hidden; }
   #add { display:flex; gap:6px; padding:14px 16px; border-bottom:.5px solid var(--line); }
@@ -1099,7 +1102,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.63</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.64</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1131,7 +1134,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.63</span>
+    <span class="ver">v0.9.64</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -1333,6 +1336,11 @@
       </div>
       <label class="check" id="jTypeRow"><input type="checkbox" id="jType"><span>Fixed dates by default — for birthdays, holidays and the like: entries keep their dates and pass without asking, also for everyone who shares the journal. An entry's own #anchor still decides for that entry; more entries can be added as usual.</span></label>
         <div class="btnrow"><button type="button" class="sec" id="jMig">Pass facets</button><button type="button" class="sec" id="jExport">Export journal file</button></div>
+        <div id="jExportBox" class="hidden" style="margin-top:12px">
+          <p class="hint" style="margin:0">The journal is downloaded encrypted (<code>.enc</code>); it can only be read with the account phrase.</p>
+          <label class="check"><input type="checkbox" id="jExportPlain"><span>Export unencrypted as plain text (<code>.txt</code>) — readable by anyone who gets the file</span></label>
+          <div class="btnrow"><button type="button" class="ghost" id="jExportCancel">Cancel</button><button type="button" class="primary" id="jExportDownload">Download</button></div>
+        </div>
       <div id="jBkRow">
         <label>Backups</label>
         <div id="jBkList" class="bklist"></div>
@@ -2280,12 +2288,19 @@ function occurrences(e, from, to) {
 
 function makeSnow(machine) {
   let last = 0n, seq = 0n;
-  return () => {
+  const gen = () => {
     let ms = BigInt(Date.now()) - EPOCH;
     if (ms <= last) { ms = last; seq = (seq + 1n) & 0xFFFn; if (seq === 0n) ms += 1n; } else seq = 0n;
     last = ms;
     return ((ms << 22n) | (BigInt(machine) << 12n) | seq).toString().padStart(19, "0");
   };
+  // A hybrid logical clock (spec 4.11): after seeing a Snowflake, every new one is higher,
+  // whatever the device's clock says, so a change always beats the state it was made on.
+  gen.seen = s => {
+    let t; try { t = BigInt(s) >> 22n; } catch { return; }
+    if (t >= last) { last = t + 1n; seq = 0n; }
+  };
+  return gen;
 }
 
 // ---------------------------------------------------------------------------
@@ -2619,7 +2634,33 @@ function machineId() {
   }
   return machine;
 }
-const snow = makeSnow(machineId());
+const snowGen = makeSnow(machineId());
+// Every new #id and #rev is higher than every revision of the journal it is written into
+// (architecture 4.11), so that a change made on a device whose clock runs behind still
+// counts. The highest revision of the working copy and of the last state of the target is
+// read again whenever one of them has changed.
+let snowSeen = { wc: null, snap: null, max: 0n };
+const snowNoticed = new Set();
+function snow() {
+  if (typeof S !== "undefined" && S && typeof S.wc === "string" && (S.wc !== snowSeen.wc || S.snap !== snowSeen.snap)) {
+    let max = 0n;
+    for (const text of [S.wc, typeof S.snap === "string" ? S.snap : ""])
+      for (const m of text.matchAll(/#rev-(\d{1,19})\b/g)) { const v = BigInt(m[1]); if (v > max) max = v; }
+    snowSeen = { wc: S.wc, snap: S.snap, max };
+    if (max) {
+      snowGen.seen(max);
+      // Told once per journal (architecture 4.11): a revision dated ahead of this device's clock.
+      const ahead = snowTime(max.toString()).getTime() - Date.now();
+      if (ahead > 5 * 60e3 && typeof CUR !== "undefined" && !snowNoticed.has(CUR)) {
+        snowNoticed.add(CUR);
+        const m = Math.round(ahead / 60e3), span = m < 120 ? m + " minutes" : m < 2880 ? Math.round(m / 60) + " hours" : Math.round(m / 1440) + " days";
+        const msg = "The journal " + journalName(CUR) + " holds a change dated " + span + " ahead of this device's clock. New changes are dated after it, so that they count; if this device's clock is wrong, set it.";
+        if (!hasNotice(msg)) { addNotice(msg); try { renderNotices(); } catch {} }
+      }
+    }
+  }
+  return snowGen();
+}
 // Id and revision for a line written past the working copy (the pointers of 8.11h and
 // 8.11i): every line carries both, meta lines included.
 const idRev = () => { const id = snow(); return " #id-" + id + " #rev-" + id; };
@@ -2756,6 +2797,8 @@ function derive(assign) {
       out.push(e);
     } else {
       const base = known.get(e.id + "/" + e.rev);
+      // A line of another account, pasted from a plain-text export: dropped (architecture 8.6).
+      if (base === undefined && accountBound(rawLine)) continue;
       if (base === undefined || base !== contentKey(e)) {
         if (assign) e.rev = snow();
         out.push(e);
@@ -3629,6 +3672,11 @@ const KEY_RE = /^Journal key:\s*([0-9a-f]{12})\s+(own|joined)\s+(.+)$/;
 // A code as it is kept: words normalised, a guest code as it is (its letters' case counts).
 const normCode = c => codeKind(c) === "guest" ? c.trim() : normPhrase(c);
 function isKeyLine(l) { const e = parse(l); return !!(e && KEY_RE.test(e.text)); }
+// Lines bound to the account a journal belongs to (architecture 8.6, 8.11e): its identity and
+// version, key lines, upgrade pointers and handover lines. A plain-text export leaves them
+// out; brought into another journal by import or the text view, they are dropped.
+const ACCOUNT_LINE_RE = /^Journal (id|version|upgraded|upgraded for allies|handover|handed over):/;
+function accountBound(l) { const e = parse(l); return !!e && (KEY_RE.test(e.text) || ACCOUNT_LINE_RE.test(e.text)); }
 function visibleWc(j) { return withJ(j, () => S.wc.split("\n").filter(l => !isKeyLine(l)).join("\n")); }
 // Open key lines of the default journal by journal id.
 // How much a code opens: phrase 3, ally code 2, guest code 1.
@@ -7060,7 +7108,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.63, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.64, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -7277,7 +7325,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.63";
+const APP_VERSION = "0.9.64";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -7370,8 +7418,9 @@ async function exportJournal(asPlain) {
   try {
     // Built from the local copy, so it also works when the server is unreachable or gone.
     if (asPlain) {
-      // Key lines of other journals are not written out in clear (architecture 8.11a).
-      const plain = S.snap.split("\n").concat(S.outbox).filter(l => l.trim() && !isKeyLine(l)).join("\n") + "\n";
+      // Every line the user can read, unchanged, except the lines bound to this account
+      // (architecture 8.6); lines that cannot be decrypted are not in S.snap.
+      const plain = S.snap.split("\n").concat(S.outbox).filter(l => l.trim() && !accountBound(l)).join("\n") + "\n";
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([plain], { type: "text/plain;charset=utf-8" }));
       a.download = base + ".txt";
@@ -8183,7 +8232,13 @@ for (const [btn, kind, label] of [["jShowAlly", "ally", "Ally code: may read and
     box.dataset.kind = kind; box.textContent = code; box.title = label; box.classList.remove("hidden");
     $("jQrBox").classList.add("hidden"); toggleQr($("jQrBox"), code);
   };
-$("jExport").onclick = () => withJAsync(jEditing, () => exportJournal(false));
+// The same choice as in Settings (architecture 8.6): encrypted by default, plain text on request.
+$("jExport").onclick = () => { $("jExportPlain").checked = false; $("jExportBox").classList.toggle("hidden"); };
+$("jExportCancel").onclick = () => $("jExportBox").classList.add("hidden");
+$("jExportDownload").onclick = async () => {
+  $("jExportBox").classList.add("hidden");
+  await withJAsync(jEditing, () => exportJournal($("jExportPlain").checked));
+};
 $("jScan").onclick = () => scanQr(p => { $("jPhrase").value = p; $("jNewHint").style.display = "none"; $("jMsg").textContent = { phrase: "Phrase", ally: "Ally code", guest: "Guest code" }[codeKind(p)] + " read from the QR code."; });
 $("jMissingRestore").onclick = async () => {
   try { await restoreMissing(jEditing); $("jMissing").classList.add("hidden"); $("jMsg").textContent = "Restored."; }
@@ -9681,17 +9736,20 @@ function analyseImport(text) {
     for (const l of S.wc.split("\n")) { const e = parse(l); if (e) present.add(contentKey(e)); }
   });
   const keep = [], dup = [], bad = [];
-  for (const raw of text.replace(/\r/g, "").split("\n")) {
-    if (!raw.trim()) continue;
-    const e = parse(raw);
-    if (!e) { bad.push(raw.trim()); continue; }
-    if (!has(e, "date")) addTag(e, "date", today());
-    validate(e);
+  // A plain-text export (architecture 8.6): lines with #id and #rev are taken over as they are,
+  // the current version of each entry once; lines bound to the old account are dropped.
+  const rows = text.replace(/\r/g, "").split("\n").filter(l => l.trim() && !accountBound(l));
+  const parsed = rows.map(parse), cur = currentOf(parsed.filter(e => e && e.id && e.rev));
+  rows.forEach((raw, i) => {
+    const e = parsed[i];
+    if (!e) { bad.push(raw.trim()); return; }
+    if (e.id && e.rev) { if (cur.get(e.id) !== e) return; }
+    else { if (!has(e, "date") && !isMeta(e) && !isMemo(e)) addTag(e, "date", today()); validate(e); }
     const k = contentKey(e);
-    if (present.has(k)) { dup.push(e); continue; }
+    if (present.has(k)) { dup.push(e); return; }
     present.add(k);
     keep.push(e);
-  }
+  });
   return { keep, dup, bad };
 }
 

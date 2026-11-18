@@ -18,4 +18,6 @@ Plain text can be imported the same way: one entry per line, pasted or from a fi
 
 ## The journal file
 
-*Export journal file* in a journal's dialog downloads the encrypted file of the journal. With its words it can be opened in any browser with *Open a local journal file*, without a server. It is also a backup that only you can read.
+*Export journal file* in a journal's dialog, or in *Settings* for the default journal, downloads the journal. By default the file is encrypted: with its words it can be opened in any browser with *Open a local journal file*, without a server, and it is a backup that only you can read.
+
+Tick *Export unencrypted as plain text* for a `.txt` file that anyone can read who gets it. Keep it in a safe place: if you lose your words, create a new account and bring the file in with *Import entries*. The entries, facets and colours are back at once; journals shared with others are joined again with new codes.

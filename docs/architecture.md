@@ -320,6 +320,7 @@ Unique, chronologically sortable item identity. 64-bit Snowflake: 41 bits millis
 - Assigned by the system at ingestion, never by an LLM.
 - Stable for the lifetime of the item; it never changes and therefore permanently encodes the item's creation time.
 - Identical `#id` across entries means: same item, different versions (Section 6).
+- The generator is a hybrid logical clock: a new Snowflake is higher than every `#rev` in the journal it is written into, whatever the device's clock says (the milliseconds of the highest `#rev` plus one, if that is later than the clock). A change made on a device whose clock runs behind therefore still beats the state it was made on. If the highest `#rev` of a journal is more than five minutes ahead of the device's clock, the client says so once per journal and session, with the advice to set the clock.
 
 ### 4.12 `#rev-<snowflake>`
 
@@ -812,7 +813,7 @@ Which further journals belong to an account is part of the account, not of a bro
 - **Removing** a journal (*Remove from my journals*) closes its key line and its alias line; every client of the account then removes it. The journal stays on the server.
 - **Owner.** `own` marks a journal the user created (*Create a new journal*); `joined`, one added with someone else's words. Only for `own` is *Delete on server* offered. Whoever shares a journal holds the same keys and could delete it as well; the rule is kept by the client and cannot be enforced by the service, which does not know who created a journal (`decisions.md`, 5). Journals added before roles existed are `joined`; the user can mark them as their own.
 - **Deleted by the owner.** The service answers a deleted journal with an empty file. A client holding a `joined` journal that had content and now comes back empty marks it as deleted by its owner, stops syncing it and keeps the last state for export; it does not send to it again, so it does not create the journal anew. Before sending to a `joined` journal, the client fetches it first for this check. A journal that never had content cannot be told apart from a deleted one.
-- **Not shown.** Key lines are hidden in the text view and the manual edit (where they are kept unchanged on save) and are left out of the plain-text export; the encrypted export contains them. They carry `#type-meta` and need no facet, like the other meta lines.
+- **Not shown.** Key lines are hidden in the text view and the manual edit (where they are kept unchanged on save) and are left out of the plain-text export; the encrypted export contains them. The plain-text export leaves out every line bound to the account: `Journal id`, `Journal version`, key lines, the upgrade pointers `Journal upgraded: …` and `Journal upgraded for allies: …`, and the handover lines `Journal handover: …` and `Journal handed over: …` (8.11i). Lines that cannot be decrypted are not in it either. They carry `#type-meta` and need no facet, like the other meta lines.
 - **Consequence.** Whoever knows the phrase of the default journal can read the phrases of all journals of the account, including those others have entrusted to the user; hiding the key lines in the client does not protect them. 8.11e removes this by keeping them in private lines that only the user's devices can read.
 
 ### 8.11e Private lines, ally codes, read-only access and deletion by the owner
@@ -856,7 +857,7 @@ account = SHA-256( F ‖ SHA-256(R) )
 | Compaction, taking up lines without id (6.4) | yes | yes | no | server (`W`) |
 | *Pass facets*: into the journal / out of it (8.11d) | yes / yes | yes / yes | no / no | client |
 | See who uses the journal (8.4a) | yes | yes | yes | server (`R`) |
-| Export the journal file (encrypted) | yes | yes | yes | server (`R`) |
+| Export the journal file (encrypted or plain text) | yes | yes | yes | server (`R`) |
 | Show the phrase | yes | no | no | holds it or not |
 | Show the ally code | yes | yes | no | holds it or not |
 | Show the guest code | yes | yes | yes | holds it or not |
@@ -1011,6 +1012,7 @@ A *bot* is a program that reads a journal and writes to it on its own, typically
 Many people keep appointments in several calendars (work, private, a provider such as Proton) that do not share data with each other. The agenda can be the common place for all of them: calendar files can be read in and written out by every client, and the service plays no part, so no administrator's block on calendar subscriptions affects it.
 
 - **Import** (implemented, web client): one or several `.ics` files, or pasted calendar text. Each `VEVENT` becomes an entry: `SUMMARY` (with `LOCATION` in brackets) as text, `DTSTART`/`DTEND` as date or two dates and time or span in local time (`TZID` zones are converted, unknown zone names such as Windows names are read as local time), `RRULE` as `#recurring` where the grammar can express it exactly (daily; weekly with weekdays; every second week on one weekday as `biweekly`; monthly with days of month; yearly), otherwise imported once with `#review-needed`. Not imported: cancelled events, changed single occurrences of a series (`RECURRENCE-ID`), events in the past, series that have ended. Each entry gets `#cal-<hash>` (4.10d); a repeated import updates text, dates, time and repetition of the entry with the same hash and leaves its facet and other tags alone. The facet is chosen in the preview, for all entries or per entry.
+- **Journal file.** *Settings → Export journal file* (default journal) and *Export journal file* in a journal's dialog download the journal from the local copy, so it works without a server. Encrypted (`.enc`) is the default; a checkbox, unticked each time the box opens, gives plain text (`.txt`) with every line the user can read, unchanged, without the lines bound to the account (8.11e, *Not shown*). *Import entries* takes the lines of such a file over as they are: lines with `#id` and `#rev` keep their `#id`, the current version of each entry once, without a date added; lines bound to another account are dropped. The text view drops such lines as well when they are pasted. A user who keeps a plain-text export and loses the words starts a new account and imports the file; connections to others are made again with new codes.
 - **Export** (implemented, web client): open entries of the selected facets within a period, as one `.ics` file (`UID` from `#id`, timed events in UTC, entries without a clock time as whole-day events, `#recurring` as `RRULE`, facet and topic as `CATEGORIES`). Bot proposals, definitions and comments are not exported. The file is plain text.
 
 ---

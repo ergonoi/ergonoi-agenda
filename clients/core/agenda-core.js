@@ -663,12 +663,19 @@ function occurrences(e, from, to) {
 
 function makeSnow(machine) {
   let last = 0n, seq = 0n;
-  return () => {
+  const gen = () => {
     let ms = BigInt(Date.now()) - EPOCH;
     if (ms <= last) { ms = last; seq = (seq + 1n) & 0xFFFn; if (seq === 0n) ms += 1n; } else seq = 0n;
     last = ms;
     return ((ms << 22n) | (BigInt(machine) << 12n) | seq).toString().padStart(19, "0");
   };
+  // A hybrid logical clock (spec 4.11): after seeing a Snowflake, every new one is higher,
+  // whatever the device's clock says, so a change always beats the state it was made on.
+  gen.seen = s => {
+    let t; try { t = BigInt(s) >> 22n; } catch { return; }
+    if (t >= last) { last = t + 1n; seq = 0n; }
+  };
+  return gen;
 }
 
 // ---------------------------------------------------------------------------
