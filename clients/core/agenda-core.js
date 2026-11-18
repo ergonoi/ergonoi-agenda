@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["facet","date","time","recurring","skip","rank","size","action","type","anchor","color","topic","done","moved","review","source","ref","decision","cal","id","rev"];
+const DIM_ORDER = ["facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","moved","review","source","link","decision","cal","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -77,6 +77,7 @@ function parse(raw) {
   while (i > 0 && tokens[i - 1].length > 1 && tokens[i - 1].startsWith("#")) i--;
   if (i === 0) return null;
   const e = { text: tokens.slice(0, i).join(" "), note: sp ? sp[1] : "", tags: [], id: "", rev: "" };
+  let oldFocus = null;
   for (const tok of tokens.slice(i)) {
     const body = tok.slice(1), dash = body.indexOf("-");
     const dim = dash > 0 ? body.slice(0, dash).toLowerCase() : body.toLowerCase();
@@ -85,9 +86,14 @@ function parse(raw) {
       const n = normSnowflake(val);
       if (n) { e[dim] = n; continue; }
     }
+    // The former forms (journals of version 2) are read as the present ones (retag).
+    if (dim === "rank" && /^(high|medium|low)$/i.test(val)) { oldFocus = oldFocus || { dim: "focus", val: val.toLowerCase() }; continue; }
+    if (dim === "ref" && /^\d{19}$/.test(val)) { e.tags.push({ dim: "link", val: "refer-" + val.toLowerCase() }); continue; }
     e.tags.push({ dim, val: val.toLowerCase() });
   }
   if (e.rev && !e.id) e.rev = "";
+  // Both forms in one line: the present one holds.
+  if (oldFocus && !e.tags.some(t => t.dim === "focus")) e.tags.push(oldFocus);
   e.tags.sort((a, b) => (DIM_RANK[a.dim] ?? 99) - (DIM_RANK[b.dim] ?? 99));
   return e;
 }
@@ -99,6 +105,51 @@ const has = (e, dim) => e.tags.some(t => t.dim === dim);
 const contentKey = e => [e.text, ...(e.note ? ["{{" + encodeNote(e.note) + "}}"] : []), ...e.tags.map(t => "#" + t.dim + (t.val ? "-" + t.val : ""))].join(" ");
 
 const toLine = e => contentKey(e) + (e.id ? " #id-" + e.id : "") + (e.rev ? " #rev-" + e.rev : "");
+
+// The entry a line refers to (#link-refer-<id>, formerly #ref-<id>), or "".
+const referOf = e => { const t = e.tags.find(t => t.dim === "link" && t.val.startsWith("refer-")); return t ? t.val.slice(6) : ""; };
+
+// Forms of tags by journal version (architecture 4.5, 4.10b, 8.11h). Version 3 writes
+// #focus-<level> and #link-refer-<id>; version 2 keeps the former #rank-<level> and
+// #ref-<id>, so that older clients of its allies understand what they read. retag(line,
+// true) brings a line to the present form, retag(line, false) to the former one; only
+// the trailing tags and the hidden tags of a View line change, nothing else of the line.
+// #focus-off has no former form and stays as it is.
+const VIEW_HIDE_RE = /^(View: [^|]+? \| on [^|]*? \| hide )(.*)$/;
+function retag(line, present) {
+  const sp = splitNote(line);
+  const tail = sp ? sp[2] : line, head = sp ? line.slice(0, line.length - tail.length) : "";
+  const toks = tail.split(" ").filter(Boolean);
+  let i = toks.length;
+  while (i > 0 && toks[i - 1].length > 1 && toks[i - 1].startsWith("#")) i--;
+  if (!sp && i === 0) return line; // no text: not an entry
+  const lead = toks.slice(0, i), run = toks.slice(i);
+  let changed = false;
+  const hasFocus = run.some(t => /^#focus-/i.test(t));
+  const out = [];
+  for (const t of run) {
+    let u = t;
+    if (present) {
+      if (/^#rank-(high|medium|low)$/i.test(t)) { if (hasFocus) { changed = true; continue; } u = "#focus-" + t.slice(6); }
+      else if (/^#ref-\d{19}$/.test(t)) u = "#link-refer-" + t.slice(5);
+    } else {
+      if (/^#focus-(high|medium|low)$/i.test(t)) u = "#rank-" + t.slice(7);
+      else if (/^#link-refer-/i.test(t)) u = "#ref-" + t.slice(12);
+    }
+    if (u !== t) changed = true;
+    out.push(u);
+  }
+  let text = lead.join(" ");
+  if (!sp) {
+    const m = VIEW_HIDE_RE.exec(text);
+    if (m) {
+      const hide = present ? m[2].replace(/(^| )rank:/g, "$1focus:") : m[2].replace(/(^| )focus:(high|medium|low)\b/g, "$1rank:$2");
+      if (hide !== m[2]) { text = m[1] + hide; changed = true; }
+    }
+  }
+  if (!changed) return line;
+  return sp ? head + (out.length ? " " + out.join(" ") : "") : [text, ...out].join(" ");
+}
 
 function addTag(e, dim, val) {
   e.tags = e.tags.filter(t => t.dim !== dim);
@@ -152,12 +203,13 @@ function checkTag(dim, v) {
       || /^monthly(-([1-9]|[12]\d|3[01]))+$/.test(v);
     case "facet": return RE_FACET.test(v);
     case "topic": return RE_TOPIC.test(v);
-    case "rank": return ["high", "medium", "low"].includes(v);
+    case "focus": return ["high", "medium", "low", "off"].includes(v);
     case "size": return ["s", "m", "l"].includes(v);
     case "action": return ["required", "now", "waiting", "idle"].includes(v);
     case "review": return v === "needed";
     case "source": return ["human", "bot", "mixed"].includes(v);
-    case "ref": return /^\d{19}$/.test(v);
+    // The kinds of link (architecture 4.10b); so far only refer, one-sided by definition.
+    case "link": return /^refer-\d{19}$/.test(v);
     case "decision": return ["accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
     // Kind of entry (architecture 3.2); "fix" and "flex" are the older spelling of #anchor.
@@ -414,7 +466,7 @@ const VOCAB = {
   action: ["required", "now", "waiting", "idle"],
   type: ["event", "task", "memo"],
   anchor: ["fix", "flex"],
-  rank: ["high", "medium", "low"],
+  focus: ["high", "medium", "low", "off"],
   size: ["s", "m", "l"],
   recurring: ["daily", "weekly", "biweekly", "monthly", "yearly", "mon", "tue", "wed", "thu", "fri", "sat", "sun", "mon-tue-wed-thu-fri"],
 };
@@ -500,9 +552,11 @@ const FAR_DATE = "3000-12-31";
 const isMeta = e => get(e, "type") === "meta" || DEF_RE.test(e.text);
 const isMemo = e => get(e, "type") === "memo" || (get(e, "date") === FAR_DATE && !isMeta(e));
 // Brings a line to the present spelling, or returns it unchanged:
+// #rank-<level> and #ref-<id> become #focus-<level> and #link-refer-<id> (retag);
 // #type-fix/-flex become #anchor-fix/-flex; meta lines and memos lose the far date and
 // carry their kind instead.
 function migrateLine(line) {
+  line = retag(line, true); // #rank, #ref become #focus, #link-refer
   const e = parse(line);
   if (!e) return line;
   let n = 0;
@@ -915,7 +969,7 @@ function entriesToICS(entries, name, now = new Date()) {
 }
 
 export {
-  BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, toLine, addTag,
+  BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
   validDate, checkTag, validate, TAG_MAX, facetsOf, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
   TE, TD, b64, unb64, hex, PHRASE_WORDS, PAD, MAX_LINE, NONCE, GCM_TAG, LINE_TEXT_MAX, lineFits,

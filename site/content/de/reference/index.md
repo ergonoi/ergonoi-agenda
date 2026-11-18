@@ -12,7 +12,7 @@
 | `#time-…` | Uhrzeit, Zeitspanne oder Dauer | `08:00`, `09:00-15:00`, `45m`, `1h30m` |
 | `#recurring-…` | Wiederholung | `daily`, `weekly`, `mon-wed`, `tue-thu`, `monthly-1-15`, `yearly` |
 | `#anchor-…` | an seinen Tag gebunden, oder mitwandernd bis erledigt | `fix`, `flex` |
-| `#rank-…` | Wichtigkeit | `high`, `medium`, `low` |
+| `#focus-…` | Aufmerksamkeit; `off` zeigt einen Eintrag grau | `high`, `medium`, `low`, `off` |
 | `#size-…` | Aufwand | `s`, `m`, `l` |
 | `#action-…` | Zustand | `required`, `now`, `waiting`, `idle` |
 | `#type-…` | Art der Zeile | `memo`, `meta` |
@@ -27,7 +27,9 @@
 | `#skip-…` | ein einzelnes Vorkommen einer Serie, das ausgelassen wird |
 | `#moved-…` | bleibt zurück, wo ein Eintrag in ein anderes Journal verschoben wurde |
 | `#review-…` | etwas zu prüfen, etwa ein Wert, der sich nicht lesen ließ |
-| `#ref-…` | ein Verweis auf einen anderen Eintrag |
+| `#link-refer-…` | ein Verweis auf einen anderen Eintrag |
+
+Journale der Version 2 behalten die früheren Formen `#rank-…` und `#ref-…` und kennen kein `#focus-off`. Die App liest beide Formen und schreibt die des Journals; das Upgrade auf Version 3 bringt ein Journal in die heutigen Formen.
 
 ## Zeilen über das Journal
 

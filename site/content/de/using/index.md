@@ -19,7 +19,7 @@ Tags tippt man selten selbst. Du schreibst den Text, tippst auf *Add* und wähls
 | `#time-…` | Uhrzeit, Zeitspanne oder Dauer | `#time-08:00`, `#time-09:00-15:00`, `#time-45m` |
 | `#recurring-…` | Wiederholung | `#recurring-daily`, `#recurring-tue-thu`, `#recurring-monthly-1-15` |
 | `#topic-…` | Thema, quer zu den Facetten | `#topic-taxes` |
-| `#rank-…` | Wichtigkeit | `high`, `medium`, `low` |
+| `#focus-…` | Aufmerksamkeit; `off` zeigt einen Eintrag grau | `high`, `medium`, `low`, `off` |
 | `#size-…` | Aufwand | `s`, `m`, `l` |
 | `#action-…` | Zustand | `required`, `now`, `waiting`, `idle` |
 | `#done-…` | an diesem Tag abgeschlossen | `#done-2026-11-20` |

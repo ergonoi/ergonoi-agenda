@@ -74,11 +74,11 @@ func testServer(t *testing.T) (*server, http.Handler) {
 }
 
 func TestLineFormat(t *testing.T) {
-	if !validLine(line(1)) || !validLine(line(15)) {
+	if !validLine(line(1)) || !validLine(line(15)) || !validLine(line(63)) {
 		t.Fatal("valid lines rejected")
 	}
-	if validLine(line(16)) {
-		t.Fatal("line above 4096 bytes accepted")
+	if validLine(line(64)) {
+		t.Fatal("line above 16384 bytes accepted")
 	}
 	b := make([]byte, nonceBytes+tagBytes+100)
 	if validLine(base64.StdEncoding.EncodeToString(b)) {
@@ -285,8 +285,8 @@ func TestHealth(t *testing.T) {
 	if rec.Code != 200 || rec.Header().Get("Access-Control-Allow-Origin") != "*" || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("health: %d %v", rec.Code, rec.Header())
 	}
-	var v map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || v["service"] != "ergonoi-agenda" || v["version"] == "" {
+	var v map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil || v["service"] != "ergonoi-agenda" || v["version"] == "" || v["maxLine"] != float64(maxLineBytes) {
 		t.Fatalf("health body: %q", rec.Body.String())
 	}
 	if rec := do(t, h, "POST", "/health", "", "", nil); rec.Code != 405 {

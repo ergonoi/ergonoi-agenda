@@ -26,6 +26,8 @@ type Access struct {
 	Keys
 	Open   func(file string) (plain []string, unread int)
 	KeyFor func(line string) ([]byte, error) // nil: this code can only read
+	// Version of the journal (2 or 3); lines are written in its tag forms (Retag).
+	Version int
 }
 
 // Tool describes one of the programs.
@@ -180,6 +182,11 @@ func (t Tool) Run(argv []string) int {
 		return fail(ExitError, fmt.Errorf("%s is empty, or the code opens no journal there; nothing done", src))
 	}
 
+	// A journal of a newer format is only read (architecture 2.5): this program would
+	// write forms that clients of that format no longer expect.
+	if v := JournalVersion(plain); (editing || adding) && v != "" && CmpVersion(v, FormatVersion) > 0 {
+		return fail(ExitError, fmt.Errorf("%s is of journal version %s; this %s writes up to %s, update it; nothing written", src, v, t.Name, FormatVersion))
+	}
 	if editing {
 		return t.edit(store, acc, plain, src, o)
 	}
@@ -231,6 +238,9 @@ func (t Tool) add(store source, acc Access, plain, lines []string, src string, o
 		if id := tagVal(l, "id"); id != "" {
 			ids[id] = true
 		}
+	}
+	for i, l := range lines {
+		lines[i] = Retag(l, acc.Version != 2)
 	}
 	stripped := 0
 	if o.stripIDs {

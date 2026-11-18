@@ -9,7 +9,7 @@ const phrase = await newAccount(D, svc.url);
 const data = [
   "School #facet-family #date-2026-11-28 #time-08:00 #recurring-weekly",
   "Athletics #facet-family #date-2026-11-28 #time-17:30-19:00",
-  "Send the invoice to the joinery #facet-work #date-2026-11-26 #rank-high",
+  "Send the invoice to the joinery #facet-work #date-2026-11-26 #focus-high",
   "Climbing #facet-family #date-2026-11-29 #time-17:30",
   "Reading rehearsal #facet-school #date-2026-11-29",
   "Review the offer #facet-work #date-2026-11-30 #time-10:00",

@@ -36,7 +36,7 @@ export default async function ({ b }) {
   await p.type("#pop .row input", "Musik"); await sleep(200);
   await p.evaluate(() => [...document.querySelectorAll("#pop .opt")].find(o => o.textContent.startsWith("Musik SA")).click()); await sleep(600);
   const refline = await p.evaluate(() => S.wc.split("\n").find(l => l.startsWith("Noten heraussuchen")));
-  check(/#ref-\d{19}/.test(refline), "ref tag written");
+  check(/#link-refer-\d{19}/.test(refline), "reference tag written");
   check(await p.evaluate(() => [...document.querySelectorAll("#agenda .item")].find(x => x.textContent.includes("Noten heraussuchen")).textContent.includes("ref:Musik SA")), "ref chip shows the target's text");
   // closing Johann's entry closes the overlay
   await p.evaluate(j => { withJ(j, () => { S.wc = S.wc.split("\n").map(l => l.startsWith("Musik SA") ? l.replace(" #id-", " #done-2026-11-15 #id-") : l).join("\n"); }); sync(); }, jj); await sleep(3000);

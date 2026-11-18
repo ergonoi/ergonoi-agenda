@@ -329,6 +329,8 @@
   #sline button.sshow { margin-left:6px; min-height:28px; padding:0 10px; vertical-align:middle; }
   /* Closed entries found by the search stay usable: a note can be read, a tag changed, and removing #done reopens them. */
   .item.isdone { opacity:.55; }
+  /* #focus-off: still shown, out of focus (architecture 4.5) */
+  .item.off .text, .item.off .when, .item.off .marks, .item.off .marks .mk, #agenda .item.off .when.onlywide, #agenda .item.off .when .d { color:var(--muted); }
   section[data-g="past"] .item .text { color:var(--fg2); }
   section[data-g="past"] .item.overdue .when { color:var(--fg2); } /* calmer than an overdue task */
   #viewSettings { padding:4px 16px 40px; }
@@ -1087,7 +1089,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.58</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.60</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1119,7 +1121,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.58</span>
+    <span class="ver">v0.9.60</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -1608,7 +1610,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["facet","date","time","recurring","skip","rank","size","action","type","anchor","color","topic","done","moved","review","source","ref","decision","cal","id","rev"];
+const DIM_ORDER = ["facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","moved","review","source","link","decision","cal","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -1662,6 +1664,7 @@ function parse(raw) {
   while (i > 0 && tokens[i - 1].length > 1 && tokens[i - 1].startsWith("#")) i--;
   if (i === 0) return null;
   const e = { text: tokens.slice(0, i).join(" "), note: sp ? sp[1] : "", tags: [], id: "", rev: "" };
+  let oldFocus = null;
   for (const tok of tokens.slice(i)) {
     const body = tok.slice(1), dash = body.indexOf("-");
     const dim = dash > 0 ? body.slice(0, dash).toLowerCase() : body.toLowerCase();
@@ -1670,9 +1673,14 @@ function parse(raw) {
       const n = normSnowflake(val);
       if (n) { e[dim] = n; continue; }
     }
+    // The former forms (journals of version 2) are read as the present ones (retag).
+    if (dim === "rank" && /^(high|medium|low)$/i.test(val)) { oldFocus = oldFocus || { dim: "focus", val: val.toLowerCase() }; continue; }
+    if (dim === "ref" && /^\d{19}$/.test(val)) { e.tags.push({ dim: "link", val: "refer-" + val.toLowerCase() }); continue; }
     e.tags.push({ dim, val: val.toLowerCase() });
   }
   if (e.rev && !e.id) e.rev = "";
+  // Both forms in one line: the present one holds.
+  if (oldFocus && !e.tags.some(t => t.dim === "focus")) e.tags.push(oldFocus);
   e.tags.sort((a, b) => (DIM_RANK[a.dim] ?? 99) - (DIM_RANK[b.dim] ?? 99));
   return e;
 }
@@ -1684,6 +1692,51 @@ const has = (e, dim) => e.tags.some(t => t.dim === dim);
 const contentKey = e => [e.text, ...(e.note ? ["{{" + encodeNote(e.note) + "}}"] : []), ...e.tags.map(t => "#" + t.dim + (t.val ? "-" + t.val : ""))].join(" ");
 
 const toLine = e => contentKey(e) + (e.id ? " #id-" + e.id : "") + (e.rev ? " #rev-" + e.rev : "");
+
+// The entry a line refers to (#link-refer-<id>, formerly #ref-<id>), or "".
+const referOf = e => { const t = e.tags.find(t => t.dim === "link" && t.val.startsWith("refer-")); return t ? t.val.slice(6) : ""; };
+
+// Forms of tags by journal version (architecture 4.5, 4.10b, 8.11h). Version 3 writes
+// #focus-<level> and #link-refer-<id>; version 2 keeps the former #rank-<level> and
+// #ref-<id>, so that older clients of its allies understand what they read. retag(line,
+// true) brings a line to the present form, retag(line, false) to the former one; only
+// the trailing tags and the hidden tags of a View line change, nothing else of the line.
+// #focus-off has no former form and stays as it is.
+const VIEW_HIDE_RE = /^(View: [^|]+? \| on [^|]*? \| hide )(.*)$/;
+function retag(line, present) {
+  const sp = splitNote(line);
+  const tail = sp ? sp[2] : line, head = sp ? line.slice(0, line.length - tail.length) : "";
+  const toks = tail.split(" ").filter(Boolean);
+  let i = toks.length;
+  while (i > 0 && toks[i - 1].length > 1 && toks[i - 1].startsWith("#")) i--;
+  if (!sp && i === 0) return line; // no text: not an entry
+  const lead = toks.slice(0, i), run = toks.slice(i);
+  let changed = false;
+  const hasFocus = run.some(t => /^#focus-/i.test(t));
+  const out = [];
+  for (const t of run) {
+    let u = t;
+    if (present) {
+      if (/^#rank-(high|medium|low)$/i.test(t)) { if (hasFocus) { changed = true; continue; } u = "#focus-" + t.slice(6); }
+      else if (/^#ref-\d{19}$/.test(t)) u = "#link-refer-" + t.slice(5);
+    } else {
+      if (/^#focus-(high|medium|low)$/i.test(t)) u = "#rank-" + t.slice(7);
+      else if (/^#link-refer-/i.test(t)) u = "#ref-" + t.slice(12);
+    }
+    if (u !== t) changed = true;
+    out.push(u);
+  }
+  let text = lead.join(" ");
+  if (!sp) {
+    const m = VIEW_HIDE_RE.exec(text);
+    if (m) {
+      const hide = present ? m[2].replace(/(^| )rank:/g, "$1focus:") : m[2].replace(/(^| )focus:(high|medium|low)\b/g, "$1rank:$2");
+      if (hide !== m[2]) { text = m[1] + hide; changed = true; }
+    }
+  }
+  if (!changed) return line;
+  return sp ? head + (out.length ? " " + out.join(" ") : "") : [text, ...out].join(" ");
+}
 
 function addTag(e, dim, val) {
   e.tags = e.tags.filter(t => t.dim !== dim);
@@ -1737,12 +1790,13 @@ function checkTag(dim, v) {
       || /^monthly(-([1-9]|[12]\d|3[01]))+$/.test(v);
     case "facet": return RE_FACET.test(v);
     case "topic": return RE_TOPIC.test(v);
-    case "rank": return ["high", "medium", "low"].includes(v);
+    case "focus": return ["high", "medium", "low", "off"].includes(v);
     case "size": return ["s", "m", "l"].includes(v);
     case "action": return ["required", "now", "waiting", "idle"].includes(v);
     case "review": return v === "needed";
     case "source": return ["human", "bot", "mixed"].includes(v);
-    case "ref": return /^\d{19}$/.test(v);
+    // The kinds of link (architecture 4.10b); so far only refer, one-sided by definition.
+    case "link": return /^refer-\d{19}$/.test(v);
     case "decision": return ["accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
     // Kind of entry (architecture 3.2); "fix" and "flex" are the older spelling of #anchor.
@@ -1999,7 +2053,7 @@ const VOCAB = {
   action: ["required", "now", "waiting", "idle"],
   type: ["event", "task", "memo"],
   anchor: ["fix", "flex"],
-  rank: ["high", "medium", "low"],
+  focus: ["high", "medium", "low", "off"],
   size: ["s", "m", "l"],
   recurring: ["daily", "weekly", "biweekly", "monthly", "yearly", "mon", "tue", "wed", "thu", "fri", "sat", "sun", "mon-tue-wed-thu-fri"],
 };
@@ -2085,9 +2139,11 @@ const FAR_DATE = "3000-12-31";
 const isMeta = e => get(e, "type") === "meta" || DEF_RE.test(e.text);
 const isMemo = e => get(e, "type") === "memo" || (get(e, "date") === FAR_DATE && !isMeta(e));
 // Brings a line to the present spelling, or returns it unchanged:
+// #rank-<level> and #ref-<id> become #focus-<level> and #link-refer-<id> (retag);
 // #type-fix/-flex become #anchor-fix/-flex; meta lines and memos lose the far date and
 // carry their kind instead.
 function migrateLine(line) {
+  line = retag(line, true); // #rank, #ref become #focus, #link-refer
   const e = parse(line);
   if (!e) return line;
   let n = 0;
@@ -2524,6 +2580,9 @@ function machineId() {
   return machine;
 }
 const snow = makeSnow(machineId());
+// Id and revision for a line written past the working copy (the pointers of 8.11h and
+// 8.11i): every line carries both, meta lines included.
+const idRev = () => { const id = snow(); return " #id-" + id + " #rev-" + id; };
 
 
 // ---------------------------------------------------------------------------
@@ -2576,6 +2635,9 @@ const S = {
   set missing(v) { LS.setItem(K("missing"), JSON.stringify(v)); },
   get quarantine() { return JSON.parse(LS.getItem(K("quarantine")) || "[]"); },
   set quarantine(v) { LS.setItem(K("quarantine"), JSON.stringify(v)); },
+  // Former forms (#rank, #ref) found in a journal of version 3; its owner rewrites it.
+  get oldForms() { return LS.getItem(K("oldForms")) === "1"; },
+  set oldForms(v) { if (v) LS.setItem(K("oldForms"), "1"); else LS.removeItem(K("oldForms")); },
   get lastCompact() { return LS.getItem(K("lastCompact")) || ""; },
   set lastCompact(v) { LS.setItem(K("lastCompact"), v); },
   get gone() { return LS.getItem(K("gone")) === "1"; },
@@ -2693,6 +2755,9 @@ const isPrivate = text => PRIVATE_RE.test((parse(text) || { text: "" }).text);
 // A line longer than one encrypted line holds (LINE_TEXT_MAX) cannot be stored; the outbox
 // moves it to the quarantine with a notice, here it is logged.
 async function encryptLine(text) {
+  // The forms of the journal's version (architecture 8.11h): #focus and #link-refer in
+  // version 3, #rank and #ref in version 2, whatever form the line came in.
+  text = retag(text, S.keys.v !== KEY_V2);
   const pk = isPrivate(text) ? await privKey() : null;
   const c = await encryptWith(pk || await key(), text);
   if (!c) log("line too long to store: " + TE.encode(text).length + " bytes");
@@ -2824,7 +2889,11 @@ async function fetchJournal() {
     return;
   }
   if (S.gone) { S.gone = false; dropNotice("gone:" + CUR); log(jl(CUR) + ": has content on the server again"); }
-  const { plain, broken } = await decryptFile(res.text);
+  const dec = await decryptFile(res.text), broken = dec.broken;
+  // Lines are kept in the present forms (#focus, #link-refer). A journal of version 3 that
+  // still holds former ones (upgraded by 0.9.55 to 0.9.59) is rewritten by its owner.
+  const plain = dec.plain.map(l => retag(l, true));
+  S.oldForms = S.keys.v === KEY_V3 && plain.some((l, i) => l !== dec.plain[i]);
   // Identical versions may be stored more than once (random nonces); keep one.
   const seen = new Set(), lines = [];
   for (const l of plain) {
@@ -2997,6 +3066,7 @@ async function syncOne() {
   // version 3, or whose key lines hold codes of version 3, by clients from V3_FORMAT.
   ensureVersion(V2_FORMAT);
   if (S.keys.v === KEY_V3 || parseLines(S.wc).some(e => { const m = !has(e, "done") && KEY_RE.exec(e.text); return m && /^[gh]3\./.test(m[3].trim()); })) ensureVersion(V3_FORMAT);
+  if (S.keys.v === KEY_V3) ensureVersion(FOCUS_FORMAT);
   {
     // 1. Derive outgoing lines; lines without text are quarantined locally.
     const { raw } = derive(true);
@@ -3049,7 +3119,8 @@ async function syncOne() {
     else rebuildWorkingCopy();
     writePendingName();
     ensureJournalId();
-    await maybeCompact();
+    if (S.oldForms && canReplace(S.keys) && !S.outbox.length && await maybeCompact(true)) log(jl(CUR) + ": former forms (#rank, #ref) rewritten as #focus, #link-refer");
+    else await maybeCompact();
   }
 }
 // The identity of a journal (architecture 8.11f): "Journal id: <uuid>", kept through
@@ -4201,7 +4272,7 @@ function facetColor(k) {
   }
   return facetColorCache.get(k) || facetColorCache.get(keyName(k)) || "";
 }
-const ADDABLE = ["date", "time", "recurring", "facet", "type", "anchor", "rank", "size", "action", "topic", "ref"];
+const ADDABLE = ["date", "time", "recurring", "facet", "type", "anchor", "focus", "size", "action", "topic", "link"];
 
 
 let uiBusy = false;
@@ -4247,15 +4318,15 @@ function updateLine(ref, fn, to) {
 
 
 const hasClock = e => /^\d\d:\d\d/.test(get(e, "time"));
-const RANK_ORDER = { high: 0, medium: 1, "": 1, low: 2 };
+const FOCUS_ORDER = { high: 0, medium: 1, "": 1, low: 2, off: 3 };
 // Fallback order within a group (docs/contract 18): recurring items without a
 // clock time, then items with a clock time by date and time, then the rest by
-// action:now, rank (missing rank counts as medium), date.
+// action:now, focus (missing focus counts as medium, off comes last), date.
 function orderKey(it) {
   const e = it.e, clock = hasClock(e);
   const cls = has(e, "recurring") && !clock ? 0 : clock ? 1 : 2;
   if (cls === 1) return [cls, it.d + " " + get(e, "time").slice(0, 5)];
-  return [cls, (get(e, "action") === "now" ? "0" : "1") + (RANK_ORDER[get(e, "rank")] ?? 1) + it.d + (e.id || "z")];
+  return [cls, (get(e, "action") === "now" ? "0" : "1") + (FOCUS_ORDER[get(e, "focus")] ?? 1) + it.d + (e.id || "z")];
 }
 
 // Groups, limits and horizon (docs/contract 18). Items with a clock time do not count
@@ -4277,7 +4348,7 @@ let showBeyond = false;
 // The empty value "" stands for "without this tag".
 // ---------------------------------------------------------------------------
 
-const FILTER_DIMS = ["topic", "action", "rank", "size", "time", "recurring"];
+const FILTER_DIMS = ["topic", "action", "focus", "size", "time", "recurring"];
 function filterState() {
   // A view left as it was chosen stands for itself: its filter is derived anew, so that facets
   // of journals loaded after the choice follow the view instead of showing up as changes.
@@ -4287,6 +4358,7 @@ function filterState() {
   f = f || {};
   f.facet = f.facet || [];
   f.off = f.off || {};
+  if (f.off.rank) { f.off.focus = f.off.focus || f.off.rank; delete f.off.rank; } // stored before 0.9.60
   for (const d of FILTER_DIMS) f.off[d] = f.off[d] || [];
   return f;
 }
@@ -4434,7 +4506,7 @@ function fuSetOn(on) {
 // Views and the facet panel (contract 23). A view is a named filter: the facets switched on
 // and the other tags hidden. Views are lines of the default journal, so that they apply on
 // all devices of the account:
-//   View: Workshop | on workshop@ admin@ | hide rank:low #type-meta
+//   View: Workshop | on workshop@ admin@ | hide focus:low #type-meta
 // A facet is written as name@journal id ("" for the default journal), "-" stands for
 // "without facet", "*" for all facets. Facets that appear later are off in a view with a
 // list. Which view is active is kept per device.
@@ -4472,7 +4544,7 @@ function viewLines() {
     ls.forEach((l, idx) => {
       const e = parse(l); if (!e || has(e, "done")) return;
       const m = VIEW_RE.exec(e.text); if (!m) return;
-      const on = m[2].trim().split(/\s+/).filter(Boolean), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean);
+      const on = m[2].trim().split(/\s+/).filter(Boolean), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean).map(h => h.replace(/^rank:/, "focus:")); // rank: is the former form (version 2)
       out.push({ idx, name: m[1].trim(), on, hide });
     });
     // The order the user gave (contract 23): the View order line; views it does not name follow.
@@ -5251,8 +5323,8 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
       const all = t.ov === "journal";
       return `<button class="chip ov" data-line="${idx}" data-ov="${all ? "journal" : "entry"}" data-dim="${esc(t.dim)}" data-val="${esc(t.val)}" title="${all ? "Only you see this tag; you gave it to every entry of this journal" : "Only you see this tag"}">${c ? `<span class="sw" style="background:${c}"></span>` : ""}${esc(t.dim)}:<b>${esc(t.val)}</b></button>`;
     }
-    if (t.dim === "ref") {
-      const r = refTarget(t.val);
+    if (t.dim === "link" && t.val.startsWith("refer-")) {
+      const r = refTarget(t.val.slice(6));
       return `<button class="chip" data-line="${idx}" data-ti="${ti}" data-ref="1" title="${r ? esc(r.e.text) : "not found"}">ref:<b>${esc(r ? (r.e.text.length > 24 ? r.e.text.slice(0, 23) + "…" : r.e.text) : "not found")}</b></button>`;
     }
     const cls = t.dim === "action" && t.val === "now" ? "now" : t.dim === "review" ? "review" : "";
@@ -5288,10 +5360,10 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
   // A flexible entry carried from an earlier day counts as now (shown, not written).
   if (get(e, "action") === "now" || (carried && !get(e, "action"))) marks.push(`<span class="mk now">now</span>`);
   else if (get(e, "action")) marks.push(`<span class="mk">${esc(get(e, "action"))}</span>`);
-  if (get(e, "rank") === "high") marks.push(`<span class="mk">high</span>`);
+  if (get(e, "focus") === "high") marks.push(`<span class="mk">high</span>`);
   if (has(e, "review")) marks.push(`<span class="mk review">review</span>`);
   if (local) marks.push(`<span class="mk review">not synced</span>`);
-  return `<div class="item${overdue ? " overdue" : ""}${open ? " open" : ""}${closed ? " isdone" : ""}"${ro ? ' data-ro="1"' : ""}${snapId && !ro ? ` data-reopen="${esc(j)}|${esc(snapId)}"` : ""} data-line="${idx}" data-key="${esc(key)}" style="border-left-color:${bar}">
+  return `<div class="item${overdue ? " overdue" : ""}${get(e, "focus") === "off" ? " off" : ""}${open ? " open" : ""}${closed ? " isdone" : ""}"${ro ? ' data-ro="1"' : ""}${snapId && !ro ? ` data-reopen="${esc(j)}|${esc(snapId)}"` : ""} data-line="${idx}" data-key="${esc(key)}" style="border-left-color:${bar}">
     <div class="swipehint">← done / reschedule</div>
     <div class="when${implied && !time ? " onlywide" : ""}">${whenHtml}</div>
     <div class="body"><div class="text" data-line="${idx}">${esc(e.text)}${get(e, "recurring") ? `<span class="recic" title="Recurring: ${esc(get(e, "recurring"))}" aria-label="Recurring"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg></span>` : ""}${get(e, "anchor") === "fix" ? `<span class="recic" title="Fixed date" aria-label="Fixed date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16M8.5 8h7M5.5 13v1.5a6.5 6.5 0 0 0 13 0V13"/></svg></span>` : ""}${e.note ? `<button class="noteic" data-note="${idx}" title="Note" aria-label="Note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button>` : ""}${j ? `<span class="jtag">${esc(journalName(j))}</span>` : ""}</div>
@@ -5567,8 +5639,10 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
       "daily, weekly, biweekly, monthly, yearly; weekdays joined by hyphens (mon-wed); monthly with days (monthly-1-15).");
     for (const v of VOCAB.recurring) opt(pop, v, () => pick(v), v === cur ? "cur" : "");
   } else if (VOCAB[dim]) {
-    for (const v of VOCAB[dim]) opt(pop, v, () => pick(v), v === cur ? "cur" : "");
-  } else if (dim === "ref") {
+    // focus:off has no former form; journals of version 2 do not offer it (architecture 4.5).
+    const v2 = dim === "focus" && withJ(ref ? lineRef(ref).j : CUR, () => (S.keys || {}).v) === KEY_V2;
+    for (const v of VOCAB[dim]) if (!(v2 && v === "off")) opt(pop, v, () => pick(v), v === cur ? "cur" : "");
+  } else if (dim === "link") {
     // Choose the entry this one refers to, from the open entries of all journals.
     const self = ref ? (entryAt(ref) || {}).id : "";
     const box = document.createElement("div"); box.className = "row";
@@ -5582,7 +5656,7 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
       const q = box.firstChild.value.trim().toLowerCase();
       list.innerHTML = "";
       const hits = all.filter(x => !q || x.e.text.toLowerCase().includes(q)).slice(0, 20);
-      for (const x of hits) opt(list, x.e.text + " · " + fmtDate(shownDate(x.e, t0)) + (x.j ? " · " + journalName(x.j) : ""), () => pick(x.e.id), x.e.id === cur ? "cur" : "");
+      for (const x of hits) opt(list, x.e.text + " · " + fmtDate(shownDate(x.e, t0)) + (x.j ? " · " + journalName(x.j) : ""), () => pick("refer-" + x.e.id), "refer-" + x.e.id === cur ? "cur" : "");
       if (!hits.length) { const n = document.createElement("div"); n.className = "hint"; n.style.padding = "8px 12px"; n.textContent = "No matching entry."; list.appendChild(n); }
     };
     box.firstChild.addEventListener("input", show);
@@ -5605,7 +5679,7 @@ function onChipClick(btn) {
     const j = lineRef(idx).j;
     openPop(btn, pop => {
       for (const t of removableTags(e)) {
-        const label = t.dim === "ref" ? "ref: " + ((refTarget(t.val) || {}).e?.text || t.val) : t.dim + ": " + (t.val || "") + (t.ov ? " (only you)" : "");
+        const label = t.dim === "link" && t.val.startsWith("refer-") ? "reference: " + ((refTarget(t.val.slice(6)) || {}).e?.text || t.val.slice(6)) : t.dim + ": " + (t.val || "") + (t.ov ? " (only you)" : "");
         opt(pop, label, () => {
           if (t.ov) removeOverlayTag(j, e.id, t.dim, t.val);
           else updateLine(idx, x => { const i = x.tags.findIndex(u => u.dim === t.dim && u.val === t.val); if (i >= 0) x.tags.splice(i, 1); });
@@ -5627,7 +5701,7 @@ function onChipClick(btn) {
       // a second date makes a span, up to three facets and three topics.
       const dims = ADDABLE.filter(d => !has(e, d) || (d === "date" && nDates === 1) || (TAG_MAX[d] && d !== "date" && count(d) < TAG_MAX[d]));
       if (!dims.length) { const n = document.createElement("div"); n.className = "hint"; n.style.padding = "8px 12px"; n.textContent = "All tag types are set."; pop.appendChild(n); }
-      const dimLabel = d => d === "date" && nDates === 1 ? (has(e, "recurring") ? "date (end of series or of each occurrence)" : "date (end of span)") : (d === "facet" || d === "topic") && count(d) ? "another " + d : d === "ref" ? "reference to an entry" : d;
+      const dimLabel = d => d === "date" && nDates === 1 ? (has(e, "recurring") ? "date (end of series or of each occurrence)" : "date (end of span)") : (d === "facet" || d === "topic") && count(d) ? "another " + d : d === "link" ? "reference to an entry" : d;
       for (const d of dims) opt(pop, dimLabel(d), () => {
         if (pop.classList.contains("sheet")) {
           // Phones: same height, a way back to the kinds of tags.
@@ -5672,13 +5746,13 @@ function onChipClick(btn) {
   if (btn.dataset.ref !== undefined) {
     const ti = Number(btn.dataset.ti), tag = e.tags[ti];
     openPop(btn, pop => {
-      opt(pop, "Go to the original", () => { closePop(); goToEntry(tag.val); });
+      opt(pop, "Go to the original", () => { closePop(); goToEntry(tag.val.slice(6)); });
       opt(pop, "Change reference", () => {
         while (pop.children.length > 1) pop.removeChild(pop.lastChild);
-        valueMenu(pop, "ref", tag.val, v => updateLine(idx, x => { x.tags[ti] = { dim: "ref", val: v }; }), null, idx);
+        valueMenu(pop, "link", tag.val, v => updateLine(idx, x => { x.tags[ti] = { dim: "link", val: v }; }), null, idx);
       });
       sep(pop); opt(pop, "Remove tag", () => { updateLine(idx, x => { x.tags.splice(ti, 1); }); closePop(); }, "danger");
-    }, "ref");
+    }, "reference");
     return;
   }
   const ti = Number(btn.dataset.ti), tag = e.tags[ti];
@@ -5770,7 +5844,7 @@ function rescheduleOccurrence(idx, target) {
   one.tags = one.tags.filter(t => !["recurring", "skip", "date", "id", "rev", "done"].includes(t.dim));
   one.tags.push({ dim: "date", val: target });
   if (!has(one, "anchor")) one.tags.push({ dim: "anchor", val: "fix" });
-  if (e.id) one.tags.push({ dim: "ref", val: e.id });
+  if (e.id) one.tags.push({ dim: "link", val: "refer-" + e.id });
   delete one.id; delete one.rev;
   one.tags.sort((x, y) => (DIM_RANK[x.dim] ?? 99) - (DIM_RANK[y.dim] ?? 99));
   const { j } = lineRef(idx);
@@ -6691,7 +6765,7 @@ $("btnLogSave").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.58, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.60, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -6824,7 +6898,7 @@ function cleanOverlays() {
   if (n) log("closed " + n + " overlay(s) of entries that are gone");
 }
 
-// References (#ref-<id>): an entry points to another one, e.g. a preparation to its appointment.
+// References (#link-refer-<id>, formerly #ref-<id>): an entry points to another one, e.g. a preparation to its appointment.
 let refIndex = null;
 function refTarget(id) {
   if (!refIndex) {
@@ -6908,7 +6982,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.58";
+const APP_VERSION = "0.9.60";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -6917,6 +6991,7 @@ const VORDER_FORMAT = "0.9.52"; // View order lines (older clients would show th
 const COLOR_FORMAT = "0.9.44"; // #color on Tag definitions and Facet colour lines (older clients would show the latter as entries)
 const V2_FORMAT = "0.6.0"; // journals of version 2 (architecture 8.11e)
 const V3_FORMAT = "0.9.55"; // journals of version 3, and journals holding their codes (architecture 8.11h)
+const FOCUS_FORMAT = "0.9.60"; // journals of version 3: #focus and #link-refer instead of #rank and #ref (architecture 4.5, 4.10b)
 const VERSION_RE = /^Journal version:\s*(\d+\.\d+\.\d+)\s*$/;
 function cmpVersion(a, b) { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
 // Highest version declared by the open version lines of the current journal ("" if none).
@@ -7942,7 +8017,7 @@ async function upgradeJournalSteps(j) {
   withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Journal upgraded: " + guestCodeOf(keys) + " #type-meta"; });
   await withJAsync(j, syncOne);
   if (!upgradePointer(j)) throw new Error("the pointer could not be written to the old journal; the new one is kept");
-  const ap = await encryptWith(await allyPointerKey(src.keys), "Journal upgraded for allies: " + await allyCodeOf(phrase, "", KEY_V3) + " #type-meta");
+  const ap = await encryptWith(await allyPointerKey(src.keys), "Journal upgraded for allies: " + await allyCodeOf(phrase, "", KEY_V3) + " #type-meta" + idRev());
   await withJAsync(j, () => backend().append([ap]));
   if (j) {
     writeKeyLine(id, "own", phrase);
@@ -8063,7 +8138,7 @@ async function takeOver(code, asDefault, name = "") {
     const lines = withJ(oldId, () => S.snap.split("\n").filter(l => l.trim() && !skip.test((parse(l) || { text: l }).text)));
     await copyInto(target, lines);
     // The confirmation, readable only by the owner who handed the journal over.
-    const c = await encryptWith(await importEncKey(secret), "Journal handed over: " + await allyCodeOf(phrase) + " #type-meta");
+    const c = await encryptWith(await importEncKey(secret), "Journal handed over: " + await allyCodeOf(phrase) + " #type-meta" + idRev());
     await withJAsync(oldId, () => backend().append([c]));
   } catch (err) { undo(); throw err; }
   if (!asDefault) { writeKeyLine(nid, "own", phrase); if (name) setJournalAlias(nid, name); }

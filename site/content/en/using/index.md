@@ -19,7 +19,7 @@ You rarely type tags yourself. Write the text, tap *Add*, choose the facet; date
 | `#time-…` | a time, a span or a duration | `#time-08:00`, `#time-09:00-15:00`, `#time-45m` |
 | `#recurring-…` | repetition | `#recurring-daily`, `#recurring-tue-thu`, `#recurring-monthly-1-15` |
 | `#topic-…` | subject, across facets | `#topic-taxes` |
-| `#rank-…` | importance | `high`, `medium`, `low` |
+| `#focus-…` | attention; `off` keeps an entry in grey | `high`, `medium`, `low`, `off` |
 | `#size-…` | effort | `s`, `m`, `l` |
 | `#action-…` | state | `required`, `now`, `waiting`, `idle` |
 | `#done-…` | closed on this day | `#done-2026-11-20` |

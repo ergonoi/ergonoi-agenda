@@ -54,12 +54,12 @@ function demoSeed() {
   if (localStorage.getItem("demo.seeded")) return;
   localStorage.setItem("demo.seeded", "1");
   const seed = [
-    `Quote for the kitchen renovation #date-${demoIso(-1)} #facet-work #rank-high #size-l #action-now #topic-quotes`,
+    `Quote for the kitchen renovation #date-${demoIso(-1)} #facet-work #focus-high #size-l #action-now #topic-quotes`,
     `Morning walk #date-${demoIso(-3)} #recurring-daily #facet-self`,
     `Training #date-${demoIso(0)} #time-11:55-13:15 #facet-self`,
     `Call the plumber #date-${demoIso(0)} #facet-self #action-required`,
     `Follow up on the supplier offer #date-${demoIso(0)} #facet-work #action-waiting`,
-    `Renew library books #date-${demoIso(0)} #facet-family #rank-low`,
+    `Renew library books #date-${demoIso(0)} #facet-family #focus-low`,
     `Sort tax documents #date-${demoIso(0)} #facet-self #topic-taxes`,
     `Order printer paper #date-${demoIso(0)} #facet-work`,
     `Plan the school trip packing list #date-${demoIso(0)} #facet-family`,

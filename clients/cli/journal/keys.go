@@ -174,7 +174,7 @@ func IsPrivate(line string) bool {
 // AccessOf is what a code opens in a journal: a guest only reads; private lines are
 // written by the owner alone, with the private key.
 func AccessOf(kv KeysV) Access {
-	a := Access{Keys: kv.Keys, Open: func(f string) ([]string, int) { return OpenKeys(kv, f) }}
+	a := Access{Keys: kv.Keys, Version: kv.Version, Open: func(f string) ([]string, int) { return OpenKeys(kv, f) }}
 	if kv.Level != Guest {
 		a.KeyFor = func(l string) ([]byte, error) {
 			if !IsPrivate(l) {

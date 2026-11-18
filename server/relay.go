@@ -24,7 +24,7 @@ const (
 	maxClipBytes = 4<<20 + 64<<10
 	// clipTTL is how long a clipboard item stays; the file's modification time is its age.
 	clipTTL      = 24 * time.Hour
-	maxLineBytes = 4096 // decoded size of one encrypted line
+	maxLineBytes = 16384 // decoded size of one encrypted line (4096 until 0.9.59); announced in /health
 	nonceBytes   = 12
 	tagBytes     = 16
 	padBlock     = 256

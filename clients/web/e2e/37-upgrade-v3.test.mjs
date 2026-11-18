@@ -13,6 +13,8 @@ async function accountV2(p, url) {
 }
 const syncs = async (p, n = 2) => { for (let i = 0; i < n; i++) { await p.evaluate(() => sync()); await settled(p); await sleep(400); } };
 const texts = (p, j) => p.evaluate(j => withJ(j, () => [...currentOf(parseLines(S.snap + "\n" + S.wc)).values()].filter(e => !has(e, "done")).map(e => e.text)), j);
+// The decrypted lines as stored on the server, before the client brings them to the present forms.
+const stored = (p, j) => p.evaluate(j => withJAsync(j, async () => (await decryptFile((await backend().get("")).text)).plain), j);
 const level = (p, j) => p.evaluate(j => withJ(j, () => S.keys ? "v" + S.keys.v + " " + S.keys.level : ""), j);
 
 export default async function ({ svc, b }) {
@@ -32,6 +34,13 @@ export default async function ({ svc, b }) {
   });
   await syncs(A);
   check(shared.guest.startsWith("g1."), "the guest code of version 2 starts with g1.");
+
+  // Version 2 keeps the former forms (#rank, #ref), whatever form the client uses.
+  await A.evaluate(id => { withJ(id, () => { const e = parseLines(S.wc).find(e => e.text === "Shared entry"); S.wc += "\nImportant #facet-team #focus-high\nPreparation #facet-team #link-refer-" + e.id; }); sync(); }, shared.id);
+  await syncs(A);
+  const v2 = (await stored(A, shared.id)).join("\n");
+  check(/Important #facet-team [^\n]*#rank-high/.test(v2) && /Preparation #facet-team [^\n]*#ref-\d{19}/.test(v2) && !/#focus-|#link-/.test(v2), "a journal of version 2 stores #rank and #ref");
+  check(await A.evaluate(id => withJ(id, () => /#focus-high/.test(S.wc) && /#link-refer-/.test(S.wc) && !/#rank-|#ref-/.test(S.wc)), shared.id), "the client shows them in the present forms");
 
   // The owner's second device, set up with the words before the upgrade.
   const A2 = await device(b, { width: 1400, height: 900 });
@@ -64,6 +73,16 @@ export default async function ({ svc, b }) {
   check((await texts(A, "")).includes("Own entry"), "the default journal kept its entries");
   check((await texts(A, nid)).includes("Shared entry"), "the shared journal kept its entries");
   check(await A.evaluate(id => keyLines().has(id), nid), "the key line of the new journal is in the new default journal");
+  const v3 = (await stored(A, nid)).join("\n");
+  check(/Important #facet-team [^\n]*#focus-high/.test(v3) && /Preparation #facet-team [^\n]*#link-refer-\d{19}/.test(v3), "the upgrade translates #rank and #ref into #focus and #link-refer");
+  check(!/#rank-|#ref-/.test(v3), "no former form in the journal of version 3");
+  check(/Journal version: 0\.9\.60/.test(v3), "the journal of version 3 asks for clients from 0.9.60");
+  check(!/Journal version: 0\.9\.60/.test((await stored(A, shared.id)).join("\n")), "the journal of version 2 does not");
+  // Every line carries a revision, meta lines and the pointers written past the working copy included.
+  const noRev = [...await stored(A, nid), ...await stored(A, shared.id)].filter(l => !/ #rev-\d{19}$/.test(l));
+  check(!noRev.length, "every stored line has #id and #rev " + noRev.join(" | "));
+  const ptr = await A.evaluate(old => withJAsync(old, async () => { const k = await allyPointerKey(S.keys); const out = []; for (const l of (await backend().get("")).text.split("\n")) { const p = l.trim() && await decryptWith(k, l); if (p) out.push(p); } return out; }), shared.id);
+  check(ptr.length === 1 && /^Journal upgraded for allies: .+ #type-meta #id-(\d{19}) #rev-\1$/.test(ptr[0]), "the pointer for allies has #id and #rev: " + ptr.join(" | "));
 
   // The second device follows without new words.
   await syncs(A2, 4);
@@ -81,9 +100,22 @@ export default async function ({ svc, b }) {
   check((await texts(A, nid)).includes("From the ally"), "the owner reads what the ally wrote");
 
   // A line still written in the old journal is carried over.
-  await A.evaluate(old => withJAsync(old, async () => { await backend().append([await encryptLine("Late entry #facet-team #id-0390000000000000001 #rev-0390000000000000001")]); }), shared.id);
+  await A.evaluate(old => withJAsync(old, async () => { await backend().append([await encryptLine("Late entry #facet-team #rank-low #id-0390000000000000001 #rev-0390000000000000001")]); }), shared.id);
   await syncs(A, 3);
   check((await texts(A, nid)).includes("Late entry"), "a line written in the old journal reaches the new one");
+  check((await stored(A, nid)).some(l => /^Late entry #facet-team #focus-low /.test(l)), "and is translated on the way");
+
+  // Former forms typed into a journal of version 3: written in the present form; with both, #focus holds.
+  await A.evaluate(id => { withJ(id, () => { S.wc += "\nTyped former #facet-team #rank-high\nBoth forms #facet-team #rank-high #focus-low"; }); sync(); }, nid);
+  await syncs(A, 2);
+  const typed = (await stored(A, nid)).join("\n");
+  check(/Typed former #facet-team [^\n]*#focus-high/.test(typed) && /Both forms #facet-team [^\n]*#focus-low/.test(typed) && !/#rank-/.test(typed), "typed #rank is stored as #focus; with both forms #focus holds");
+
+  // A journal of version 3 that holds former forms (upgraded by 0.9.55 to 0.9.59) is rewritten by its owner.
+  await A.evaluate(id => withJAsync(id, async () => { await backend().append([await encryptWith(await key(), "Upgraded too early #facet-team #rank-low #ref-0390000000000000001 #id-0390000000000000002 #rev-0390000000000000002")]); }), nid);
+  await syncs(A, 3);
+  const net = (await stored(A, nid)).join("\n");
+  check(/Upgraded too early #facet-team #focus-low #link-refer-0390000000000000001/.test(net) && !/#rank-|#ref-/.test(net), "former forms in a journal of version 3 are rewritten");
 
   for (const p of [A, A2, B, C]) check(!p.errors.length, "no page errors " + p.errors.join(" | "));
 }

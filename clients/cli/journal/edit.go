@@ -249,6 +249,7 @@ func (t Tool) edit(store source, acc Access, plain []string, src string, o optio
 
 	var enc []string
 	for _, l := range append(append([]string(nil), p.added...), p.changed...) {
+		l = Retag(l, acc.Version != 2)
 		key, _ := acc.KeyFor(l)
 		e, err := Encrypt(key, l)
 		if err != nil {

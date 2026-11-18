@@ -99,7 +99,7 @@ Every tag is `#dimension-value`.
 Recommended order, not enforced by the parser:
 
 ```
-#facet  #date [#date]  #time  #recurring  #skip…  #rank  #size  #action  #type  #anchor  #topic  #done  #moved  #review-needed  #source  #ref  #decision  #cal  #id  #rev
+#facet  #date [#date]  #time  #recurring  #skip…  #focus  #size  #action  #type  #anchor  #topic  #done  #moved  #review-needed  #source  #link  #decision  #cal  #id  #rev
 ```
 
 `#facet` comes first, followed by the chronological tags. `#id` and `#rev` are system metadata and come last.
@@ -113,7 +113,7 @@ Recommended order, not enforced by the parser:
 | `time` | no | 1 |
 | `recurring` | no | 1 |
 | `skip` | no | 60 (dates of a series' occurrences that do not take place, 4.4b) |
-| `rank` | no | 1 |
+| `focus` | no | 1 (`#rank` in journals of version 2, 4.5) |
 | `size` | no | 1 |
 | `action` | no | 1 |
 | `type` | no | 1: the kind of line: `event`, `task`, `memo` (5.5, 5.6) or `meta` (a line about the journal: name, version, keys, definitions, overlays, add-ons, learned rules; 3.4); `fix` and `flex` are read as the older spelling of `anchor` |
@@ -159,7 +159,7 @@ Facet and topic values are not configured anywhere. The vocabulary of a dimensio
 
 ### 3.7 Journal version
 
-The version of the app and of the service binary is the content of `VERSION` (0.2.0 since the note of 2.4, 0.3.0 since several facets, 3.3, 0.4.0 since date binding and exceptions of series, 4.4b and 5.5; 0.5.0 since `#anchor` and the kinds `event`, `task`, `memo`, 5.5 and 5.6; 0.6.0 since journals of version 2, 8.11e; 0.9.55 since journals of version 3, 8.11h). A journal records the format it needs with a line `Journal version: <x.y.z>`:
+The version of the app and of the service binary is the content of `VERSION` (0.2.0 since the note of 2.4, 0.3.0 since several facets, 3.3, 0.4.0 since date binding and exceptions of series, 4.4b and 5.5; 0.5.0 since `#anchor` and the kinds `event`, `task`, `memo`, 5.5 and 5.6; 0.6.0 since journals of version 2, 8.11e; 0.9.55 since journals of version 3, 8.11h; 0.9.60 since `#focus` and `#link-refer` in journals of version 3, 4.5, 4.10b). A journal records the format it needs with a line `Journal version: <x.y.z>`:
 
 - The line is written by a client when a journal first uses a feature that older clients would misread; for the note (2.4) that is 0.2.0, for `#type`, `#skip` and `Journal type:` 0.4.0, for `#anchor` and `#type-event/-task/-memo` 0.5.0, for journals of version 2 0.6.0, for journals of version 3 and for journals whose key lines hold their codes 0.9.55. It is not raised with every release, so that a client is not held back by updates that did not change the format.
 - A client whose own version is lower than the journal's only reads the journal: it fetches and shows it, but sends nothing to it, and asks the user to reload the page to update. Local changes stay in its working copy.
@@ -229,17 +229,19 @@ How two `#date` tags of a recurring entry are read depends on how far apart they
 An occurrence of a recurring entry can be cancelled or moved without changing the series, as `EXDATE` and `RECURRENCE-ID` do in iCalendar:
 
 - **Skip.** `#skip-<date>` on the series: that occurrence does not take place; the next one is shown. Several are allowed. A skip whose date has passed says nothing any more: clients that may write the journal remove it at the next sync, and none shows it (0.9.46). A skip of today or later stays, or the occurrence would come back.
-- **Reschedule one occurrence.** The series gets `#skip-<original date>`, and a single entry takes the occurrence's place on the new day: same text, facets, topics and time, `#type-fix`, and `#ref-<id of the series>` (4.10b). Its time and date can then be changed like any entry's.
+- **Reschedule one occurrence.** The series gets `#skip-<original date>`, and a single entry takes the occurrence's place on the new day: same text, facets, topics and time, `#type-fix`, and `#link-refer-<id of the series>` (4.10b). Its time and date can then be changed like any entry's.
 - **Done for one occurrence** no longer exists as an action (0.9.36): it wrote the same `#skip-<date>` as *Skip* and suggested that the series itself was done. *Skip instance* covers both, an occurrence attended and one that did not take place.
 - **Delete series** ends the whole series (`#done`).
 - **Calendar files.** Import: `EXDATE` becomes `#skip`; an occurrence with `RECURRENCE-ID` becomes a single entry of its own, and its series skips the original day. Export: `#skip` becomes `EXDATE`.
 - Skips in the past have no effect any more; they may be removed when the entry is next changed.
 
-### 4.5 `#rank-<level>` — priority
+### 4.5 `#focus-<level>` — attention
 
-`high` · `medium` · `low`
+`high` · `medium` · `low` · `off`
 
-Priority of the matter the item describes, independent of its process state. `#action-now` refers to the next step, `#rank` to the matter as a whole; an item may carry `#rank-low #action-now`.
+How much attention the matter the item describes asks for, independent of its process state. `#action-now` refers to the next step, `#focus` to the matter as a whole; an item may carry `#focus-low #action-now`. Without the tag an item counts as `medium`. `off` keeps an item in the list and the month, in grey and after the others of its group; on a series it applies to every occurrence.
+
+Until 0.9.59 the dimension was `#rank-high|medium|low`. Journals of version 3 hold only `#focus`; journals of version 2 keep `#rank`, so that older clients of their allies understand them, and have no `off`. Clients read both forms everywhere and write the form of the journal's version (8.11h); with both in one line, `#focus` holds.
 
 ### 4.6 `#size-<scale>`
 
@@ -296,9 +298,11 @@ Set only when the input is genuinely ambiguous (recognition error that cannot be
 
 `human`, `bot` or `mixed`. `bot`: written by a program on its own (a proposal, a question, a learned rule); `mixed`: proposed by a program and accepted by a human. Absent means `human`. Set by clients and bots, never removed by hand except to take over an entry. Rules for bots: 8.12.
 
-### 4.10b `#ref-<snowflake>` — reference to another entry
+### 4.10b `#link-refer-<snowflake>` — reference to another entry
 
 The `#id` of another entry this one refers to: a preparation or reserved time to the appointment it belongs to, a comment or a proposed change to its entry (8.12). The referred entry may be in any journal the user holds. Clients show the start of its text on the chip and offer to go to it; if it is closed, deleted or not shared with the user, the chip says "not found". At most one per entry.
+
+`link` names a relation between entries, not an instruction; its first part is the kind. `refer` is one-sided by definition: a guest comments and a bot proposes on entries they cannot change. Further kinds (`with`, `to`, `from`, named on both sides) are planned, not built. Until 0.9.59 the tag was `#ref-<snowflake>`; journals of version 2 keep that form, journals of version 3 hold only `#link-refer` (8.11h).
 
 ### 4.10c `#decision-<verdict>` — outcome of a proposal
 
@@ -467,7 +471,7 @@ Append-only applies to the journal as source of truth. Projections (`Agenda.md`,
 For each input line, in input order:
 
 1. **Normalize.** Convert to Unicode NFC, replace tabs and non-breaking spaces by spaces, collapse runs of spaces, trim. Remove a leading list marker (`-`, `*`, `•`, `[ ]`, `[x]`). Skip the line if it is empty.
-2. **Split** into text and trailing tag run (2.1). Lowercase tag dimensions; values of `date`, `time`, `size`, `rank`, `action` are lowercased as well. Values of `facet` and `topic` keep their spelling but are matched case-insensitively against the vocabulary.
+2. **Split** into text and trailing tag run (2.1). Lowercase tag dimensions; values of `date`, `time`, `size`, `focus`, `action` are lowercased as well; the former forms `#rank-<level>` and `#ref-<id>` are read as `#focus-<level>` and `#link-refer-<id>` (4.5, 4.10b). Values of `facet` and `topic` keep their spelling but are matched case-insensitively against the vocabulary.
 3. **Validate each tag** against Section 4. An invalid or unknown tag is not dropped: it is moved back into the text (so no information is lost), and `#review-needed` is added.
 4. **Complete.**
    - no `#date` → date of ingestion
@@ -613,7 +617,7 @@ Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes
 | `GET /backups` | `{"backups":[{"slot","time","size"}]}`: the daily copies of the journal, newest first (8.4c) |
 | `GET /backups/<n>` | the copy in place `n`, as stored |
 | `GET /members` | the member IDs (first 16 hex characters) that used the journal, each with its last use, and since when the service counts (8.4a) |
-| `GET /health` | `{"service":"ergonoi-agenda","version":"…"}`, no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
+| `GET /health` | `{"service":"ergonoi-agenda","version":"…","maxLine":16384}`, no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
 | `GET /` | web application |
 
 A deleted account answers every request with `410 Gone` and `{"deleted":"<day>","restorable":…,"until":"<time>"}`, except a repeated `DELETE`, the owner's `POST /undelete`, and, once the deletion is final, the owner's first write, which starts the account anew.
@@ -622,7 +626,7 @@ Every request except `GET /health` also carries the member ID `X-Agenda-Member: 
 
 **Admission rules.** The service cannot inspect content, but it enforces the form, so that it cannot be used to store or distribute anything but journals:
 
-- every line must be valid base64 whose decoded length is `12 + 16 + n × 256` bytes, at most 4096 bytes; anything else is rejected as a whole request;
+- every line must be valid base64 whose decoded length is `12 + 16 + n × 256` bytes, at most 16384 bytes (4096 until 0.9.59); anything else is rejected as a whole request. The service announces its limit in `/health` as `maxLine`. The clients still write at most 4096 bytes per line (8.4); longer lines are meant for previews and short files in a later journal kind, and a client writes them only to a journal whose servers all announce a `maxLine` that takes them, otherwise it says so instead of queueing lines a server will refuse;
 - at most 5 MB per account (a journal of many years stays far below); the limit is a constant in the service binary, not a setting, and changing it requires rebuilding the binary;
 - pacing per journal and member: a burst of six requests (one synchronisation), then one per second; a request beyond waits for its turn (up to 10 seconds) instead of being refused, so that a client that asks too often is slowed down without errors. Whether the journal has changed is asked with its ETag (`If-None-Match`); an unchanged journal is answered with 304 and no data;
 - rate limits: 60 writes and 240 reads per account per minute, 1200 requests per IP address per minute (against abuse only: the devices of a household share one address), 10 new accounts per IP address per day (`X-Forwarded-For` is trusted only from the local reverse proxy). A refusal (429) says in `Retry-After` when to ask again; the client waits that long;
@@ -758,7 +762,7 @@ The **web application** keeps the equivalent in browser storage: phrase, derived
 The complete interface specification is the design contract (repository ergonoi-design, `index.html`): Part I for values and controls, Part II for views, dialogs, gestures and ordering. Summary:
 
 - **Groups and limits.** *Today* (including overdue items, at most 5), *Tomorrow* (5), *Next 7 days* (10), *Later* (days 8–30, 10). Items with a clock time do not count against the limit. Further items of a group are reached by expanding it; items after 30 days on request (*Show all*), without a further horizon. Every item appears exactly once, recurring items at their next occurrence. Details in contract 18.
-- **Order within a group** (fallback without a weighting model): recurring items without a clock time, then items with a clock time by date and time, then the rest by `action:now`, rank (high, missing or medium, low), date. A missing rank means *not assessed* and counts as medium. The actual weighting of relevance across facets and times of day requires a language model and rules in the human directory; it is outside the static client (open issue 7).
+- **Order within a group** (fallback without a weighting model): recurring items without a clock time, then items with a clock time by date and time, then the rest by `action:now`, focus (high, missing or medium, low, off), date. A missing focus means *not assessed* and counts as medium. The actual weighting of relevance across facets and times of day requires a language model and rules in the human directory; it is outside the static client (open issue 7).
 - **Collapsed by default.** An item shows only its time or date, its text, the facet colour as a bar at the left edge, and short state markers in muted text (`action` value, `now` in Scarlet Fire, `high`, ↻ for recurring, `review` and *not synced* in Amber Flame). A chevron on the right expands the item to show all tags; the state is kept per item while the page is open.
 - **Tags as chips.** In the expanded state, every tag of an item is shown as `dimension:value`, including those already reflected elsewhere (date, time), so each can be changed directly. `#id` and `#rev` are not shown.
 - **Changing a tag.** Tapping a chip opens a list of the allowed values of that dimension (Section 4), plus *Remove tag*. Every value list and every input field has a close button (×) that leaves the tag unchanged. Dates offer today, tomorrow, next week, next month and a date picker; time accepts the three forms of 4.3.
@@ -780,7 +784,7 @@ A client can hold several journals at once: the user's own (the *default journal
 - **Same name, different facets.** Different people cannot be kept from choosing the same facet names (`family`, `sports`). A facet is therefore identified by journal and name. Where a name occurs in more than one journal, clients keep the facets apart internally (key `name@journal`) and show the journal's name next to the facet (`familie · Familie`), with separate colours and filters. The lines in the journals keep the plain tag `#facet-<name>`; nothing is added that would have to be removed when writing back.
 - **Choosing.** Wherever a facet is chosen (tag menu, facet choice, import), each choice is a facet of one journal, shown with the journal's name as a small label (design contract 19). Choosing the first facet of an entry from another journal moves the entry there; the current facet is also offered in every journal that does not have it yet ("<journal>, new here").
 - **Typed names.** A facet name typed without a choice (add field, `#add=` capture, imported lines) goes to the current journal if no journal has it, and to the one journal that has it if that journal is the user's own (`own`, or the default journal). Otherwise — several journals have it, or only one the user has joined — the client asks, offering those journals and the default journal, where the name becomes a facet of its own. Where nobody can be asked (import, capture), the default journal is used. Nothing is ever moved automatically: an entry stays where it is until the user chooses otherwise.
-- **Moving** an entry closes it in its journal (`#done-<today>`) and adds it to the other journal with the same `#id` and a new `#rev`, so that references (`#ref`) stay valid.
+- **Moving** an entry closes it in its journal (`#done-<today>`) and adds it to the other journal with the same `#id` and a new `#rev`, so that references (`#link-refer`) stay valid.
 - **No conflict.** Two journals declaring the same facet are not in conflict; the facets are kept apart as above. Renaming a tag value (design contract 30) remains available: it rewrites every entry of the chosen journals that carries the value, Tag definitions included, each as a new revision; if the new value exists, both are merged.
 - *Superseded:* an earlier version of this section required facets to be unique across journals and blocked new entries on a conflict (see `decisions.md`, 5).
 - **Views** show the entries of all journals together; facets, filters and print span all journals. Entries from a journal other than the default carry its name. The text view shows one journal at a time.
@@ -901,7 +905,7 @@ A user may want to classify entries of another journal in their own terms, for e
 Tag overlay: <journal id> <entry id> #facet-family #topic-music #type-meta
 ```
 
-- One line per entry; facets and topics only (up to three each). They classify and add to the entry; they cannot contradict it. Date and time are not overlaid: a preparation or reserved time is an entry of its own with `#ref-<id>` to the appointment (4.10b).
+- One line per entry; facets and topics only (up to three each). They classify and add to the entry; they cannot contradict it. Date and time are not overlaid: a preparation or reserved time is an entry of its own with `#link-refer-<id>` to the appointment (4.10b).
 - Adding a facet or topic with `+` to an entry of a journal other than the default writes the overlay instead of changing the entry. Entries of the default journal get further tags directly.
 - Clients add the overlay tags to the entry for the user's views: chips (dashed border, "only you"), facet bar, filter and counts. Changing or removing such a chip changes the overlay. Nothing is written to the other journal.
 - The overlay refers to the entry's `#id`, which stays the same across all its revisions; renaming the text or changing its tags does not affect it. The overlay loses its entry when the entry is closed or deleted, when it is moved to another journal (it gets a new id there) or when the journal is removed; a client then closes the overlay after the next sync, once that journal has been read.
@@ -941,6 +945,7 @@ Version 3 changes only the labels of the derivation (8.2, 8.11e); the structure,
 
 - **Who.** The owner: the journal dialog offers *Upgrade to version 3*, and *Settings → Data → Journals* names the journals of version 2 here and offers to upgrade all the user owns, further journals first, the default journal last. Allies and guests cannot upgrade; their owner does.
 - **Copy.** Every stored line goes to the new journal with its id and revision, closed entries included; the client checks that the server holds them all before anything else changes. Private lines are encrypted with the new `P`.
+- **Tag forms.** On the way into version 3 every line is brought to the present forms: `#rank-<level>` becomes `#focus-<level>`, `#ref-<id>` becomes `#link-refer-<id>`, and `rank:` among the hidden tags of a View line becomes `focus:`. The same holds for lines carried over later from the old journal and for lines typed in the former form. A client writes `#focus` and `#link-refer` only into journals of version 3; into journals of version 2 it writes `#rank` and `#ref` and offers no `focus:off`. A journal of version 3 carries `Journal version: 0.9.60`, so that clients from 0.9.55 to 0.9.59, which know version 3 but not `#focus`, only read it. A journal of version 3 that still holds former forms (upgraded by such a client) is rewritten by its owner's device at the next synchronisation. agenda-cli writes the forms of the journal's version as well and only reads a journal of a newer format.
 - **Pointers.** The old journal gets two lines. `Journal upgraded: <guest code of the new journal> #type-meta`, encrypted with the old journal key, is read by everyone who reads the old journal. `Journal upgraded for allies: <ally code of the new journal> #type-meta` is encrypted with a key derived from the old write token (`HKDF(W, "ergonoi-agenda/v3/upgrade")`), which the owner and the allies hold and guests do not.
 - **Following.** A client that reads a journal of version 2 with a pointer puts the new journal in its place at the level it held: the owner's devices derive its keys from the words, allies take its ally code from their pointer, guests its guest code. The old journal is kept as an upgraded journal of the account, hidden; references to it (overlays, aliases, facet keys) follow the new one. The default journal comes first: a device whose default journal has a pointer sends what it wrote there, then makes the new journal its default, with no words to enter; the further journals follow at the next synchronisation. As the member ID (8.4a) is derived from the key of the default journal, it changes with the upgrade: in the counts of members, the same person appears once more for up to 30 days.
 - **Carrying over.** The old journal stays on the server and is read at every synchronisation. What the new journal lacks is appended there: of every entry the current line, when its id is missing in the new journal or has an older revision there; private lines only by the owner. Entries that compaction would drop are left out, so that they do not come back every day; lines without id are given one in the old journal first (6.4). So an upgrade can be repeated at any time without doubling anything, and what clients that have not updated still write arrives in the new journal.
@@ -982,8 +987,8 @@ A *bot* is a program that reads a journal and writes to it on its own, typically
 **What a bot writes.** Only new entries carrying `#source-bot`:
 
 - *Proposal of a new entry:* an ordinary line with `#source-bot`. It appears in the views marked as a proposal, with *Accept* and *Reject*.
-- *Proposal of a change:* a line with the complete proposed content and `#ref-<id>` of the entry to change, e.g. a facet or a rank. Shown under that entry.
-- *Question or comment:* a line whose text begins with `> ` and carries `#ref-<id>` (or no reference for a general question). A human answers with a line of the same form without `#source-bot`. Comments never appear as items of their own; they are shown under the entry they refer to and are closed with `#done` when settled.
+- *Proposal of a change:* a line with the complete proposed content and `#link-refer-<id>` of the entry to change, e.g. a facet or a focus. Shown under that entry.
+- *Question or comment:* a line whose text begins with `> ` and carries `#link-refer-<id>` (or no reference for a general question). A human answers with a line of the same form without `#source-bot`. Comments never appear as items of their own; they are shown under the entry they refer to and are closed with `#done` when settled.
 - *Learned rule:* `Learned Rule: <rule> #source-bot #type-meta`. A rule takes effect only once accepted (`#source-mixed`); the human can edit or close it like any entry. Bots read the accepted rules of a journal before they run.
 
 **Decisions.** *Accept* on a new-entry proposal changes its source to `mixed`. *Accept* on a change proposal writes the proposed content as a new version of the referenced entry with `#source-mixed` and closes the proposal with `#done` and `#decision-accepted`. *Reject* closes the proposal with `#done` and `#decision-rejected`. Accepted and rejected proposals are the material from which a bot learns; they disappear with the retention period like every closed entry.
