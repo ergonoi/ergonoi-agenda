@@ -94,7 +94,13 @@ export default async function ({ svc, b }) {
   check(await level(A2, "") === "v3 owner", "the second device follows the default journal: " + await level(A2, ""));
   check(await A2.evaluate(id => extraJournals().some(m => m.id === id && m.upgraded === undefined), nid) && await level(A2, nid) === "v3 owner", "the second device holds the new shared journal as owner");
 
-  // The ally keeps writing, now in version 3; the guest keeps reading.
+  // The ally keeps writing, now in version 3; the guest keeps reading. Neither follows the
+  // pointer before confirming it (pointers are not signed, architecture 8.11h).
+  await syncs(B, 2);
+  check(await B.evaluate(old => (extraJournals().find(m => m.id === old) || {}).upgraded === undefined && /says it was upgraded/.test(document.getElementById("notices").textContent), bid), "the ally is asked and does not follow by itself");
+  await B.evaluate(() => document.querySelector('[data-ptr="follow"]').click());
+  await C.evaluate(() => sync()); await settled(C); await sleep(300);
+  await C.evaluate(() => document.querySelector('[data-ptr="follow"]').click());
   await syncs(B, 3);
   const bn = await B.evaluate(old => (extraJournals().find(m => m.id === old) || {}).upgraded, bid);
   check(bn === nid && await level(B, nid) === "v3 ally", "the ally holds the new journal as ally: " + await level(B, nid));

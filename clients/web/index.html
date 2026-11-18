@@ -3509,6 +3509,12 @@ function renderNotices() {
   let html = "";
   // A value defined twice in a journal with different descriptions: keep one.
   html += differingDefinitions().map((x, i) => `<div class="notice">#${esc(x.dim)}-${esc(x.val)} is defined ${x.defs.length} times${x.j ? " in <i>" + esc(journalName(x.j)) + "</i>" : ""}. Keep:<br>${x.defs.map((d, k) => `<button class="ghost" style="margin:8px 8px 0 0" data-defkeep="${i}|${k}">${esc(d.e.text.replace(/^Tag definition:\s*/, ""))}</button>`).join("")}</div>`).join("");
+  for (const [j, q] of pointerQuestions) {
+    if (pointerNotNow.has(j) || !journals().includes(j)) continue;
+    html += q.several
+      ? `<div class="notice">${esc(journalName(j))} holds several upgrade pointers to different journals. None is followed. Ask the owner which one is right.</div>`
+      : `<div class="notice">${esc(journalName(j))} says it was upgraded to version 3 and points to another journal. Follow it? If in doubt, ask the owner first.<br><button class="ghost" style="margin:8px 8px 0 0" data-ptr="follow" data-pj="${esc(j)}">Follow</button><button class="ghost" style="margin:8px 8px 0 0" data-ptr="later" data-pj="${esc(j)}">Not now</button><button class="ghost" style="margin:8px 8px 0 0" data-ptr="ignore" data-pj="${esc(j)}">Ignore</button></div>`;
+  }
   html += n.map((m, i) => `<div class="notice">${esc(noticeText(m).replace(NOTICE_KEY, ""))} <button class="ghost" data-dismiss="${i}">dismiss</button></div>`).join("");
   $("notices").innerHTML = html;
 }
@@ -6819,6 +6825,15 @@ function chooseFacet(f, j) {
 
 $("notices").addEventListener("click", ev => {
   if (ev.target.dataset.rename !== undefined) { openRename(ev.target.dataset.rj, "facet", ev.target.dataset.rename); return; }
+  if (ev.target.dataset.ptr !== undefined) {
+    const j = ev.target.dataset.pj, q = pointerQuestions.get(j), what = ev.target.dataset.ptr;
+    if (!q) return;
+    if (what === "later") pointerNotNow.add(j);
+    else { withJ(j, () => LS.setItem(K("pointerAnswer"), what + ":" + q.acct)); pointerQuestions.delete(j); }
+    log(jl(j) + ": upgrade pointer answered: " + what);
+    render(); if (what === "follow") sync();
+    return;
+  }
   if (ev.target.dataset.defkeep !== undefined) {
     const [i, k] = ev.target.dataset.defkeep.split("|").map(Number), x = differingDefinitions()[i];
     if (!x) return;
@@ -8196,13 +8211,26 @@ async function deleteOnServer(j) {
 
 const UPGRADED_RE = /^Journal upgraded:\s*(g3\.[A-Za-z0-9_-]+)/;
 const UPGRADED_ALLY_RE = /^Journal upgraded for allies:\s*(.+?)\s*$/;
-// The guest code of the journal that journal j was upgraded to, if any.
-function upgradePointer(j) {
+// The guest codes of all open upgrade pointers in journal j, in the order of the file.
+function upgradePointers(j) {
   return withJ(j, () => {
-    let g = "";
-    for (const e of currentOf(parseLines(S.snap)).values()) { const m = UPGRADED_RE.exec(e.text); if (m && !has(e, "done")) g = m[1]; }
+    const g = [];
+    for (const e of currentOf(parseLines(S.snap)).values()) { const m = UPGRADED_RE.exec(e.text); if (m && !has(e, "done") && !g.includes(m[1])) g.push(m[1]); }
     return g;
   });
+}
+// The guest code of the journal that journal j was upgraded to, if any.
+function upgradePointer(j) { const g = upgradePointers(j); return g[g.length - 1] || ""; }
+
+// Pointers are not signed (architecture 8.11h): every member who may write a version 2
+// journal can append one. The owner's devices check a pointer against their words;
+// everybody else confirms before following. Questions shown as notices, by journal.
+const pointerQuestions = new Map(); // j -> { acct, name, several }
+const pointerNotNow = new Set();     // journals answered with "Not now" in this session
+function askPointer(j, q) {
+  const before = pointerQuestions.get(j);
+  pointerQuestions.set(j, q);
+  if (!before || before.acct !== q.acct || before.several !== q.several) log(jl(j) + (q.several ? ": several upgrade pointers with different targets; none followed" : ": upgrade pointer to " + q.acct.slice(0, 12) + " waits for confirmation"));
 }
 // The ally code of the journal that journal j was upgraded to, for those who may write j.
 async function allyPointer(j) {
@@ -8223,13 +8251,41 @@ const isOld = j => { const k = withJ(j, () => S.keys); return !!k && k.v === KEY
 let upgrading = false; // this browser is upgrading a journal right now
 async function handleUpgrade(j) {
   if (upgrading || !isOld(j) || !withJ(j, () => S.snap)) return false;
-  const g = upgradePointer(j);
-  if (!g) return false;
-  const gk = await keysFromGuestCode(g), tid = gk.acct.slice(0, 12);
+  const all = upgradePointers(j);
+  if (!all.length) { pointerQuestions.delete(j); dropNotice("pointer:" + j); return false; }
   const { keys: k, phrase } = withJ(j, () => ({ keys: S.keys, phrase: S.phrase }));
+  const ownerWords = k.level === "owner" && codeKind(phrase) === "phrase";
+  // The owner's devices know the target: the version 3 journal of the same words. They
+  // follow that pointer only, and report any other (a member wrote it).
+  let g = all[all.length - 1];
+  if (ownerWords) {
+    const mine = await deriveKeysV(phrase, KEY_V3);
+    const targets = await Promise.all(all.map(async c => ({ c, acct: (await keysFromGuestCode(c)).acct })));
+    const foreign = targets.filter(t => t.acct !== mine.acct);
+    if (foreign.length) addNotice("Someone wrote an upgrade pointer to another journal into " + journalName(j) + ". It is not followed. You can remove it in the text view of that journal.", "pointer:" + j);
+    else dropNotice("pointer:" + j);
+    if (foreign.length) log(jl(j) + ": " + foreign.length + " upgrade pointer(s) to another journal; not followed");
+    const own = targets.find(t => t.acct === mine.acct);
+    if (!own) return false;
+    g = own.c;
+  } else {
+    // Several targets: nobody follows by themselves.
+    const accts = new Set(await Promise.all(all.map(async c => (await keysFromGuestCode(c)).acct)));
+    if (accts.size > 1) { askPointer(j, { acct: "", name: "", several: true }); return false; }
+  }
+  const gk = await keysFromGuestCode(g), tid = gk.acct.slice(0, 12);
+  if (!ownerWords) {
+    const answer = withJ(j, () => LS.getItem(K("pointerAnswer")) || "");
+    if (answer === "ignore:" + gk.acct) return false;
+    if (answer !== "follow:" + gk.acct) {
+      if (!pointerNotNow.has(j)) askPointer(j, { acct: gk.acct, name: "", several: false });
+      return false;
+    }
+  }
+  pointerQuestions.delete(j);
   // The words give the owner's keys, the ally pointer the ally's, otherwise the guest code.
   let nk = null, code = "";
-  if (k.level === "owner" && codeKind(phrase) === "phrase") { nk = await deriveKeysV(phrase, KEY_V3); code = phrase; }
+  if (ownerWords) { nk = await deriveKeysV(phrase, KEY_V3); code = phrase; }
   else if (k.w) { const a = await allyPointer(j); if (a) { nk = await keysFromAllyCode(a, KEY_V3); code = a; } }
   if (!nk) { nk = gk; code = g; }
   if (nk.acct !== gk.acct) { log(jl(j) + ": the pointer of the upgrade does not match; ignored"); return false; }
