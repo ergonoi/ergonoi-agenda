@@ -151,7 +151,12 @@
     html main, html header .row { margin-left:max(280px, calc((100% - 1200px) / 2)); margin-right:auto; max-width:min(1200px, calc(100% - 280px)); }
     #fdim { display:none; }
     #tabFilter { display:none; }
+    html #btnSide { display:inline-flex; position:absolute; left:8px; top:50%; transform:translateY(-50%); align-items:center; justify-content:center; width:var(--tap); height:var(--tap); padding:0; border:0; border-radius:6px; background:transparent; color:var(--fg); cursor:pointer; }
+    html #btnSide:hover { background:rgba(26,26,26,.06); }
+    html.panelhide #fpanel { display:none; }
+    html.panelhide main, html.panelhide header .row { margin-left:max(64px, calc((100% - 1200px) / 2)); max-width:min(1200px, calc(100% - 128px)); }
   }
+  #btnSide { display:none; }
 
   /* Phone layout (ui.md 1a, step 2): a header with one task (menu, the view as title, search,
      tray, sync dot), List / Month / Text at the bottom, everything else behind the menu. */
@@ -937,6 +942,7 @@
 </head>
 <body>
 <header>
+    <button type="button" id="btnSide" aria-pressed="true" aria-label="Side panel" title="Hide the side panel"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M9.5 5v14"/></svg></button>
   <div class="row">
     <button type="button" id="btnMenu" aria-label="Menu" title="Views, facets, settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <h1><button type="button" id="homeLink" aria-haspopup="menu" aria-expanded="false" title="Views"><span class="vwrap"><span class="brand">@@BRAND_NAME@@</span><span id="viewName"></span></span><svg class="caret" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button></h1>
@@ -3703,7 +3709,22 @@ let panelEdit = false, panelNaming = false;
 // be selected next; Done ends editing.
 let vEdit = "";
 function editingView() { return panelEdit && vEdit && LS.getItem("agenda.view") === vEdit && viewByName(vEdit) ? vEdit : ""; }
-const panelDocked = () => window.matchMedia("(min-width: 1240px)").matches;
+// On wide screens the panel stands beside the list; the button at the left of the header hides
+// it and shows it again, remembered for this device (ui.md 3.1).
+const panelHidden = () => { try { return LS.getItem("agenda.panelhide") === "1"; } catch { return false; } };
+const panelDocked = () => window.matchMedia("(min-width: 1240px)").matches && !panelHidden();
+function applyPanelHidden() {
+  const h = panelHidden();
+  document.documentElement.classList.toggle("panelhide", h);
+  const b = $("btnSide"); b.setAttribute("aria-pressed", String(!h)); b.title = h ? "Show the side panel" : "Hide the side panel";
+}
+$("btnSide").onclick = () => {
+  try { if (panelHidden()) LS.removeItem("agenda.panelhide"); else LS.setItem("agenda.panelhide", "1"); } catch {}
+  applyPanelHidden();
+  if (!panelHidden()) renderPanel();
+  render();
+};
+applyPanelHidden();
 function openPanel(on) {
   $("fpanel").classList.toggle("open", on);
   $("fdim").classList.toggle("hidden", !on || panelDocked());
@@ -8780,7 +8801,7 @@ function personChooser() {
     d.showModal();
   });
 }
-const PIN_PLAIN = new Set(["agenda.compact", "agenda.minimal", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt"]);
+const PIN_PLAIN = new Set(["agenda.compact", "agenda.minimal", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt", "agenda.panelhide"]);
 // Header colours (ui.md 4.11e): key, name, light tone (50 % on white), the colour itself.
 // Without a choice the theme's own header stays.
 const HDR_COLORS = [["", "Wisteria", "#E2C8E8", "#C490D1"], ["amethyst", "Dark Amethyst", "#A385A3", "#460A46"], ["teal", "Teal", "#90C1C0", "#218380"],

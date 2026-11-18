@@ -203,6 +203,8 @@ One scale in every dialog: text 15 px; captions above fields 13 px, muted, 16 px
 
 ### 3.1 Page structure
 
+On wide screens (≥ 1240 px) the button at the left edge of the header (a rectangle divided once, upright) hides the side panel and shows it again; the list then takes its room. The choice holds for this device (`agenda.panelhide`, 0.9.53). Narrower screens open the panel with the filter symbol or the menu as before.
+
 ```
 ┌──────────────────────────────────────────┐
 │ Header (sticky, Pearl Aqua)               │  one row ≥ 60 px on wide screens
