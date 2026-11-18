@@ -807,7 +807,7 @@
   #facetSheet .tpick .pick.memo[aria-pressed="true"] { color:var(--fg); }
   #facetSheet .tpick .pick.memo[aria-pressed="true"] svg { fill:currentColor; }
   #facetSheet .tpick .pick.anchor[aria-pressed="true"] { color:var(--fg); }
-  #facetSheet .tpick .pick.anchor[aria-pressed="true"] svg { stroke-width:2.2; }
+  #facetSheet .tpick .pick.anchor[aria-pressed="true"] svg { stroke-width:2.1; }
   #facetSheet .tpick .pick.off { opacity:var(--off); }
   #facetSheet .when { font-size:15px; color:var(--fg); margin:-4px 0 12px; display:flex; align-items:center; gap:6px; }
   #facetSheet .when .x { min-height:32px; min-width:32px; padding:0; border:0; color:var(--muted); }
@@ -4253,7 +4253,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
   return `<div class="item${overdue ? " overdue" : ""}${open ? " open" : ""}${closed ? " isdone" : ""}"${ro ? ' data-ro="1"' : ""}${snapId && !ro ? ` data-reopen="${esc(j)}|${esc(snapId)}"` : ""} data-line="${idx}" data-key="${esc(key)}" style="border-left-color:${bar}">
     <div class="swipehint">← done / reschedule</div>
     <div class="when${implied && !time ? " onlywide" : ""}">${whenHtml}</div>
-    <div class="body"><div class="text" data-line="${idx}">${esc(e.text)}${get(e, "recurring") ? `<span class="recic" title="Recurring: ${esc(get(e, "recurring"))}" aria-label="Recurring"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg></span>` : ""}${get(e, "anchor") === "fix" ? `<span class="recic" title="Fixed date" aria-label="Fixed date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v13M8 11h8M5 13a7 7 0 0 0 14 0"/></svg></span>` : ""}${e.note ? `<button class="noteic" data-note="${idx}" title="Note" aria-label="Note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button>` : ""}${j ? `<span class="jtag">${esc(journalName(j))}</span>` : ""}</div>
+    <div class="body"><div class="text" data-line="${idx}">${esc(e.text)}${get(e, "recurring") ? `<span class="recic" title="Recurring: ${esc(get(e, "recurring"))}" aria-label="Recurring"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg></span>` : ""}${get(e, "anchor") === "fix" ? `<span class="recic" title="Fixed date" aria-label="Fixed date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16M8.5 8h7M5.5 13v1.5a6.5 6.5 0 0 0 13 0V13"/></svg></span>` : ""}${e.note ? `<button class="noteic" data-note="${idx}" title="Note" aria-label="Note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button>` : ""}${j ? `<span class="jtag">${esc(journalName(j))}</span>` : ""}</div>
       ${open ? "" : `<div class="marks">${marks.join("")}</div>`}
       <div class="chips">${chips.join("")}</div></div>
     <button class="fold" data-fold="${esc(key)}" title="${open ? "Hide tags" : "Show tags"}" aria-expanded="${open}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>`;
@@ -5362,7 +5362,7 @@ function withSheetWhen(v) {
   const an = document.createElement("button");
   an.type = "button"; an.id = "facetAnchor"; an.className = "pick anchor"; an.setAttribute("aria-pressed", "false");
   an.setAttribute("aria-label", "Fixed date");
-  an.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v13M8 11h8M5 13a7 7 0 0 0 14 0"/></svg>`;
+  an.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16M8.5 8h7M5.5 13v1.5a6.5 6.5 0 0 0 13 0V13"/></svg>`;
   an.addEventListener("click", ev => { ev.stopPropagation(); sheetAnchor = !sheetAnchor; if (sheetAnchor) sheetMemo = false; renderSheetWhen(); });
   box.appendChild(an);
   box.appendChild(bm);
@@ -6422,7 +6422,7 @@ function setFacetColors(j, cols) {
 const JFIX = new Set();
 function renderJFix() {
   const j = jEditing, fs = [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b));
-  $("jFixFacets").innerHTML = fs.map(v => `<button type="button" data-fixf="${esc(v)}" aria-pressed="${JFIX.has(v)}"><span class="ln" style="background:${facetColor(facetKey(v, j)) || "var(--line)"}"></span><span>${esc(v)}</span><span class="anc" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="5" r="2"/><path d="M12 7v13M8 11h8M5 13a7 7 0 0 0 14 0"/></svg></span></button>`).join("") || `<p class="hint">This journal has no facets.</p>`;
+  $("jFixFacets").innerHTML = fs.map(v => `<button type="button" data-fixf="${esc(v)}" aria-pressed="${JFIX.has(v)}"><span class="ln" style="background:${facetColor(facetKey(v, j)) || "var(--line)"}"></span><span>${esc(v)}</span><span class="anc" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16M8.5 8h7M5.5 13v1.5a6.5 6.5 0 0 0 13 0V13"/></svg></span></button>`).join("") || `<p class="hint">This journal has no facets.</p>`;
 }
 $("jFixFacets").addEventListener("click", ev => { const b = ev.target.closest("[data-fixf]"); if (!b) return; const f = b.dataset.fixf; if (JFIX.has(f)) JFIX.delete(f); else JFIX.add(f); renderJFix(); });
 // Writes #anchor-fix on the Tag definition of each facet chosen, takes it off the others. A
