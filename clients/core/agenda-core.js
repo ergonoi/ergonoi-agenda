@@ -195,11 +195,11 @@ function validate(e) {
   else if (!has(e, "facet") && !has(e, "review")) addTag(e, "review", "needed");
 }
 
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
-const PRIVATE_RE = /^(Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour):/;
+const PRIVATE_RE = /^(Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour|View order):/;
 
 const TE = new TextEncoder(), TD = new TextDecoder();
 

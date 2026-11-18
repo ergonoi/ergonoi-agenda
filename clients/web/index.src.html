@@ -142,7 +142,8 @@
   #fpanel .vedit.sel .vbtns { display:flex; gap:8px; justify-content:flex-end; }
   /* The same small buttons as Select and Edit around them (design contract 8, small). */
   #fpanel .vedit.sel .vbtns button { min-height:var(--bs); padding:0 10px; font-size:14px; }
-  #fpanel .vedit.sel .vbtns button:disabled { opacity:var(--off); cursor:default; }
+  #fpanel .vedit.sel .vbtns button:disabled, #fpanel .vedit.sel .vmv:disabled { opacity:var(--off); cursor:default; }
+  #fpanel .vedit.sel .vmv { min-height:var(--bs); min-width:var(--bs); padding:0; font-size:14px; }
   #fpanel .hint { padding:0 18px; }
   @media (min-width: 1240px) {
     #fpanel { transform:none; z-index:4; top:var(--hh, 61px); width:280px; background:var(--side, var(--bg)); transition:none; }
@@ -2066,6 +2067,7 @@ async function syncOne() {
   if (parseLines(S.wc).some(e => has(e, "type") || has(e, "skip") || JTYPE_RE.test(e.text))) ensureVersion(BINDING_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "anchor") || ["event", "task", "memo", "meta"].includes(get(e, "type")))) ensureVersion(ANCHOR_FORMAT);
   if (parseLines(S.wc).some(e => has(e, "color") || /^Facet colour:/.test(e.text))) ensureVersion(COLOR_FORMAT);
+  if (parseLines(S.wc).some(e => VORDER_RE.test(e.text))) ensureVersion(VORDER_FORMAT);
   // A journal of version 2, or one whose key lines hold ally, guest or handover codes,
   // which clients before 0.6.0 would take for phrases: those clients only read it.
   if (S.keys.v === KEY_V2 || parseLines(S.wc).some(e => { const m = !has(e, "done") && KEY_RE.exec(e.text); return (m && codeKind(m[3]) !== "phrase") || /^Journal handover:/.test(e.text); })) ensureVersion(V2_FORMAT);
@@ -3513,6 +3515,31 @@ function fuSetOn(on) {
 // ---------------------------------------------------------------------------
 
 const VIEW_RE = /^View: ([^|]+?) \| on ([^|]*?)(?: \| hide ([^|]*))?\s*$/;
+// Order of the views (ui.md 4.14): `View order: A | B | C #type-meta` in the default journal.
+const VORDER_RE = /^View order:\s*(.*)$/;
+function viewOrderLine() {
+  return withJ("", () => { let at = -1; S.wc.split("\n").forEach((l, i) => { const e = parse(l); if (e && !has(e, "done") && VORDER_RE.test(e.text)) at = i; }); return at; });
+}
+function viewOrder() {
+  const i = viewOrderLine(); if (i < 0) return [];
+  return withJ("", () => VORDER_RE.exec(parse(S.wc.split("\n")[i]).text)[1].split("|").map(x => x.trim()).filter(Boolean));
+}
+function setViewOrder(names) {
+  const i = viewOrderLine(), text = "View order: " + names.join(" | ");
+  withJ("", () => {
+    const ls = S.wc.split("\n");
+    if (i >= 0) { const e = parse(ls[i]); e.text = text; ls[i] = toLine(e); } else ls.push(text + " #type-meta");
+    S.wc = ls.join("\n");
+  });
+}
+function moveView(name, d) {
+  const names = viewLines().map(v => v.name), i = names.indexOf(name), k = i + d;
+  if (i < 0 || k < 0 || k >= names.length) return;
+  [names[i], names[k]] = [names[k], names[i]];
+  checkpoint("View moved: " + name);
+  setViewOrder(names);
+  renderPanel(); render(); scheduleSync();
+}
 function viewLines() {
   return withJ("", () => {
     const out = [], ls = S.wc.split("\n");
@@ -3522,7 +3549,9 @@ function viewLines() {
       const on = m[2].trim().split(/\s+/).filter(Boolean), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean);
       out.push({ idx, name: m[1].trim(), on, hide });
     });
-    return out;
+    // The order the user gave (ui.md 4.14): the View order line; views it does not name follow.
+    const ord = viewOrder(), at = n => { const i = ord.indexOf(n); return i < 0 ? ord.length : i; };
+    return out.map((v, i) => [v, i]).sort((a, b) => at(a[0].name) - at(b[0].name) || a[1] - b[1]).map(x => x[0]);
   });
 }
 const viewByName = n => viewLines().find(v => v.name === n) || null;
@@ -3585,6 +3614,7 @@ function renameView(oldName, name) {
   withJ("", () => { const ls = S.wc.split("\n"), e = parse(ls[v.idx]); e.text = viewText(name, { on: v.on, hide: v.hide }); ls[v.idx] = toLine(e); S.wc = ls.join("\n"); });
   if (LS.getItem("agenda.view") === oldName) LS.setItem("agenda.view", name);
   if (vEdit === oldName) vEdit = name;
+  { const o = viewOrder(); if (o.includes(oldName)) setViewOrder(o.map(n => n === oldName ? name : n)); }
   render(); scheduleSync();
 }
 function deleteView(name) {
@@ -3706,7 +3736,7 @@ function renderPanel() {
   const vs = viewLines(), cur = LS.getItem("agenda.view");
   let h = `<h3>Views${vs.length ? `<button type="button" class="ghost" data-vedit="1">${panelEdit ? "Done" : "Edit"}</button>` : ""}</h3>`;
   if (panelEdit) h += vs.map(v => v.name === vEdit
-    ? `<div class="vedit sel"><div class="vname2">${viewSw(v)}<input data-vren="${esc(v.name)}" value="${esc(v.name)}" maxlength="40" aria-label="Name of the view"></div><div class="vbtns">${viewDiff(v, filterState()) ? `<button type="button" class="sec" data-vrev="1">Revert</button>` : ""}<button type="button" class="danger" data-vdel="${esc(v.name)}">Delete</button><button type="button" class="primary" data-vsavesel="${esc(v.name)}"${viewDiff(v, filterState()) ? "" : " disabled"}>Save</button></div></div>`
+    ? `<div class="vedit sel"><div class="vname2">${viewSw(v)}<input data-vren="${esc(v.name)}" value="${esc(v.name)}" maxlength="40" aria-label="Name of the view"><button type="button" class="sec vmv" data-vmove="-1" title="Move up" aria-label="Move up"${vs[0] === v ? " disabled" : ""}>↑</button><button type="button" class="sec vmv" data-vmove="1" title="Move down" aria-label="Move down"${vs[vs.length - 1] === v ? " disabled" : ""}>↓</button></div><div class="vbtns">${viewDiff(v, filterState()) ? `<button type="button" class="sec" data-vrev="1">Revert</button>` : ""}<button type="button" class="danger" data-vdel="${esc(v.name)}">Delete</button><button type="button" class="primary" data-vsavesel="${esc(v.name)}"${viewDiff(v, filterState()) ? "" : " disabled"}>Save</button></div></div>`
     : `<div class="vedit">${viewSw(v)}<span class="vn">${esc(v.name)}</span><button type="button" class="sec" data-vsel="${esc(v.name)}">Select</button></div>`).join("");
   else h += vs.map(v => `<button type="button" class="vrow${v.name === cur ? " on" : ""}" data-view="${esc(v.name)}">${viewSw(v)}${esc(v.name)}</button>`).join("");
   h += panelNaming
@@ -3873,6 +3903,7 @@ for (const id of ["fpanel", "fline"]) {
     }
     if (b && b.dataset.vsave) { panelNaming = true; renderPanel(); return; }
     if (b && b.dataset.vdel) { deleteView(b.dataset.vdel); return; }
+    if (b && b.dataset.vmove) { if (vEdit) moveView(vEdit, Number(b.dataset.vmove)); return; }
     // Changed facets go into the selected view with Save only (ui.md 4.14); a changed name too.
     if (b && b.dataset.vsavesel) {
       const old = b.dataset.vsavesel, inp = document.querySelector(`#fpanel [data-vren="${CSS.escape(old)}"]`), nn = inp ? inp.value.trim() : old;
@@ -4333,7 +4364,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
 // Popover for tag values
 // ---------------------------------------------------------------------------
 
-function closePop() { $("pop").style.top = $("pop").style.bottom = $("pop").style.maxHeight = ""; $("pop").classList.add("hidden"); $("pop").innerHTML = ""; uiBusy = false; render(); }
+function closePop() { $("pop")._pending = null; $("pop").style.top = $("pop").style.bottom = $("pop").style.maxHeight = ""; $("pop").classList.add("hidden"); $("pop").innerHTML = ""; uiBusy = false; render(); }
 
 function openPop(anchor, build, title) {
   uiBusy = true;
@@ -4425,6 +4456,9 @@ function inputRow(pop, type, value, placeholder, valid, onOk, prefix, hint) {
   const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.title = "Close";
   x.onclick = ev => { ev.stopPropagation(); closePop(); };
   let note = null;
+  // A value the field received from a picker is applied, not lost, if the popover is closed by
+  // a click outside it.
+  pop._pending = () => { const v = inp.value.trim(); if (v && v !== (value || "") && valid(v)) { onOk(v); return true; } return false; };
   const apply = () => {
     const v = inp.value.trim();
     if (!valid(v)) {
@@ -4450,17 +4484,22 @@ function inputRow(pop, type, value, placeholder, valid, onOk, prefix, hint) {
 // Native pickers (ui.md 4.3a): the system's date or time field lies invisibly over the
 // icon, so that a tap opens the system picker directly (reliable on iOS, where opening
 // a hidden field from script is not).
+// While a system picker is open, and shortly after it closes, a click is not taken for one
+// outside the popover: some pickers (Edge on Windows, with ✓ and ×) let the click that closes
+// them reach the page, which closed the popover and lost the time chosen.
+let pickerBusy = 0;
+const pickerHolds = () => pickerBusy === Infinity || Date.now() - pickerBusy < 600;
 function nativePicker(type, iconHtml, label, initial, onPick) {
   const w = document.createElement("label"); w.className = "pick"; w.title = label;
   w.innerHTML = iconHtml + (label ? `<span>${esc(label)}</span>` : "");
   const inp = document.createElement("input"); inp.type = type; inp.tabIndex = -1; inp.setAttribute("aria-label", label || type);
   const prime = () => { const v = initial(); if (v) inp.value = v; };
   let opened = false;
-  inp.addEventListener("pointerdown", prime); inp.addEventListener("focus", () => { prime(); opened = true; });
-  inp.addEventListener("change", () => { if (inp.value) onPick(inp.value); });
+  inp.addEventListener("pointerdown", () => { pickerBusy = Infinity; prime(); }); inp.addEventListener("focus", () => { pickerBusy = Infinity; prime(); opened = true; });
+  inp.addEventListener("change", () => { pickerBusy = Date.now(); if (inp.value) onPick(inp.value); });
   // iOS fires no change when the preset value is confirmed unchanged: the value counts when
   // the picker is closed with it.
-  inp.addEventListener("blur", () => { if (opened && inp.value) onPick(inp.value); opened = false; });
+  inp.addEventListener("blur", () => { pickerBusy = Date.now(); if (opened && inp.value) onPick(inp.value); opened = false; });
   inp.addEventListener("click", ev => ev.stopPropagation());
   w.appendChild(inp);
   w.addEventListener("click", ev => ev.stopPropagation());
@@ -4961,7 +5000,10 @@ function agendaClick(ev) {
 $("agenda").addEventListener("click", agendaClick);
 $("detail").addEventListener("click", agendaClick);
 document.addEventListener("click", ev => {
-  if (!$("pop").classList.contains("hidden") && !ev.target.closest("#pop") && !ev.target.closest(".chip")) closePop();
+  if ($("pop").classList.contains("hidden") || ev.target.closest("#pop") || ev.target.closest(".chip")) return;
+  if (pickerHolds()) return;
+  const pend = $("pop")._pending; $("pop")._pending = null;
+  if (!(pend && pend())) closePop();
 });
 
 // ---------------------------------------------------------------------------
@@ -5934,6 +5976,7 @@ const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
 const ANCHOR_FORMAT = "0.5.0"; // #anchor, #type-event/-task/-memo/-meta, meta lines and memos without date
+const VORDER_FORMAT = "0.9.52"; // View order lines (older clients would show them as entries)
 const COLOR_FORMAT = "0.9.44"; // #color on Tag definitions and Facet colour lines (older clients would show the latter as entries)
 const V2_FORMAT = "0.6.0"; // journals of version 2, and journals holding their codes (architecture 8.11e)
 const VERSION_RE = /^Journal version:\s*(\d+\.\d+\.\d+)\s*$/;
