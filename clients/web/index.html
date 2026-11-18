@@ -768,6 +768,11 @@
   #pop.sheet { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; max-height:70vh; border-radius:8px 8px 0 0; border-width:.5px 0 0; box-shadow:0 -8px 28px rgba(0,0,0,.12); padding-bottom:env(safe-area-inset-bottom); }
   #pop .head { display:flex; justify-content:space-between; align-items:center; padding:0 0 0 16px; border-bottom:.5px solid var(--line); font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); }
   #pop .head .x { border:0; min-width:var(--tap); font-size:22px; color:var(--fg2); }
+  /* The second step of "Add tag" on phones keeps the sheet's height, so its heading stays where the
+     finger was. A line closes the shorter list, the space below stays empty. */
+  #pop.sheet.step > :last-child { border-bottom:.5px solid var(--line); }
+  #pop .head .back { border:0; background:transparent; min-width:var(--tap); margin-left:-16px; font-size:26px; line-height:1; color:var(--fg2); }
+  #pop .head .ttl { display:flex; align-items:center; }
   #pop .opt { display:block; width:100%; text-align:left; border:0; border-radius:0; padding:0 16px; min-height:var(--tap); }
   #pop .opt:hover { background:var(--hover); }
   #pop .opt.cur { font-weight:600; box-shadow:inset 2px 0 0 var(--fg); }
@@ -1078,7 +1083,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.56</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.57</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1110,7 +1115,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.56</span>
+    <span class="ver">v0.9.57</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -5297,13 +5302,13 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
 // Popover for tag values
 // ---------------------------------------------------------------------------
 
-function closePop() { $("pop")._pending = null; $("pop").style.top = $("pop").style.bottom = $("pop").style.maxHeight = ""; $("pop").classList.add("hidden"); $("pop").innerHTML = ""; uiBusy = false; render(); }
+function closePop() { $("pop")._pending = null; $("pop").style.top = $("pop").style.bottom = $("pop").style.maxHeight = $("pop").style.minHeight = ""; $("pop").classList.remove("step"); $("pop").classList.add("hidden"); $("pop").innerHTML = ""; uiBusy = false; render(); }
 
 function openPop(anchor, build, title) {
   uiBusy = true;
   hideToast(); // the undo bar must not cover the sheet
   const pop = $("pop");
-  pop.innerHTML = "";
+  pop.innerHTML = ""; pop.style.minHeight = ""; pop.classList.remove("step");
   const head = document.createElement("div"); head.className = "head";
   const t = document.createElement("span"); t.textContent = title || "";
   const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.title = "Close";
@@ -5352,7 +5357,7 @@ if (window.visualViewport) {
     const keyboard = window.innerHeight - vv.height > 120;
     if (keyboard) {
       pop.style.top = vv.offsetTop + "px"; pop.style.bottom = "auto";
-      pop.style.maxHeight = vv.height + "px";
+      pop.style.maxHeight = vv.height + "px"; pop.style.minHeight = "";
       const f = document.activeElement;
       if (f && pop.contains(f)) { const r = f.getBoundingClientRect(), pr = pop.getBoundingClientRect(); if (r.top < pr.top || r.bottom > pr.bottom) pop.scrollTop += r.top - pr.top - 12; }
     } else { pop.style.top = ""; pop.style.bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"; pop.style.maxHeight = ""; }
@@ -5611,7 +5616,7 @@ function onChipClick(btn) {
     // Tag overlay (architecture 8.11c), so the others do not see them.
     const j = lineRef(idx).j, viaOv = !!j && !!e.id;
     const ovTags = viaOv ? (overlayOf(j, e.id)?.tags || []) : [];
-    openPop(btn, pop => {
+    const addTag = pop => {
       const count = d => e.tags.filter(t => t.dim === d).length + ovTags.filter(t => t.dim === d).length;
       const nDates = count("date");
       // A kind is offered while the entry may carry another tag of it (architecture 3.3):
@@ -5620,8 +5625,16 @@ function onChipClick(btn) {
       if (!dims.length) { const n = document.createElement("div"); n.className = "hint"; n.style.padding = "8px 12px"; n.textContent = "All tag types are set."; pop.appendChild(n); }
       const dimLabel = d => d === "date" && nDates === 1 ? (has(e, "recurring") ? "date (end of series or of each occurrence)" : "date (end of span)") : (d === "facet" || d === "topic") && count(d) ? "another " + d : d === "ref" ? "reference to an entry" : d;
       for (const d of dims) opt(pop, dimLabel(d), () => {
+        if (pop.classList.contains("sheet")) {
+          // Phones: same height, a way back to the kinds of tags.
+          pop.style.minHeight = pop.offsetHeight + "px"; pop.classList.add("step");
+          const head = pop.firstChild, back = document.createElement("button"), ttl = document.createElement("span");
+          back.className = "back"; back.textContent = "‹"; back.title = "Back";
+          back.onclick = ev => { ev.stopPropagation(); openPop(btn, addTag, "Add tag"); };
+          ttl.className = "ttl"; head.insertBefore(ttl, head.firstChild); ttl.append(back, head.children[1]);
+        }
         while (pop.children.length > 1) pop.removeChild(pop.lastChild);
-        pop.firstChild.firstChild.textContent = dimLabel(d);
+        (pop.querySelector(".head .ttl > span") || pop.firstChild.firstChild).textContent = dimLabel(d);
         if ((d === "facet" || d === "topic") && viaOv) {
           valueMenu(pop, d, "", v => { if (!e.tags.some(t => t.dim === d && t.val === v)) addOverlayTag(j, e.id, d, v); }, null, idx);
         } else valueMenu(pop, d, "", (v, tj) => { updateLine(idx, x => {
@@ -5639,7 +5652,8 @@ function onChipClick(btn) {
         placePop();
         const first = pop.querySelector("input"); if (first) first.focus({ preventScroll: true });
       });
-    }, "Add tag");
+    };
+    openPop(btn, addTag, "Add tag");
     return;
   }
   if (btn.dataset.ov === "journal") { openJournal(lineRef(idx).j); return; }
@@ -6673,7 +6687,7 @@ $("btnLogSave").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.56, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.57, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -6890,7 +6904,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.56";
+const APP_VERSION = "0.9.57";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
