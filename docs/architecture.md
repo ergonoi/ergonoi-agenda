@@ -883,19 +883,7 @@ Journal id: <uuid> #type-meta
 - Written by the first client that may write and finds none (in practice right after a journal is created). If two clients write one at the same time, the one with the smaller entry id holds, as for duplicate definitions (3.4).
 - Carried along by every conversion and *Stop sharing*: the journal keeps its identity when it moves to a new account.
 - Not secret: knowing it gives no access.
-- References to a journal (overlays 8.11c, tombstones 8.11d, `name@journal`, aggregators 8.11g) use it instead of the account ID once it exists.
-
-### 8.11g Aggregators (concept, not implemented)
-
-An aggregator collects entries of several journals into one journal that others subscribe to, so that one code gives the combined view (for example the sports of three children). The relay service stays as it is: it cannot read journals and cannot combine them.
-
-- **A bot does it** (8.12): a client that is always running, on the user's own machine, with read access to the source journals (guest codes, 8.11e) and the phrase of the aggregator journal. Which journals, or which facets of them, it collects is its configuration; it contains access codes and is kept in private lines of the aggregator journal.
-- **The aggregator journal** names each source in a line `Aggregated journal: <journal id> #type-meta` (8.11f). A journal with at least one such open line is an aggregator; no further mark is needed (`Journal type:` stays for fixed or mixed dates, 5.5).
-- **It mirrors revisions:** a new revision in a source is written into the aggregator with the same `#id` and `#rev` and `#from-<journal id>` of its source; an entry closed or moved in its source is closed there.
-- **Read-only projection.** Subscribers get a guest code; changes are made in the sources. Writing back from the aggregator into the sources is not intended.
-- **One level only.** An aggregator does not take another aggregator (a journal with `Aggregated journal:` lines) as a source; `#from` and the list of sources therefore always name the journal an entry was written in, and no cycle can arise.
-- **Duplicates.** A client that holds a source both directly and through an aggregator recognises it by the journal id and shows each entry once, from the source. Entries of an aggregator are exempt from the repair of moved entries (8.11d), which would otherwise take the shared id for a move cut short.
-- **Trust.** The machine running the aggregator holds read access to every source; it is the one place where access codes are kept permanently.
+- References to a journal (overlays 8.11c, tombstones 8.11d, `name@journal`) use it instead of the account ID once it exists.
 
 ### 8.11b Stop sharing
 
@@ -987,7 +975,7 @@ The default journal is the account: its words set up a device, and it holds the 
 
 ### 8.11j Projections
 
-A projection shares part of a journal: a journal of its own into which the owner's devices copy the entries of a source journal that meet a rule (docs/next 002). Recipients get its guest code; they read the copies and see neither the source nor the rule.
+A projection shares part of a journal: a journal of its own into which the owner's devices copy the entries of a source journal that meet a rule. Recipients get its guest code; they read the copies and see neither the source nor the rule.
 
 - **Rule.** A private line in the projection (8.11e), written when it is created in the journal dialog of the source (*Projection*: up to three facets, *Only events*, a name): `Projection: <source journal id> #facet-<a> … #only-events #type-meta`. Without `#only-events` every entry of the facets is taken.
 - **Kind of an entry.** An explicit `#type-event`, `#type-task` or `#type-memo` holds as written; otherwise an entry with fixed dates (5.5: `#anchor-fix`, a calendar origin, a repetition, a clock time, a facet or journal of fixed dates) is an event, any other a task (`kindOf` in the core).
@@ -1024,13 +1012,6 @@ Many people keep appointments in several calendars (work, private, a provider su
 
 - **Import** (implemented, web client): one or several `.ics` files, or pasted calendar text. Each `VEVENT` becomes an entry: `SUMMARY` (with `LOCATION` in brackets) as text, `DTSTART`/`DTEND` as date or two dates and time or span in local time (`TZID` zones are converted, unknown zone names such as Windows names are read as local time), `RRULE` as `#recurring` where the grammar can express it exactly (daily; weekly with weekdays; every second week on one weekday as `biweekly`; monthly with days of month; yearly), otherwise imported once with `#review-needed`. Not imported: cancelled events, changed single occurrences of a series (`RECURRENCE-ID`), events in the past, series that have ended. Each entry gets `#cal-<hash>` (4.10d); a repeated import updates text, dates, time and repetition of the entry with the same hash and leaves its facet and other tags alone. The facet is chosen in the preview, for all entries or per entry.
 - **Export** (implemented, web client): open entries of the selected facets within a period, as one `.ics` file (`UID` from `#id`, timed events in UTC, entries without a clock time as whole-day events, `#recurring` as `RRULE`, facet and topic as `CATEGORIES`). Bot proposals, definitions and comments are not exported. The file is plain text.
-- **Subscribing to other calendars** (planned for v2, decisions 6.9): a journal can follow a subscription address (an `.ics` URL), for example a school calendar. The service never fetches or passes on a feed; only a client that holds the key does, and any device that runs now and then is enough, since importing is idempotent through `#cal` (4.10d).
-  - *Where it is kept.* An encrypted meta line `Subscription: <https address> #type-meta` in the journal, so that the address (often with an access token) stays hidden from the service; with it the time of the last run, so that not every device fetches daily.
-  - *What a run does.* New events are added, changed ones updated, events gone from the feed or cancelled are closed (never deleted). The rules of the import above apply otherwise.
-  - *In the browser* the web client can fetch a feed only if the provider allows it: an `https` address (`webcal://` is rewritten), the header `Access-Control-Allow-Origin` (`*` or the agenda's origin) on the answer and on every redirect, and access by the address alone (a token in it is fine; no login, cookie or password prompt). The web client fetches at most once a day when opened. *Test feed* checks address, answer, calendar and number of events line by line and names the cause of a failure, in particular a provider that refuses web pages.
-  - *Outside the browser* nothing of the provider is required: the CLI (`agenda sync-feeds`, for cron or launchd on a notebook or a server, with an ally code for this purpose only) or a native shell around the web client on a phone, which is not bound by CORS.
-  - *To be built:* the reconciliation of a feed with a journal in `agenda-core.js` (add, update, close); the meta line and the time of the last run; in the web client the subscription with *Test feed* and the daily run; in the CLI ICS reading and reconciliation in Go and `sync-feeds`; optionally the native shell (signing, build, distribution: a project of its own). Built together, so that the format is tried on both paths before journals hold subscriptions.
-- **Other calendars subscribing to the agenda** (open, affects the trust model): a calendar program fetches a subscription address in plain text, and the service holds only encrypted lines (8.1). Either a client publishes a plain-text feed of selected facets under a secret address on the service, on the user's explicit request, so that for this content the end-to-end encryption no longer applies; or the feed is served from a computer of the user's own, reachable only while that computer is. To be decided.
 
 ---
 
@@ -1054,17 +1035,3 @@ Several people may use one browser, as is usual in a family (design contract 28)
 ### 8.15 The clipboard
 
 One encrypted item per account, to move a picture, a file or a text between one's own devices. The server keeps it as `<account>.clip` beside the journal file: `PUT /clip` replaces it (at most 4 MB of content plus 64 KB for encryption and header), `GET /clip` returns it with an ETag, `HEAD /clip` tells only whether there is one and which, `DELETE /clip` removes it. Only the owner may use it (the same proof as for replacing the journal), and only for an account that exists. The client encrypts with the owner's private key of the default journal; before encryption the item is a 4-byte length, a JSON header `{name, type, size, t}` and the content, so the server learns neither name nor type. At each synchronisation the client asks with `HEAD` and `If-None-Match`; the content is fetched only when the clipboard is opened, copied or dragged, and not again while its ETag stays. The client checks the size before encrypting and sends nothing that is too large. An item lasts 24 hours (`clipTTL`), counted from the modification time of the file: a `GET` or `HEAD` on an older item deletes it and answers 404, and the daily housekeeping deletes old items nobody asked for. No extra record is kept for this. Otherwise a new item replaces the old, *Clear* removes it, and deleting the account removes it with the journal. This is the one thing besides the journal file that the server keeps, and like the journal it cannot read it (decisions 6.6).
-
-## 9. Open Issues
-
-The reasons behind the decisions in this document, and further open items of the implementation, are kept in `decisions.md`.
-
-1. **Retention period** for `#done` (default 90 days). Longer periods keep values in the vocabulary for longer (3.4).
-2. **`#action-now` as trigger.** State only, or additionally an immediate notification.
-3. **`#topic-*`.** Keep, or drop in favour of full-text search. The vocabulary is derived from the journal (3.4).
-4. **Mandatory facet when unclear.** Fallback value or `#review-needed`.
-5. **Limits of the service.** Concrete rate limits (8.4) to be set from experience.
-6. **Word list.** Decided (18 November 2026): seven lists of 2048 words, chosen per device (8.2); decisions 6.8.
-7. **Weighting of relevance.** How relevance and priority shift across facets, times of day and persons is to be judged by a language model following rules in `human/rules/`. Open: where the model runs, and how its ordering reaches static clients (through the journal or through a separate endpoint).
-8. **Clients outside the browser.** `agenda-cli` (`clients/cli/`, Go, no dependencies) prints a journal of version 3 or 2 decrypted, from the relay or from a stored `.enc` file, and appends lines or edits it; it implements 8.2–8.4 a second time and is checked against the web client's encryption. The MCP module (8.6) and a command-line client with the human directory (8.9) are specified but not implemented. The logic shared by all clients is in `clients/core/agenda-core.js` (grammar, validation, recurrence, keys and encryption, journal names and declared facets, the bot rules of 8.12); the web client inlines it when `index.html` is built (`clients/web/build.py`). The Node client on top of it is not written yet.
-9. **Calendar subscriptions** (8.13, decisions 6.9): designed, planned for v2; whether, and how, other calendar programs may subscribe to the agenda, which would need plain text outside the client, is still open.

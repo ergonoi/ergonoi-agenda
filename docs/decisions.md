@@ -192,36 +192,13 @@ Import and export of calendar files, single and in batches, were set as a core f
 
 At most two dates per entry (23 November 2026): the second is the end of a span or of a series, as before. Irregular series (the `RDATE` of iCalendar) and further dates were considered and rejected: they would need a dimension of their own beside `#date` and make adding and parsing much more involved. Separate entries do the job. The known loss stays: an imported series whose occurrences span several days keeps those days and loses its end.
 
-Two further steps were noted and deferred: fetching subscribed calendar addresses in the nightly run of the Node client (browsers usually cannot fetch them), and letting other calendar programs subscribe to the agenda, which needs plain text outside the client and therefore touches the trust model of section 2.1.
-
-## 6.4 Several servers (draft, open; 18 November 2026)
-
-Today a journal lives on one server, and the client knows which. With several servers a journal has to be found without a central directory. Considered, in this order:
-
-1. **The client knows where a journal lives.** Codes and key lines carry the address of the home server; the client talks to several servers directly (CORS allows it). Servers need no knowledge of each other. First step.
-2. **Mirrors.** Servers keep copies of encrypted files for each other; lines merge by id and revision, conflicts stay with the clients. For availability, later.
-3. **Finding a journal on an unknown server.** Either a search with a hop limit (each server knows a few others; with five each and three hops at most 155 servers are asked, once), started as a background search to see whether it is worth it; or a distributed hash table, for which the journal id (a hash already) is the natural key and a lookup takes logarithmically few hops.
-
-**Preferred (18 November 2026), planned for v2: equal servers, mirrored by the clients, like RAID 1.** Instead of servers keeping copies for each other (2), the clients keep a journal on several servers and keep them in step themselves. The servers stay relays that know nothing of each other; no server code is needed beyond what exists.
-- **Server list in the journal.** The owner writes an encrypted line `Server: <https address>` per server; a server is removed by closing its line. Every member reads the journal anyway and learns a new server at its next sync, allies and guests alike, without new codes. Codes carry one server only, as the way in; the full list comes from the journal. Who may add a server: technically any writer; restricting it to the owner needs the owner's signature (below). An ally adding a server costs no confidentiality (the ally can read the journal anyway and the server gets encrypted lines only), but that server learns that the journal exists and when it is used.
-- **Accounts.** The account on a server follows from the keys, not from the server (auth.go), so the same codes address the same account on every server. The owner's client creates the account on a new server by writing the full state there, and only then enters its `Server:` line.
-- **Writing.** A client appends each new line to every server it reaches and keeps a queue per server for those it does not.
-- **Reading and lazy catch-up.** For the regular sync a client reads one server, the fastest that answers; which one counts as primary is each client's own choice, the servers are equal. Now and then it compares the others by ETag and appends to each the lines it lacks. Lines are matched by id and revision after decryption, since the same line is encrypted differently on each server. After a partition the union is the full state; conflicts are resolved by the higher `#rev` as before.
-- **Compaction.** A client of the owner compacts each server on its own and writes an encrypted line `Compacted: <time>`. When catching up, only lines younger than the newest mark are carried over, so no server can bring back what compaction removed.
-- **Failure and replacement.** If a server dies, the clients carry on with the others without any action. The owner enters a new server; the owner's client copies the full state there (as a RAID rebuild) and replaces the dead server's line. Any server that a client reached after the last change holds the full state, so all servers but one can be switched off at any time.
-- **Deleting and backups (0.9.18).** A deletion by the owner goes to every server in the list, each answers `410 Gone` from then on, and the 7 days to undo it and the removal of the backups (architecture 8.4b, 8.4c) apply on each. Each server keeps its own backups of the copy it holds.
-- **Limits.** A device must reach at least one living server from its list to learn the new list; a device that was offline through two replacements needs a new code. Guests cannot write and so cannot catch a server up; that waits for the next owner or ally. Deleting a journal has to reach every server; a device long offline that still holds the journal could otherwise create it again (as today with one server). The clipboard stays on one server.
+## 6.4 Further servers (18 November 2026)
 
 **Stage 1, built in 0.9.19 (ergonoi): a further server that is only written.** The owner adds a server in the journal dialog; the client tests it, copies the whole journal there and writes `Server: <address>` into the journal. Every device that may write appends each new line there too, after the main server took it; what a server does not take waits in a queue per server in the browser. After a compaction or a restored backup the owner's device copies the whole file again. Deleting and undoing reach every server. Reading, the catch-up of missing lines and the automatic switch to another server when the main one fails are stage 2.
 
-Forwarding by servers on behalf of clients in general (a server asks its peers whenever it lacks an id) was rejected: most new attack surface, little that 1 does not give.
+**Deleting and backups (0.9.18).** A deletion by the owner goes to every server in the list, each answers `410 Gone` from then on, and the 7 days to undo it and the removal of the backups (architecture 8.4b, 8.4c) apply on each. Each server keeps its own backups of the copy it holds.
 
-**Privacy.** Today only the home server knows which address uses which journal (the token is in a header; the network sees only that an address talks to the server). A table "journal X is on server Y" on other servers would add parties who know that X exists, where, and when it is looked for. Three rules keep this small:
-- **Blinded key:** the table holds a hash of the journal id, not the id; whoever sees an entry can do nothing with it at the home server.
-- **Lookups only through the own server:** the user's address stays where it is today; other servers see only the server's address.
-- **Short-lived entries:** the home server renews them regularly, otherwise they expire after hours; nothing lies with third parties for good, and a journal that is switched off disappears from the table by itself. The rule that a server keeps nothing but the encrypted file holds: these entries live in memory only.
-
-**Deleting and replacing across servers.** A server holding a copy must not be able to roll a journal back, serve a shortened state or declare it deleted. Required before any copies between servers: the owner gets a signing key pair (e.g. Ed25519); deleting and replacing count only with the owner's signature, which every server can check without reading the content (appending likewise with the allies' key). A mirror never replaces a longer state by a shorter one without such a signature. The clients remain the last instance: they know their last state and the highest revision and already detect and offer to restore vanished lines (architecture 6.4a).
+Forwarding by servers on behalf of clients in general (a server asks its peers whenever it lacks an id) was rejected: most new attack surface, little gain over clients that know where a journal lives.
 
 ## 6.4b Only https; servers by IP address; connection test (18 November 2026)
 
@@ -302,26 +279,6 @@ The interface spec lived in `docs/ui.md` until 0.9.53; its rules are now Part II
 - **Log out instead of Switch person** (29 November 2026). Whoever lends a browser to someone logs that person out afterwards, or themselves; choosing another person while one is open does not happen in practice. *Settings → Device* offers *Log out*: the journals close until the PIN, and the next opening asks who is using the browser, with *Someone new*. Several persons per browser stay.
 - **Version 1 removed.** All journals in use had been upgraded to version 2. The browser forgets what is left of version 1, the service refuses its token, and `agenda-cli-v1` and `agenda-cli-v2` are merged into `agenda-cli`, which tries version 3, then 2.
 
-## 7. Open items and next steps
-
-1. **Node client with MCP tools and a nightly run** on top of the core module (next step).
-2. **Calendar subscriptions** (6.3, 6.9): designed, planned for v2; whether other calendar programs may subscribe to the agenda is to be decided (trust model).
-3. The pickers of 4.3a are tested in Chrome only; behaviour on iOS and Android has to be confirmed by testers.
-4. Proposed and not yet decided: hints per line in the import preview; merging another journal file (keep ids and revisions, try the own phrase first) (calendar import is done, 6.3).
-5. **Private lines, ally codes, read-only access, deleting by the owner** (architecture 8.11e), needed in the medium term, not a priority: from the phrase a private key, an ally secret and a delete token; the account ID combines the fingerprint of the delete token with the read token, so the service tells owner, allies and guests apart without storing anything beyond the file. Ally codes have 16 words (accepted). Names of the levels, chosen because most journals belong to people: *owner* (the phrase), *ally* (may read and write), *guest* (may only read). Key lines, aliases, overlays and add-on lines become private lines in the same file. Existing journals move by conversion and are added again in the clients.
-6. The open issues listed in `architecture.md`, section 9.
-7. **To decide:** keep the member tables across restarts (`-members-dir /var/lib/agenda/members` in `deploy/agenda-service.service`) or memory only (default).
-8. Decided: the product is called *ergonoi Agenda*.
-9. **Proposed, mockup shown:** *Show* in the undo bar, jumping to the entry just added or moved.
-10. **Backups, server:** the service's own (architecture 8.4c, 6.6a). The restic backup of the data directory that was prepared in `deploy/backup/` is dropped: it would keep deleted journals. Further copies on other servers come with several servers (6.4, item 17).
-11. **Backups, users:** the Node client's nightly run also writes the encrypted file of each journal into a folder of the user's choice (cloud drive, NAS), so that copies exist independently of the server.
-12. **Evaluate the experiment** (6.10) after a few weeks of use from saved logs: share of uses in the folded bar, unfolds per day; then adjust weights and half-life, adopt or drop it.
-13. Done: the repository is public, Pages publishes `site/` on every push.
-14. **Calendar, later:** a week view with a time axis (overlapping entries side by side) and moving entries by dragging, once the month view (design contract 26) has proved itself.
-15. **Evaluate the compact layout** (design contract 34) in daily use; adopt it as the default, keep it as an option, or drop it.
-16. **Journal identity and aggregators** (architecture 8.11f, 8.11g): a `Journal id` line that survives conversions; aggregators as a bot that mirrors sources into a read-only journal marked by its `Aggregated journal:` lines (not by `Journal type:`, which stays for fixed or mixed dates), one level only (decided: no aggregator of aggregators), duplicates recognised by journal id. Depends on 5 (guest codes) and on the Node client (1).
-17. **Several servers** (6.4): first the home server's address in codes and key lines and a client that talks to several servers; owner signatures before any mirroring; search across servers only with blinded, short-lived entries and lookups through the own server.
-
 ## 6.12 Lines up to 16 KB (1 December 2026)
 
 The service accepts lines up to 16384 bytes instead of 4096 and announces the limit in `/health` as `maxLine`. The limit is the same for every journal: the service cannot tell one kind of journal from another, because the line naming the kind is encrypted, and it should not learn it. Nothing in the clients writes longer lines yet; notes stay at 3000 characters. The room is for previews and short files in a journal kind for files, which is planned but not decided. Servers come first: a client writes a longer line only to a journal whose servers all announce a `maxLine` that takes it, and otherwise says so, so that no queue waits for a server that will refuse its lines.
@@ -340,5 +297,5 @@ On a slow uplink the owner could not get into the app: after the PIN nothing cam
 
 ## 6.15 Projections (5 December 2026)
 
-Plan 002, agreed by the owner of the project with the decisions for the first step. A projection is a journal of its own with a private rule line; the owner's devices copy the matching entries with the same `#id` and `#rev` (architecture 8.11j). Built before plan 009, because recipients only read and need no signatures; with 009 the copies are signed by the owner's device in the common write path. The plan copies on writing; the build compares source and projection at every sync, which covers writing, changes by other devices and allies of the source alike, and copies only revisions the server has confirmed. The derived kind as a dashed chip is left for later, since it would add a chip to nearly every entry. Tested in e2e `41-projection`.
+Agreed by the owner of the project. A projection is a journal of its own with a private rule line; the owner's devices copy the matching entries with the same `#id` and `#rev` (architecture 8.11j). Recipients only read. The client compares source and projection at every sync, which covers writing, changes by other devices and allies of the source alike, and copies only revisions the server has confirmed. Tested in e2e `41-projection`.
 

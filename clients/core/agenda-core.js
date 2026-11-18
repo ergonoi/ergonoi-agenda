@@ -219,7 +219,7 @@ function checkTag(dim, v) {
     case "color": return /^[0-9a-f]{6}$/.test(v);
     case "skip": return validDate(v);
     case "moved": return /^[0-9a-f]{12}$/.test(v);
-    // The rule of a projection (docs/next 002): only entries whose kind is event.
+    // The rule of a projection (architecture 8.11j): only entries whose kind is event.
     case "only": return v === "events";
   }
   return false;
@@ -539,7 +539,7 @@ function bindingOf(e, journalFixed, fixedFacets) {
   if (fixedFacets && fixedFacets.size && e.tags.some(x => x.dim === "facet" && fixedFacets.has(x.val))) return "fix";
   return "flex";
 }
-// Kind of an entry (docs/next 002): an explicit #type-event, -task or -memo holds as
+// Kind of an entry (architecture 8.11j): an explicit #type-event, -task or -memo holds as
 // written; otherwise an entry with fixed dates (bindingOf) is an event, any other a task.
 // derived: whether the kind follows from the rules rather than from #type.
 function kindOf(e, journalFixed, fixedFacets) {

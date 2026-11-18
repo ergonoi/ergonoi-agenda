@@ -1719,7 +1719,7 @@ function log(msg) {
   try { LS.setItem("agenda.log", JSON.stringify(a)); } catch { /* storage full: the log gives way */ }
   logViewAppend(line);
 }
-// View log (plan 008): while the dialog is open, each new line is added at the bottom. The
+// View log (design contract 28): while the dialog is open, each new line is added at the bottom. The
 // view follows only when it was at the bottom; a selection and a position scrolled to stay.
 function logViewAppend(line) {
   const d = document.getElementById("dlgLog"), t = document.getElementById("logView");
@@ -2050,7 +2050,7 @@ async function fetchJournal() {
   if (broken.length && S.keys.level !== "owner") log(jl(CUR) + ": " + broken.length + " private line(s) of the owner kept unchanged");
   else await reportBroken(broken);
 }
-// Lines the owner cannot decrypt (docs/next/005). Two kinds are expected and not reported:
+// Lines the owner cannot decrypt (architecture 8.11h). Two kinds are expected and not reported:
 // the pointer an upgrade leaves for the allies (8.11h, encrypted with allyPointerKey) and
 // the confirmation of a handover (8.11i, encrypted with its secret). The notice is given
 // once per journal and again only when the number rises; for a hidden journal (one that
@@ -2103,7 +2103,7 @@ async function sync() {
         errors.push((j ? journalName(j) + ": " : "") + err.message); log(jl(j) + ": sync failed: " + err.message); if (!j) defaultFailed = true; if (isNetError(err)) netFailed = true;
       }
     }
-    // Projections (docs/next 002): brought up to their sources and sent in the same sync.
+    // Projections (architecture 8.11j): brought up to their sources and sent in the same sync.
     if (!syncCtl.signal.aborted && S.cfg.mode !== "local") {
       for (const p of updateProjections()) {
         try { await withJAsync(p, async () => { await syncOne(); await mirrorFlush(); }); }
@@ -2186,7 +2186,7 @@ async function syncOne() {
   if (!canWrite(S.keys)) { await fetchJournal(); rebuildWorkingCopy(); S.outbox = []; return; }
   // A journal that this device follows (after an upgrade, from the journal list of the
   // account or by a code) and has never fetched holds nothing yet: it is read first, so that
-  // the steps below do not take lines the server already has for missing (docs/next 005,
+  // the steps below do not take lines the server already has for missing (architecture 3.7,
   // version lines). Journals created on this device are not marked (markFollowed).
   if (!S.etag && LS.getItem(K("follow"))) { await fetchJournal(); if (S.gone) return; if (S.etag) { rebuildWorkingCopy(); LS.removeItem(K("follow")); } }
   if (parseLines(S.wc).some(e => e.note)) ensureVersion(NOTE_FORMAT);
@@ -4143,7 +4143,7 @@ function journalFixed(j) {
 }
 
 // ---------------------------------------------------------------------------
-// Projections (docs/next 002, architecture 8.11j): a journal of its own into which the
+// Projections (architecture 8.11j): a journal of its own into which the
 // owner's devices copy the entries of a source journal that meet a rule, with the same #id
 // and #rev. The rule is a private line, so recipients (guests) see neither source nor rule:
 //   Projection: <source journal id> #facet-<a> #facet-<b> #only-events #type-meta
@@ -4167,7 +4167,7 @@ function heldProjections() {
   return out;
 }
 // Journals shown in the views: a projection whose source is held here shows its entries
-// once, from the source (docs/next 002, "What the owner sees").
+// once, from the source (architecture 8.11j).
 function viewJournals() {
   const hidden = new Set(heldProjections().map(x => x.p));
   return journals().filter(j => !hidden.has(j));
@@ -4608,7 +4608,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     + (removableTags(e).length ? `<button class="chip plus" data-line="${idx}" data-minus="1" title="Remove a tag" aria-label="Remove a tag">−</button>` : ""));
   chips.push(`<button class="chip notebtn" data-note="${idx}" title="${e.note ? "Edit note" : "Add note"}" aria-label="${e.note ? "Edit note" : "Add note"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button></span>`);
   if (local) chips.push(`<span class="chip local">not synced</span>`);
-  // What leaves the journal through a projection (docs/next 002): dashed, like overlays.
+  // What leaves the journal through a projection (architecture 8.11j): dashed, like overlays.
   for (const p of sharedVia(e, j)) chips.push(`<span class="chip ov shared" title="Copied into the projection ${esc(journalName(p))}; its recipients see it"><span class="dl">shared via</span> <b>${esc(journalName(p))}</b></span>`);
   const bar = facetColor(facetKey(get(e, "facet"), j)) || "transparent";
   // Collapsed by default: when, text, facet colour and a few state markers. Expanded: all tags.
@@ -6022,7 +6022,7 @@ $("btnLogSave").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
-// View log (plan 008): the same text as Copy log, in a field that can be read, scrolled and
+// View log (design contract 28): the same text as Copy log, in a field that can be read, scrolled and
 // selected; sync goes on while it is open, so new lines can be watched.
 $("btnLogView").onclick = () => {
   const t = $("logView");
@@ -6818,7 +6818,7 @@ function setFacetColors(j, cols) {
   facetColorCache = null; render(); sync();
 }
 const JFIX = new Set();
-// The projection form of the journal dialog (docs/next 002).
+// The projection form of the journal dialog (architecture 8.11j).
 const JPROJ = new Set();
 function renderJProj() {
   const j = jEditing, fs = [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b));
@@ -7031,7 +7031,7 @@ function openJournal(j) {
   // Facets of fixed dates (architecture 5.5): #anchor-fix on their Tag definition, chosen here
   // and written with Save.
   $("jFixRow").classList.toggle("hidden", adding || gone || readOnly(j));
-  // Projections (docs/next 002): for the owner of a journal that is not a projection itself.
+  // Projections (architecture 8.11j): for the owner of a journal that is not a projection itself.
   const projOk = !adding && !gone && S.cfg.mode !== "local" && withJ(j, () => S.keys && S.keys.level === "owner") && !projRules(j).length;
   $("jProjRow").classList.toggle("hidden", !projOk);
   if (projOk) { JPROJ.clear(); $("jProjName").value = ""; renderJProj(); }

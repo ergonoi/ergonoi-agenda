@@ -1,4 +1,4 @@
-// Projections (docs/next 002): the owner shares the events of some facets through a journal
+// Projections (architecture 8.11j): the owner shares the events of some facets through a journal
 // of their own; the copies keep #id and #rev, leave out the note and private tags, follow
 // changes, and close when an entry no longer meets the rule. The owner sees each entry once,
 // with a chip "shared via"; the guest sees only the copies, not the rule.

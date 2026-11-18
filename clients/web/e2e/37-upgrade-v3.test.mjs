@@ -85,7 +85,7 @@ export default async function ({ svc, b }) {
   check(ptr.length === 1 && /^Journal upgraded for allies: .+ #type-meta #id-(\d{19}) #rev-\1$/.test(ptr[0]), "the pointer for allies has #id and #rev: " + ptr.join(" | "));
 
   // The second device follows without new words, and writes no version lines into the
-  // journals it follows, since they have them already (docs/next 005).
+  // journals it follows, since they have them already (architecture 3.7).
   const versionLines = async () => { let n = 0; for (const j of ["", nid]) n += (await stored(A, j)).filter(l => /^Journal version:/.test(l)).length; return n; };
   const vBefore = await versionLines();
   await syncs(A2, 4);
@@ -110,7 +110,7 @@ export default async function ({ svc, b }) {
   check((await texts(A, nid)).includes("Late entry"), "a line written in the old journal reaches the new one");
   check((await stored(A, nid)).some(l => /^Late entry #facet-team #focus-low /.test(l)), "and is translated on the way");
 
-  // docs/next/005: the pointer for allies is expected, no notice on the owner's devices.
+  // Architecture 8.11h: the pointer for allies is expected, no notice on the owner's devices.
   await syncs(A2, 2);
   for (const [p, n] of [[A, "first"], [A2, "second"]]) check(!(await p.evaluate(() => S.notices.some(m => /cannot be decrypted/.test(m)))), "no notice about lines that cannot be decrypted on the " + n + " device");
   // A line that really cannot be decrypted gives the notice once, not at every fetch.

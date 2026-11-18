@@ -1,4 +1,4 @@
-// View log (plan 008, contract 28): the diagnostic log in a dialog, newest line at the
+// View log (design contract 28): the diagnostic log in a dialog, newest line at the
 // bottom; the view follows new lines only while it is at the bottom.
 import { device, newAccount, check, sleep } from "./lib.mjs";
 
