@@ -139,7 +139,8 @@
   #fpanel .vedit.sel input { flex:1; min-width:0; min-height:var(--tap); padding:0; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font:inherit; font-size:17px; color:var(--fg); outline:none; }
   #fpanel .vedit.sel input:focus { border-bottom:1px solid var(--fg); }
   #fpanel .vedit.sel .vbtns { display:flex; gap:8px; justify-content:flex-end; }
-  #fpanel .vedit.sel .vbtns button { min-height:var(--bm); padding:0 14px; font-size:15px; }
+  /* The same small buttons as Select and Edit around them (design contract 8, small). */
+  #fpanel .vedit.sel .vbtns button { min-height:var(--bs); padding:0 10px; font-size:14px; }
   #fpanel .vedit.sel .vbtns button:disabled { opacity:var(--off); cursor:default; }
   #fpanel .hint { padding:0 18px; }
   @media (min-width: 1240px) {
