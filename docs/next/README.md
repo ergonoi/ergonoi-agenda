@@ -24,3 +24,4 @@ Two agents work on this repository: one writes plans (the planning side), the ot
 | 001 | [Journal kinds](001-journal-kinds.md) | Draft |
 | 002 | [Projections](002-projections.md) | Draft |
 | 003 | [Links, sets and facets](003-links-sets-facets.md) | Draft |
+| 004 | [Name](004-name.md) | Draft |
