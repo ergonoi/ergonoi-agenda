@@ -299,3 +299,7 @@ On a slow uplink the owner could not get into the app: after the PIN nothing cam
 
 Agreed by the owner of the project. A projection is a journal of its own with a private rule line; the owner's devices copy the matching entries with the same `#id` and `#rev` (architecture 8.11j). Recipients only read. The client compares source and projection at every sync, which covers writing, changes by other devices and allies of the source alike, and copies only revisions the server has confirmed. Tested in e2e `41-projection`.
 
+## 6.16 Signatures and sealed lines, first stage (12 December 2026)
+
+First of seven stages agreed by the owner of the project for shared journals with members of their own: signing, verifying, sealing for one recipient and opening, in the web client and the CLI, without any use in journals yet (architecture 8.3a). Standard procedures only: Ed25519, X25519 and HPKE (RFC 9180); no construction of our own. Ed25519 and X25519 are not post-quantum; every signature names its algorithm, so a later change adds a new one. WebCrypto has both in current browsers; Safari 16 has neither, and an iPhone X in use stays on iOS 16, so the page carries `@noble/curves` (audited, without dependencies, 36 KB) as a fallback, embedded rather than fetched, as the plan required.
+

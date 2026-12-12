@@ -607,6 +607,16 @@ Before encryption, each line is padded to the next multiple of 256 bytes (ISO/IE
 
 The file is complete in itself: given the file and the phrase, any client can read and continue it without the service (8.7).
 
+### 8.3a Signed and sealed lines (0.9.68)
+
+Built for signed journals with members of their own; no journal uses them yet. Web client (`clients/core/agenda-core.js`) and CLI (`clients/cli/journal/sign.go`) implement the same functions and are tested against each other.
+
+- **Signed line.** The plaintext of a journal line carries a signature after a tab: `<agenda line>` TAB `sig1:ed25519:<signer>:<epoch>:<signature>`. The signer is a member id (16 hex digits), the epoch a positive integer. The Ed25519 signature (base64url, no padding) covers `ergonoi-agenda-line-v1` LF `<journal id>` LF `<epoch>` LF `<signer>` LF `<agenda line>`, so that a line holds only in its journal and its epoch. Agenda lines contain no tab.
+- **Sealed line.** A line readable by one recipient only: HPKE (RFC 9180), base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM, with the info `ergonoi-agenda-sealed-v1`. Stored as base64 of enc (32 bytes) ‖ ciphertext ‖ tag (16), the plaintext padded as in 8.3, so it decodes to 48 + n·256 bytes and is told from a journal line (28 + n·256) by its size alone (8.4). Its plaintext is signed like a journal line, with the context `ergonoi-agenda-sealed-v1`.
+- **Keys** are kept as their 32 raw bytes: the Ed25519 seed, the X25519 scalar, and the public keys.
+- **WebCrypto first.** The web client uses Ed25519 and X25519 of WebCrypto where the browser has them (Chrome 137, Firefox 130, Safari 17 and later) and checks at start rather than assuming. Otherwise it uses `@noble/curves` 2.5.0 (MIT), embedded in the page from `clients/web/vendor/noble-curves.min.js` and never loaded from elsewhere; both give the same keys, signatures and sealed lines. The CLI uses the Go standard library.
+- **Tests:** the HPKE code against the test vectors of RFC 9180 (A.1.1) and against a message sealed by Go's own HPKE; lines signed and sealed by the CLI checked by the web client and the reverse; the fallback against WebCrypto (`clients/core/test/sign.test.mjs`, `clients/cli/journal/sign_test.go`, e2e `48-signatures`).
+
 ### 8.4 Service interface
 
 The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2 and 3 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:

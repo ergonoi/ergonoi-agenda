@@ -985,6 +985,184 @@ function entriesToICS(entries, name, now = new Date()) {
   return out.map(icsFold).join("\r\n") + "\r\n";
 }
 
+// ---------------------------------------------------------------------------
+// Signed and sealed lines (plan 009, stage 1). Not used by journals yet. Counterpart in
+// the CLI: clients/cli/journal/sign.go; both are tested against each other and against
+// RFC 9180.
+//
+// Signed line (plaintext of a journal line):
+//   <agenda line> TAB sig1:ed25519:<signer>:<epoch>:<signature>
+// The Ed25519 signature (base64url, no padding) covers
+//   <context> LF <journal id> LF <epoch> LF <signer> LF <agenda line>
+// with LINE_CONTEXT for journal lines and SEALED_CONTEXT for sealed lines; <signer> is
+// a member id of 16 hex digits.
+//
+// Sealed line (readable by one recipient): HPKE, RFC 9180, base mode,
+// DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM; stored as base64 of
+// enc (32) ‖ ciphertext ‖ tag (16), the plaintext padded like a journal line, so it
+// decodes to 48 + n·256 bytes (a journal line to 28 + n·256).
+//
+// Private keys are kept as their 32 raw bytes (Ed25519 seed, X25519 scalar) and imported
+// for each use; public keys as their 32 raw bytes.
+// ---------------------------------------------------------------------------
+const LINE_CONTEXT = "ergonoi-agenda-line-v1", SEALED_CONTEXT = "ergonoi-agenda-sealed-v1";
+const SIGNER_RE = /^[0-9a-f]{16}$/;
+const SEALED_ENC = 32;
+const HPKE_AES128 = 1, HPKE_AES256 = 2; // AES-128-GCM only for the test vectors of RFC 9180
+const PKCS8_ED25519 = "302e020100300506032b657004220420", PKCS8_X25519 = "302e020100300506032b656e04220420";
+const catBytes = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of parts) { out.set(p, i); i += p.length; } return out; };
+const i2osp2 = n => new Uint8Array([n >> 8 & 255, n & 255]);
+
+// Whether this browser has Ed25519 and X25519 in WebCrypto (plan 009, 12: the client
+// checks rather than assumes). Where one is missing (Safari 16, e.g. on an iPhone X), the
+// client uses @noble/curves instead (clients/web/vendor/noble-curves.min.js, inlined by
+// build.py, as globalThis.nobleCurves). Both give the same keys and signatures.
+async function cryptoSupport() {
+  const has = async alg => { try { await crypto.subtle.generateKey({ name: alg }, false, alg === "Ed25519" ? ["sign", "verify"] : ["deriveBits"]); return true; } catch { return false; } };
+  return { ed25519: await has("Ed25519"), x25519: await has("X25519") };
+}
+let curvesImpl = null; // { ed25519: "webcrypto" | "noble", x25519: … }, decided once
+async function curves() {
+  if (!curvesImpl) {
+    const s = await cryptoSupport();
+    const noble = !!globalThis.nobleCurves;
+    curvesImpl = { ed25519: s.ed25519 ? "webcrypto" : noble ? "noble" : null, x25519: s.x25519 ? "webcrypto" : noble ? "noble" : null };
+  }
+  return curvesImpl;
+}
+// For tests: force one implementation, or null to decide anew.
+function useCurves(impl) { curvesImpl = impl; }
+async function curveImpl(alg) {
+  const c = (await curves())[alg === "Ed25519" ? "ed25519" : "x25519"];
+  if (!c) throw new Error(alg + " is not available in this browser");
+  return c;
+}
+
+async function importPrivate(alg, raw, extractable = false) {
+  return crypto.subtle.importKey("pkcs8", catBytes(unhex(alg === "Ed25519" ? PKCS8_ED25519 : PKCS8_X25519), raw), { name: alg }, extractable, alg === "Ed25519" ? ["sign"] : ["deriveBits"]);
+}
+async function publicOf(alg, raw) {
+  if (await curveImpl(alg) === "noble") return (alg === "Ed25519" ? globalThis.nobleCurves.ed25519 : globalThis.nobleCurves.x25519).getPublicKey(raw);
+  const jwk = await crypto.subtle.exportKey("jwk", await importPrivate(alg, raw, true));
+  return unb64u(jwk.x);
+}
+// A new key pair: { priv: 32 raw bytes, pub: 32 raw bytes }.
+async function newKeyPair(alg) {
+  const priv = crypto.getRandomValues(new Uint8Array(32));
+  return { priv, pub: await publicOf(alg, priv) };
+}
+async function edSign(seed, msg) {
+  if (await curveImpl("Ed25519") === "noble") return globalThis.nobleCurves.ed25519.sign(msg, seed);
+  return new Uint8Array(await crypto.subtle.sign("Ed25519", await importPrivate("Ed25519", seed), msg));
+}
+async function edVerify(pub, sig, msg) {
+  try {
+    if (await curveImpl("Ed25519") === "noble") return globalThis.nobleCurves.ed25519.verify(sig, msg, pub, { zip215: false });
+    const key = await crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, sig, msg);
+  } catch { return false; }
+}
+async function x25519(priv, pub) {
+  if (await curveImpl("X25519") === "noble") return globalThis.nobleCurves.x25519.getSharedSecret(priv, pub);
+  const pk = await crypto.subtle.importKey("raw", pub, { name: "X25519" }, false, []);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: pk }, await importPrivate("X25519", priv), 256));
+}
+
+const signedMessage = (context, journalId, epoch, signer, line) => TE.encode(context + "\n" + journalId + "\n" + epoch + "\n" + signer + "\n" + line);
+
+// The plaintext of a signed line, or null for a line that cannot be signed.
+async function signLine(context, seed, journalId, epoch, signer, line) {
+  if (/[\t\n]/.test(line) || !SIGNER_RE.test(signer) || !(Number.isInteger(epoch) && epoch >= 1)) return null;
+  const sig = await edSign(seed, signedMessage(context, journalId, epoch, signer, line));
+  return line + "\tsig1:ed25519:" + signer + ":" + epoch + ":" + b64u(sig);
+}
+
+// Splits a plaintext into the agenda line and its trailer: { line, signer, epoch, sig }
+// when the trailer is well formed and of a known algorithm, otherwise { line }.
+function splitSigned(plain) {
+  const t = plain.indexOf("\t");
+  if (t < 0) return { line: plain };
+  const line = plain.slice(0, t), f = plain.slice(t + 1).split(":");
+  if (f.length !== 5 || f[0] !== "sig1" || f[1] !== "ed25519" || !SIGNER_RE.test(f[2]) || !/^[1-9][0-9]*$/.test(f[3])) return { line };
+  let sig;
+  try { sig = unb64u(f[4]); } catch { return { line }; }
+  if (sig.length !== 64 || b64u(sig) !== f[4]) return { line };
+  return { line, signer: f[2], epoch: Number(f[3]), sig };
+}
+
+async function verifySigned(context, s, pub, journalId) {
+  if (!s.sig || !pub || pub.length !== 32) return false;
+  return edVerify(pub, s.sig, signedMessage(context, journalId, s.epoch, s.signer, s.line));
+}
+
+// ---- HPKE, RFC 9180, base mode, single shot ----
+async function hmacBytes(key, msg) {
+  const k = await crypto.subtle.importKey("raw", key.length ? key : new Uint8Array(32), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, msg));
+}
+const hkdfExtract = (salt, ikm) => hmacBytes(salt, ikm);
+async function hkdfExpand(prk, info, n) {
+  let out = new Uint8Array(0), t = new Uint8Array(0);
+  for (let i = 1; out.length < n; i++) { t = await hmacBytes(prk, catBytes(t, info, new Uint8Array([i]))); out = catBytes(out, t); }
+  return out.slice(0, n);
+}
+const HPKE_V1 = TE.encode("HPKE-v1");
+const labeledExtract = (suite, salt, label, ikm) => hkdfExtract(salt, catBytes(HPKE_V1, suite, TE.encode(label), ikm));
+const labeledExpand = (suite, prk, label, info, n) => hkdfExpand(prk, catBytes(i2osp2(n), HPKE_V1, suite, TE.encode(label), info), n);
+const KEM_SUITE = catBytes(TE.encode("KEM"), i2osp2(0x20));
+const hpkeSuite = aead => catBytes(TE.encode("HPKE"), i2osp2(0x20), i2osp2(1), i2osp2(aead));
+const EMPTY = new Uint8Array(0);
+
+// DeriveKeyPair of DHKEM(X25519, HKDF-SHA256): the private scalar from input key material.
+async function deriveX25519(ikm) {
+  const prk = await labeledExtract(KEM_SUITE, EMPTY, "dkp_prk", ikm);
+  return labeledExpand(KEM_SUITE, prk, "sk", EMPTY, 32);
+}
+async function hpkeKeySchedule(aead, dh, kemContext, info) {
+  const shared = await labeledExpand(KEM_SUITE, await labeledExtract(KEM_SUITE, EMPTY, "eae_prk", dh), "shared_secret", kemContext, 32);
+  const s = hpkeSuite(aead);
+  const ctx = catBytes(new Uint8Array([0]), await labeledExtract(s, EMPTY, "psk_id_hash", EMPTY), await labeledExtract(s, EMPTY, "info_hash", info));
+  const secret = await labeledExtract(s, shared, "secret", EMPTY);
+  const raw = await labeledExpand(s, secret, "key", ctx, aead === HPKE_AES128 ? 16 : 32);
+  return { key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]), nonce: await labeledExpand(s, secret, "base_nonce", ctx, 12) };
+}
+// Seals pt for the recipient's public key with the ephemeral private scalar skE.
+async function hpkeSealWith(aead, skE, pkR, info, aad, pt) {
+  const enc = await publicOf("X25519", skE);
+  const { key, nonce } = await hpkeKeySchedule(aead, await x25519(skE, pkR), catBytes(enc, pkR), info);
+  return { enc, ct: new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: aad }, key, pt)) };
+}
+const hpkeSeal = async (aead, pkR, info, aad, pt) => hpkeSealWith(aead, await deriveX25519(crypto.getRandomValues(new Uint8Array(32))), pkR, info, aad, pt);
+// Opens what hpkeSeal sealed; null if it was not sealed for skR or was changed.
+async function hpkeOpen(aead, skR, enc, info, aad, ct) {
+  try {
+    const { key, nonce } = await hpkeKeySchedule(aead, await x25519(skR, enc), catBytes(enc, await publicOf("X25519", skR)), info);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: aad }, key, ct));
+  } catch { return null; }
+}
+
+// ---- sealed lines ----
+const isSealedSize = n => n >= SEALED_ENC + GCM_TAG + PAD && n <= MAX_LINE && (n - SEALED_ENC - GCM_TAG) % PAD === 0;
+async function sealLine(pkR, text) {
+  const data = TE.encode(text);
+  const size = Math.ceil((data.length + 1) / PAD) * PAD;
+  if (SEALED_ENC + GCM_TAG + size > MAX_LINE) return null;
+  const padded = new Uint8Array(size); padded.set(data); padded[data.length] = 0x80;
+  const { enc, ct } = await hpkeSeal(HPKE_AES256, pkR, TE.encode(SEALED_CONTEXT), EMPTY, padded);
+  return b64(catBytes(enc, ct));
+}
+// The plaintext of a sealed line, or null for a line sealed for somebody else.
+async function openLine(skR, stored) {
+  let raw;
+  try { raw = unb64(stored.trim()); } catch { return null; }
+  if (!isSealedSize(raw.length)) return null;
+  const pt = await hpkeOpen(HPKE_AES256, skR, raw.slice(0, SEALED_ENC), TE.encode(SEALED_CONTEXT), EMPTY, raw.slice(SEALED_ENC));
+  if (!pt) return null;
+  let n = pt.length; while (n > 0 && pt[n - 1] === 0) n--;
+  if (n === 0 || pt[n - 1] !== 0x80) return null;
+  return TD.decode(pt.slice(0, n - 1));
+}
+
 export {
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
@@ -994,5 +1172,6 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
+  LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
 };
