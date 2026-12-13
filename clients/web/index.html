@@ -1661,7 +1661,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","moved","review","source","link","decision","cal","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -1859,6 +1859,13 @@ function checkTag(dim, v) {
     case "moved": return /^[0-9a-f]{12}$/.test(v);
     // The rule of a projection (architecture 8.11j): only entries whose kind is event.
     case "only": return v === "events";
+    // Journals of version 4 (plan 009; 001, 010, 014): kind of journal on its identity line,
+    // the revision a change was made on, the number of a line per member and device, and
+    // the removal of an entry for good.
+    case "journal": return ["agenda", "map", "files", "chat"].includes(v);
+    case "base": return /^\d{19}$/.test(v);
+    case "seq": return /^[1-9]\d{0,15}$/.test(v);
+    case "removed": return validDate(v);
   }
   return false;
 }
@@ -4141,7 +4148,7 @@ function writePendingName() {
 // the owner is offered to delete it on the server.
 // ---------------------------------------------------------------------------
 
-const KEY_RE = /^Journal key:\s*([0-9a-f]{12})\s+(own|joined)\s+(.+)$/;
+const KEY_RE = /^Journal key:\s*([0-9a-f]{12})\s+(own4|own|joined)\s+(.+)$/;
 // A code as it is kept: words normalised, a guest code as it is (its letters' case counts).
 const normCode = c => codeKind(c) === "guest" ? c.trim() : normPhrase(c);
 function isKeyLine(l) { const e = parse(l); return !!(e && KEY_RE.test(e.text)); }
@@ -4592,6 +4599,9 @@ async function adoptJournals() {
   let changed = false;
   for (const [id, k] of keys) {
     if (!codeKind(k.phrase)) continue;
+    // A journal of version 4 (plan 009): found from the words on other devices in stage 3c,
+    // step 2; until then a device that holds it keeps it and one that does not leaves it.
+    if (k.role === "own4") continue;
     if (extraJournals().some(x => x.id === id)) {
       // Another device entered a stronger code for it (architecture 8.11h): take it over.
       if (codeRank(k.phrase) > codeRank(withJ(id, () => S.phrase)) && withJ(id, () => !!S.keys)) {
@@ -7852,6 +7862,8 @@ function journalVersion() {
 }
 // Raises the version of the current journal to `need` if its content requires it.
 function ensureVersion(need) {
+  // A journal of version 4 records 0.10.0 when it is made (plan 009); nothing lower.
+  if (S.keys && S.keys.v === 4) return;
   const cur = journalVersion();
   if (cur && cmpVersion(cur, need) >= 0) return;
   const lines = S.wc.split("\n");
@@ -9132,6 +9144,55 @@ async function copyInto(j, lines) {
     if (n < lines.length) throw new Error("the new journal holds " + n + " of " + lines.length + " lines");
     rebuildWorkingCopy();
   });
+}
+// Moves journal j of version 3 into a new journal of version 4 (plan 009, stage 3; 13): the
+// owner signs every current line as taken over; the old journal stays unchanged and hidden
+// here, and can be gone back to. Allies and guests are admitted anew (stage 4).
+async function moveToV4(j) {
+  if (!j) throw new Error("the default journal is not moved");
+  await withJAsync(j, syncOne);
+  const src = withJ(j, () => ({ snap: S.snap, outbox: S.outbox, keys: S.keys, phrase: S.phrase }));
+  if (src.outbox.length) throw new Error("changes of this journal are not sent yet; try again when online");
+  if (src.keys.v !== KEY_V3) throw new Error("only a journal of version 3 is moved");
+  if (src.keys.level !== "owner" || codeKind(src.phrase) !== "phrase") throw new Error("only the owner of a journal moves it");
+  const health = await netFetch(serverBackend.base() + "/health", { cache: "no-store" }).then(r => r.json()).catch(() => ({}));
+  if (!health.v4) throw new Error("the server does not take journals of version 4 yet");
+  for (const u of mirrorServers(j)) { const h = await netFetch(u + "/health", { cache: "no-store" }).then(r => r.json()).catch(() => ({})); if (!h.v4) throw new Error(u + " does not take journals of version 4 yet"); }
+  const cur = [...currentOf(parseLines(src.snap)).values()];
+  const jid = ((cur.find(e => /^Journal id:/.test(e.text)) || {}).text || "").replace(/^Journal id:\s*/, "").split(/\s/)[0] || crypto.randomUUID();
+  const taken = cur.map(toLine).filter(l => accountBound(l) === false && !isPrivate(l));
+  const k4 = await deriveKeysV4(src.phrase), me = hex(crypto.getRandomValues(new Uint8Array(8))), K1 = crypto.getRandomValues(new Uint8Array(32));
+  const W1 = await placeW(k4.P, 1), place = await placeOf(W1, k4.f), id = place.acct.slice(0, 12);
+  if (extraJournals().some(x => x.id === id)) throw new Error("its journal of version 4 is in this browser already");
+  const sign = (line) => writeV4Line(K1, 1, k4.signSeed, me, jid, line);
+  const meta = [
+    `Journal id: ${jid} #journal-agenda #type-meta`,
+    `Journal version: ${V4_JOURNAL_VERSION} #type-meta`,
+    `Owner: ${me} ed25519:${b64u(k4.signPub)} x25519:${b64u(k4.boxPub)} "${(withJ("", () => S.cfg.name) || "Owner").replace(/"/g, "")}" #type-meta` + idRev(),
+    `Place: ${jid} 1 ${place.acct} #type-meta` + idRev(),
+  ];
+  const stored = [];
+  for (const l of meta.concat(taken)) { const c = await sign(l); if (!c) throw new Error("a line could not be stored: " + l.slice(0, 40)); stored.push(c); }
+  stored.push(await sealV4Line(k4.boxPub, k4.signSeed, me, 1, jid, `Key: ${me} 1 ${b64u(K1)} ${b64u(W1)}`));
+  const keys = { v: 4, level: "owner", jid, me, epoch: 1, ks: { 1: b64(K1) }, enc: b64(K1), w: place.w, r: place.r, f: k4.f, rh: place.rh, acct: place.acct, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
+  saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
+  freshJournal(id, keys, src.phrase);
+  try {
+    await withJAsync(id, async () => {
+      await backend().append(stored);
+      S.etag = "";
+      await fetchJournal();
+      rebuildWorkingCopy();
+      const n = parseLines(S.wc).length;
+      if (n < taken.length) throw new Error("the new journal shows " + n + " of " + taken.length + " lines");
+    });
+  } catch (err) { forgetJournal(id); throw err; }
+  writeKeyLine(id, "own4", src.phrase);
+  const metas = extraJournals(), m = metas.find(x => x.id === j);
+  if (m) { m.upgraded = id; m.v4 = true; saveExtraJournals(metas); }
+  retargetJournal(j, id);
+  log(jl(j) + ": moved to version 4 as " + jl(id) + " (" + taken.length + " lines)");
+  return { id, lines: taken.length };
 }
 // A new further journal, own, under new words of the given version; returns its id.
 async function newOwnJournal() {

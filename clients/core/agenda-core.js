@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","moved","review","source","link","decision","cal","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -221,6 +221,13 @@ function checkTag(dim, v) {
     case "moved": return /^[0-9a-f]{12}$/.test(v);
     // The rule of a projection (architecture 8.11j): only entries whose kind is event.
     case "only": return v === "events";
+    // Journals of version 4 (plan 009; 001, 010, 014): kind of journal on its identity line,
+    // the revision a change was made on, the number of a line per member and device, and
+    // the removal of an entry for good.
+    case "journal": return ["agenda", "map", "files", "chat"].includes(v);
+    case "base": return /^\d{19}$/.test(v);
+    case "seq": return /^[1-9]\d{0,15}$/.test(v);
+    case "removed": return validDate(v);
   }
   return false;
 }
