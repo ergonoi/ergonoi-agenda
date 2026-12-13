@@ -2067,7 +2067,7 @@ async function acctOf(keys) { return keys.acct; }
 // label of the version.
 function authHeaders(keys) {
   if (!keys.w) return { Authorization: "Read " + keys.r, "X-Agenda-Fingerprint": keys.f };
-  return { Authorization: (keys.v === KEY_V3 ? "Write3 " : "Write ") + keys.w, "X-Agenda-Fingerprint": keys.f };
+  return { Authorization: (keys.v === 4 ? "Write4 " : keys.v === KEY_V3 ? "Write3 " : "Write ") + keys.w, "X-Agenda-Fingerprint": keys.f };
 }
 // Headers for deleting: the owner's delete token.
 function deleteHeaders(keys) {
@@ -2076,7 +2076,9 @@ function deleteHeaders(keys) {
 const canWrite = keys => !!keys.w;
 // Replacing the whole file (compaction) is the owner's (audit S2): the request carries the
 // delete token as proof, which only the owner holds.
-const canReplace = keys => !!keys.d;
+// Version 4: no client replaces before compaction of signed journals is built (plan 009,
+// stage 6); replacing would re-encrypt lines signed by others.
+const canReplace = keys => !!keys.d && keys.v !== 4;
 function replaceHeaders(keys) {
   const h = authHeaders(keys);
   return keys.d ? { ...h, "X-Agenda-Owner": keys.d } : h;
@@ -2993,7 +2995,7 @@ async function readV4(stored, ctx) {
     });
     const win = heads[0];
     const removedAt = has(win.entry, "removed") ? get(win.entry, "removed") : "";
-    out.entries.set(id, { entry: win.entry, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
+    out.entries.set(id, { entry: win.entry, line: win.line, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
   }
   // 8. Sequence numbers per stream (member and device) and their floors (014).
   const floors = new Map(), streams = new Map();
@@ -3288,7 +3290,40 @@ const isPrivate = text => PRIVATE_RE.test((parse(text) || { text: "" }).text);
 // Private lines (architecture 8.11e) are encrypted with the private key where there is one.
 // A line longer than one encrypted line holds (LINE_TEXT_MAX) cannot be stored; the outbox
 // moves it to the quarantine with a notice, here it is logged.
+// Journals of version 4 (plan 009, stage 3c): every line is signed by this device's member
+// and encrypted with the content key of the newest epoch; it names the revision it was made
+// on (#base, 010) and counts up per device (#seq, 014). S.keys of such a journal:
+// { v: 4, jid, me, epoch, ks: { <epoch>: <K base64> }, enc, w, r, f, rh, acct, d?, sign, box, owner }.
+const v4Last = new Map(); // journal -> Map id -> rev of the revision that counts, from the last read
+async function encryptLineV4(text) {
+  const k = S.keys, j = CUR, e = parse(text);
+  if (e && e.id) {
+    const prev = (v4Last.get(j) || new Map()).get(e.id);
+    if (prev && prev !== e.rev && !has(e, "base")) e.tags.push({ dim: "base", val: prev });
+    const n = Number(LS.getItem(K("seq4")) || "0") + 1;
+    LS.setItem(K("seq4"), String(n));
+    if (!has(e, "seq")) e.tags.push({ dim: "seq", val: String(n) });
+    text = toLine(e);
+  }
+  const plain = await signLine(LINE_CONTEXT, unb64(k.sign), k.jid, k.epoch, k.me, text);
+  if (plain === null) { log("line cannot be signed"); return null; }
+  const c = await encryptWith(await key(), plain);
+  if (!c) log("line too long to store: " + TE.encode(plain).length + " bytes");
+  return c;
+}
+async function decryptFileV4(text) {
+  const k = S.keys, j = CUR;
+  const keys = new Map(Object.entries(k.ks || {}).map(([ep, K]) => [Number(ep), unb64(K)]));
+  const r = await readV4(text.split("\n"), { journalId: k.jid, ownerSignPub: unb64(k.owner), keys, boxPriv: k.box ? unb64(k.box) : null });
+  const last = new Map(), plain = [];
+  for (const [id, x] of r.entries) { last.set(id, x.entry.rev); if (!x.removed) plain.push(x.line); }
+  for (const L of r.lines) if (L.kind === "journal" && L.valid && !(L.entry && L.entry.id)) plain.push(L.line);
+  v4Last.set(j, last);
+  if (r.invalid.length) log(jl(j) + ": " + r.invalid.length + " line(s) not valid: " + [...new Set(r.invalid.map(L => L.reason))].join(", "));
+  return { plain, broken: [...r.foreign, ...r.invalid, ...r.raw].map(L => L.stored), v4: r };
+}
 async function encryptLine(text) {
+  if (S.keys.v === 4) return encryptLineV4(text);
   // The forms of the journal's version (architecture 8.11h): #focus and #link-refer in
   // version 3, #rank and #ref in version 2, whatever form the line came in.
   text = retag(text, S.keys.v !== KEY_V2);
@@ -3301,6 +3336,7 @@ async function decryptLine(line) { return decryptWith(await key(), line); }
 // Lines the journal key cannot open are tried with the private key; what neither opens
 // stays unread and is kept unchanged (a guest's or an ally's view of private lines).
 async function decryptFile(text) {
+  if (S.keys.v === 4) return decryptFileV4(text);
   const r = await decryptFileWith(await key(), text), pk = await privKey();
   if (!pk || !r.broken.length) return r;
   const rest = [];

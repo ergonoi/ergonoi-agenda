@@ -429,7 +429,7 @@ async function acctOf(keys) { return keys.acct; }
 // label of the version.
 function authHeaders(keys) {
   if (!keys.w) return { Authorization: "Read " + keys.r, "X-Agenda-Fingerprint": keys.f };
-  return { Authorization: (keys.v === KEY_V3 ? "Write3 " : "Write ") + keys.w, "X-Agenda-Fingerprint": keys.f };
+  return { Authorization: (keys.v === 4 ? "Write4 " : keys.v === KEY_V3 ? "Write3 " : "Write ") + keys.w, "X-Agenda-Fingerprint": keys.f };
 }
 // Headers for deleting: the owner's delete token.
 function deleteHeaders(keys) {
@@ -438,7 +438,9 @@ function deleteHeaders(keys) {
 const canWrite = keys => !!keys.w;
 // Replacing the whole file (compaction) is the owner's (audit S2): the request carries the
 // delete token as proof, which only the owner holds.
-const canReplace = keys => !!keys.d;
+// Version 4: no client replaces before compaction of signed journals is built (plan 009,
+// stage 6); replacing would re-encrypt lines signed by others.
+const canReplace = keys => !!keys.d && keys.v !== 4;
 function replaceHeaders(keys) {
   const h = authHeaders(keys);
   return keys.d ? { ...h, "X-Agenda-Owner": keys.d } : h;
@@ -1355,7 +1357,7 @@ async function readV4(stored, ctx) {
     });
     const win = heads[0];
     const removedAt = has(win.entry, "removed") ? get(win.entry, "removed") : "";
-    out.entries.set(id, { entry: win.entry, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
+    out.entries.set(id, { entry: win.entry, line: win.line, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
   }
   // 8. Sequence numbers per stream (member and device) and their floors (014).
   const floors = new Map(), streams = new Map();
