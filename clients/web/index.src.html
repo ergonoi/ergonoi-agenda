@@ -2039,7 +2039,10 @@ async function fetchJournal() {
     // backups too; done outside this journal's context.
     S.gone = true;
     const j = CUR;
-    setTimeout(() => journalDeleted(j, res.deleted), 0);
+    // A hidden former journal (an upgrade or a takeover) is let go where upgrades are
+    // followed, at once and without a notice. The check is made here, before that code
+    // forgets it; journalDeleted runs later and would no longer know it as hidden.
+    if (!hiddenJournal(j)) setTimeout(() => journalDeleted(j, res.deleted), 0);
     return;
   }
   if (!res.changed) return;

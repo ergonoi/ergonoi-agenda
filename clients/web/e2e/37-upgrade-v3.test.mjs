@@ -140,5 +140,13 @@ export default async function ({ svc, b }) {
   const net = (await stored(A, nid)).join("\n");
   check(/Upgraded too early #facet-team #focus-low #link-refer-0390000000000000001/.test(net) && !/#rank-|#ref-/.test(net), "former forms in a journal of version 3 are rewritten");
 
+  // The owner deletes the former journal of version 2 on the server: the other device of
+  // the owner lets it go at its next sync, silently (bug of 2026-12-13: it said "The journal
+  // ???? was deleted by its owner").
+  await A.evaluate(id => deleteOnServer(id), shared.id);
+  await A2.evaluate(() => sync()); await sleep(800); await settled(A2);
+  const after = await A2.evaluate(id => ({ held: extraJournals().some(m => m.id === id), notices: S.notices.filter(n => /was deleted by its owner/.test(n)) }), shared.id);
+  check(!after.held && !after.notices.length, "the deleted former journal goes from the second device without a notice: " + JSON.stringify(after));
+
   for (const p of [A, A2, B, C]) check(!p.errors.length, "no page errors " + p.errors.join(" | "));
 }

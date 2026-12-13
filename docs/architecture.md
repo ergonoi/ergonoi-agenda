@@ -663,7 +663,7 @@ Short encrypted texts exchanged between two parties who share a phrase remain po
 
 ### 8.4b Deleting a journal
 
-Deleting is a decision of the owner, and it ends every access at once: from then on the service answers every other request for the journal with `410 Gone`. A client that receives it removes the journal from its list, its copy and its backups (8.4c), and says so. For the default journal of the account the browser is cleared, and the start page says why.
+Deleting is a decision of the owner, and it ends every access at once: from then on the service answers every other request for the journal with `410 Gone`. A client that receives it removes the journal from its list, its copy and its backups (8.4c), and says so. A former journal the device keeps hidden after an upgrade or a takeover (8.11h, 8.11i) goes without a notice: its owner deleted it on purpose once the new journal was in use (fixed in 0.9.69; until then the device named it "????"). For the default journal of the account the browser is cleared, and the start page says why.
 
 So that a deletion by mistake can be undone, the encrypted file and its backups stay on the server for 7 days, readable by nobody. Within that time the owner undoes it: the browser that deleted it keeps the words and the delete token as long, and offers *Undo deletion* in Settings → Journals; for the account itself, entering its words on the start page does it. Then the file and its backups are removed for good.
 
