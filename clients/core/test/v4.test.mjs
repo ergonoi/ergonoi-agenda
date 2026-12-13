@@ -184,3 +184,23 @@ test("the place line names journal, epoch and account", async () => {
   const r = await C.readV4(lines, ctx(p));
   assert.deepEqual(r.place, { epoch: 1, account: "abcdef0123" });
 });
+
+test("keys of version 4 (stage 3b): from the words, the same on every device; R as the service derives it", async () => {
+  const words = "abandon ability able about above absent absorb abstract";
+  const a = await C.deriveKeysV4(words), b = await C.deriveKeysV4(words);
+  assert.equal(a.f, "a725307f63932fa1e3a1bb");
+  assert.equal(Buffer.from(a.signPub).toString("hex"), Buffer.from(b.signPub).toString("hex"));
+  assert.notEqual((await C.deriveKeysV(words)).f, a.f, "version 3 and 4 of the same words differ");
+  const W1 = await C.placeW(a.P, 1), W2 = await C.placeW(a.P, 2);
+  assert.notEqual(Buffer.from(W1).toString("hex"), Buffer.from(W2).toString("hex"), "every epoch has its own place");
+  const p1 = await C.placeOf(W1, a.f);
+  assert.equal(p1.acct.length, 64);
+  // The service's vector (server/auth_test.go): W = 00 01 … 1f gives this R in version 4.
+  const vec = await C.placeOf(Uint8Array.from({ length: 32 }, (_, i) => i), a.f);
+  assert.equal(vec.r, "7da698cba893249ae5027c27519440c33460bfbcad9e5bbf073e6d55c569eb96");
+  // The owner's own Key: line opens with the X25519 key from its words.
+  const K = crypto.getRandomValues(new Uint8Array(32)), owner = "0123456789abcdef";
+  const sealed = await C.sealV4Line(a.boxPub, a.signSeed, owner, 1, J, `Key: ${owner} 1 ${b64u(K)} ${b64u(W1)}`);
+  const r = await C.readV4([sealed, await C.writeV4Line(K, 1, a.signSeed, owner, J, `Owner: ${owner} ed25519:${b64u(a.signPub)} x25519:${b64u(a.boxPub)} "Me" #type-meta #id-${rev()} #rev-${rev()}`)], { journalId: J, ownerSignPub: b.signPub, keys: new Map([[1, K]]), boxPriv: b.boxPriv });
+  assert.equal(r.keysFound.length, 1); assert.equal(r.owner.id, owner);
+});

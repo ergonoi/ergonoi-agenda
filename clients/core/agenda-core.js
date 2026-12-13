@@ -1382,6 +1382,30 @@ async function readV4(stored, ctx) {
   return out;
 }
 
+// Keys of version 4 (plan 009, 3; stage 3b). The owner's words give D as in version 3, under
+// labels of their own; D gives the owner's signing key, its X25519 key and P, from which the
+// place of every epoch the owner opens follows. K is not derived: it is random and lies in
+// the owner's own sealed Key: line.
+//   phrase ─► D ─┬─► owner signing seed      HKDF(D, "ergonoi-agenda/v4/owner sign")
+//                ├─► owner X25519 key        HKDF(D, "ergonoi-agenda/v4/owner box")
+//                └─► P                       HKDF(D, "ergonoi-agenda/v4/place key")
+//   W of epoch e = HMAC(P, "ergonoi-agenda/v4/place" ‖ e),  R = HMAC(W, "ergonoi-agenda/v4/read")
+//   F = first 11 bytes of SHA-256(D),  account = SHA-256( F ‖ SHA-256(R) )
+const KEY_V4 = 4;
+LABELS[KEY_V4] = { salt: "ergonoi-agenda/v4", pre: "ergonoi-agenda/v4/", read: "ergonoi-agenda/v4/read", member: "ergonoi-agenda/v4/member", guest: "g4.", hand: "h4." };
+async function deriveKeysV4(phrase) {
+  const L = lab(KEY_V4), master = await masterOf(phrase, KEY_V4);
+  const D = await hkdf(master, L.pre + "delete");
+  const signSeed = await hkdf(D, L.pre + "owner sign"), boxPriv = await hkdf(D, L.pre + "owner box"), P = await hkdf(D, L.pre + "place key");
+  return { v: KEY_V4, level: "owner", d: hex(D), f: hex((await sha256(D)).slice(0, 11)), signSeed, signPub: await publicOf("Ed25519", signSeed), boxPriv, boxPub: await publicOf("X25519", boxPriv), P };
+}
+// The place of an epoch the owner opens: its write token, read token and account.
+const placeW = (P, epoch) => hmac256(P, lab(KEY_V4).pre + "place" + epoch);
+async function placeOf(W, f) {
+  const R = await hmac256(W, lab(KEY_V4).read), rh = await sha256(R);
+  return { w: hex(W), r: hex(R), rh: hex(rh), acct: hex(await sha256(unhex(f), rh)) };
+}
+
 export {
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
@@ -1391,7 +1415,7 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
-  V4_JOURNAL_VERSION, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
+  KEY_V4, deriveKeysV4, placeW, placeOf, V4_JOURNAL_VERSION, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
   LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
 };
