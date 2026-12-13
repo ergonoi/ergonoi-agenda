@@ -51,6 +51,7 @@ const (
 	accessOwnerWrite // writing and replacing
 	accessDelete     // deleting only
 	accessJoin       // appending one sealed join request only
+	accessWrite4     // version 4: writing and replacing with the current W (plan 009, D4 (a))
 )
 
 const (
@@ -59,6 +60,7 @@ const (
 	ownerHeader       = "X-Agenda-Owner"
 	readLabelV2       = "outheis-agenda/read"
 	readLabelV3       = "ergonoi-agenda/v3/read"
+	readLabelV4       = "ergonoi-agenda/v4/read"
 )
 
 const fingerprintBytes = 11
@@ -109,7 +111,7 @@ func authorize(r *http.Request) (string, access) {
 		return "", accessNone
 	}
 	switch scheme {
-	case "Read", "Write", "Write3":
+	case "Read", "Write", "Write3", "Write4":
 		fp, ok := hexN(r.Header.Get(fingerprintHeader), fingerprintBytes)
 		if !ok {
 			return "", accessNone
@@ -118,12 +120,21 @@ func authorize(r *http.Request) (string, access) {
 			return accountID(fp, sha(v)), accessRead
 		}
 		label := readLabelV2
-		if scheme == "Write3" {
+		switch scheme {
+		case "Write3":
 			label = readLabelV3
+		case "Write4":
+			label = readLabelV4
 		}
 		acc := accountID(fp, sha(readTokenOf(v, label)))
 		if d, ok := hex32(r.Header.Get(ownerHeader)); ok && hmac.Equal(fingerprintOf(d), fp) {
 			return acc, accessOwnerWrite
+		}
+		// Version 4: every holder of the current W may replace; the clients verify every
+		// replace against their copies (plan 009, D4 (a), 7.5). The place itself follows the
+		// content key, so a removed member does not hold the W of the current place.
+		if scheme == "Write4" {
+			return acc, accessWrite4
 		}
 		return acc, accessWrite
 	case "Join":
@@ -143,9 +154,11 @@ func authorize(r *http.Request) (string, access) {
 }
 
 func (a access) canRead() bool {
-	return a == accessRead || a == accessWrite || a == accessOwnerWrite
+	return a == accessRead || a == accessWrite || a == accessOwnerWrite || a == accessWrite4
 }
-func (a access) canWrite() bool   { return a == accessWrite || a == accessOwnerWrite }
-func (a access) canReplace() bool { return a == accessOwnerWrite }
+func (a access) canWrite() bool {
+	return a == accessWrite || a == accessOwnerWrite || a == accessWrite4
+}
+func (a access) canReplace() bool { return a == accessOwnerWrite || a == accessWrite4 }
 func (a access) canDelete() bool  { return a == accessDelete }
 func (a access) canJoin() bool    { return a == accessJoin }

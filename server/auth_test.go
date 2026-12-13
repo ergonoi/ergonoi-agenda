@@ -150,6 +150,38 @@ func TestV3Write(t *testing.T) {
 	}
 }
 
+// Version 4 (plan 009, stage 3a): its own read label; the current W appends and replaces
+// without D; the same W under Write3 names another account.
+func TestV4Write(t *testing.T) {
+	relay, _ := newRelay(t.TempDir())
+	h := newServer(relay, newMembers("")).mux()
+	d, _ := hex.DecodeString(token())
+	w, _ := hex.DecodeString(token())
+	r := readTokenOf(w, readLabelV4)
+	fp := map[string]string{fingerprintHeader: hex.EncodeToString(fingerprintOf(d))}
+	auth := "Write4 " + hex.EncodeToString(w)
+	if rec := doV2(t, h, "POST", "/append", auth, fp, line(1)+"\n"+line(2)); rec.Code != 204 {
+		t.Fatalf("v4 append: %d", rec.Code)
+	}
+	if rec := doV2(t, h, "GET", "/journal", "Write3 "+hex.EncodeToString(w), fp, ""); rec.Code != 200 || rec.Body.Len() != 0 {
+		t.Fatalf("v3 scheme reached the v4 journal: %d %d", rec.Code, rec.Body.Len())
+	}
+	get := doV2(t, h, "GET", "/journal", "Read "+hex.EncodeToString(r), fp, "")
+	if get.Code != 200 || strings.Count(get.Body.String(), "\n") != 2 {
+		t.Fatalf("v4 guest read: %d %q", get.Code, get.Body.String())
+	}
+	put := map[string]string{fingerprintHeader: fp[fingerprintHeader], "If-Match": get.Header().Get("ETag")}
+	if rec := doV2(t, h, "PUT", "/journal", auth, put, line(3)); rec.Code != 204 {
+		t.Fatalf("v4 replace with W: %d", rec.Code)
+	}
+	if rec := doV2(t, h, "PUT", "/journal", "Write3 "+hex.EncodeToString(w), fp, line(3)); rec.Code == 204 {
+		t.Fatal("v3 write replaced without D")
+	}
+	if rec := doV2(t, h, "DELETE", "/journal", "Delete "+hex.EncodeToString(d), map[string]string{readHashHeader: hex.EncodeToString(sha(r))}, ""); rec.Code != 204 {
+		t.Fatalf("v4 delete with D: %d", rec.Code)
+	}
+}
+
 func TestBearerRefused(t *testing.T) {
 	relay, _ := newRelay(t.TempDir())
 	h := newServer(relay, newMembers("")).mux()
@@ -163,6 +195,9 @@ func TestReadTokenDerivation(t *testing.T) {
 	w, _ := hex.DecodeString("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
 	if got := hex.EncodeToString(readTokenOf(w, readLabelV2)); got != "1abf8e051a666ee4556dc7802b26ea8ccbdba10e5b7933a822e3aabd13b50698" {
 		t.Fatal(got)
+	}
+	if got := hex.EncodeToString(readTokenOf(w, readLabelV4)); got != "7da698cba893249ae5027c27519440c33460bfbcad9e5bbf073e6d55c569eb96" {
+		t.Fatal("v4", got)
 	}
 	if got := hex.EncodeToString(readTokenOf(w, readLabelV3)); got != "2a0b385953d1d4c1576b1029952c409c65be6480d4ccbd30c122df6f6498b4df" {
 		t.Fatal(got)

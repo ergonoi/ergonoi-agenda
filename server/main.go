@@ -501,7 +501,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	// maxLine tells clients how long a line this service accepts, so that they write longer
 	// lines only where every server of a journal takes them.
-	json.NewEncoder(w).Encode(map[string]any{"service": "ergonoi-agenda", "version": web.Version(), "maxLine": maxLineBytes, "sealed": true})
+	json.NewEncoder(w).Encode(map[string]any{"service": "ergonoi-agenda", "version": web.Version(), "maxLine": maxLineBytes, "sealed": true, "v4": true})
 }
 
 // securityHeaders limits what the page may load and where it may be framed (audit S5).

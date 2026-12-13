@@ -623,17 +623,18 @@ The core reads journals of version 4 (`readV4` in `clients/core/agenda-core.js`)
 
 ### 8.4 Service interface
 
-The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2 and 3 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:
+The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2, 3 and 4 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:
 
 | Level | Header | Account ID | Allows |
 |---|---|---|---|
 | owner | `Authorization: Delete <D>` and `X-Agenda-Read-Hash: <SHA-256(R)>` | `SHA-256( F ‖ SHA-256(R) )`, `F` = the first 11 bytes of `SHA-256(D)` | deleting |
+| member, version 4 (0.9.71) | `Authorization: Write4 <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R = HMAC-SHA256(W, "ergonoi-agenda/v4/read")`; `W` is that of the place of the current epoch (plan 009, 3) | reading, appending, and replacing without `D`: every holder of the current `W` may replace, the clients verify (decision D4 (a) of 12 December 2026) |
 | ally, version 3 | `Authorization: Write3 <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R = HMAC-SHA256(W, "ergonoi-agenda/v3/read")` | reading, appending, replacing |
 | ally, version 2 | `Authorization: Write <W>` and `X-Agenda-Fingerprint: <F>` | as above, with `R` derived with the read label of version 2 | reading, appending, replacing |
 | guest | `Authorization: Read <R>` and `X-Agenda-Fingerprint: <F>` | as above | reading, including `GET /members` |
 | newcomer | `Authorization: Join <SHA-256(R)>` and `X-Agenda-Fingerprint: <F>` | as above | appending one join request: one sealed line of one block, to a journal that exists; nothing else. It carries nothing secret: fingerprint and read hash only name the account |
 
-Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes, 22 hex digits. A request for an action its level does not allow is answered `403`; a request without valid values, `401`; a version 1 token (`Bearer`) is refused. Test vectors: `W = 00 01 … 1f` gives `R = 2a0b3859…6498b4df` in version 3 and `R = 1abf8e05…13b50698` in version 2; with `D = 20 21 … 3f`, `F = 72dbb733…23f83d`, and the account of version 2 `672c022e…c890cefb` (`server/auth_test.go`, `clients/core/test/keys.test.mjs`).
+Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes, 22 hex digits. A request for an action its level does not allow is answered `403`; a request without valid values, `401`; a version 1 token (`Bearer`) is refused. Test vectors: `W = 00 01 … 1f` gives `R = 7da698cb…c569eb96` in version 4, `R = 2a0b3859…6498b4df` in version 3 and `R = 1abf8e05…13b50698` in version 2; with `D = 20 21 … 3f`, `F = 72dbb733…23f83d`, and the account of version 2 `672c022e…c890cefb` (`server/auth_test.go`, `clients/core/test/keys.test.mjs`).
 
 | Endpoint | Function |
 |---|---|
@@ -645,7 +646,7 @@ Tokens and hashes are 32 bytes, sent as 64 lowercase hex digits; `F` is 11 bytes
 | `GET /backups` | `{"backups":[{"slot","time","size"}]}`: the daily copies of the journal, newest first (8.4c) |
 | `GET /backups/<n>` | the copy in place `n`, as stored |
 | `GET /members` | the member IDs (first 16 hex characters) that used the journal, each with its last use, and since when the service counts (8.4a) |
-| `GET /health` | `{"service":"ergonoi-agenda","version":"…","maxLine":16384,"sealed":true}` (`sealed`: the service accepts sealed lines and join requests, from 0.9.67), no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
+| `GET /health` | `{"service":"ergonoi-agenda","version":"…","maxLine":16384,"sealed":true,"v4":true}` (`sealed`: the service accepts sealed lines and join requests, from 0.9.67; `v4`: it accepts `Write4`, from 0.9.71; a client moves a journal to version 4 only if every target announces it, plan 009, 13), no account, no member ID, nothing stored; for the connection test of the clients (decisions 6.4b) |
 | `GET /` | web application |
 
 A deleted account answers every request with `410 Gone` and `{"deleted":"<day>","restorable":…,"until":"<time>"}`, except a repeated `DELETE`, the owner's `POST /undelete`, and, once the deletion is final, the owner's first write, which starts the account anew.
