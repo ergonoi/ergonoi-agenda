@@ -1,0 +1,186 @@
+// Journals of version 4 (plan 009, stage 2): the reader, with journals built by the
+// test writer. Specification: ergonoi-common, agents/agenda/handover/2026-12-13-acid-009-stage-2.md.
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as C from "../agenda-core.js";
+
+const J = "11111111-2222-3333-4444-555555555555";
+const OWNER = "00000000000000aa", EDIT = "00000000000000bb", CONTRIB = "00000000000000cc", GUEST = "00000000000000dd";
+const K1 = new Uint8Array(32).fill(1), K2 = new Uint8Array(32).fill(2);
+let revN = 1000n;
+// Snowflakes of machine 5 (or another), always higher.
+const rev = (machine = 5) => (((++revN) << 22n) | (BigInt(machine) << 12n)).toString().padStart(19, "0");
+
+async function people() {
+  const p = {};
+  for (const n of ["owner", "edit", "contrib", "guest", "stranger"]) p[n] = { sign: await C.newKeyPair("Ed25519"), box: await C.newKeyPair("X25519") };
+  return p;
+}
+const b64u = u => Buffer.from(u).toString("base64url");
+async function base(p) {
+  const W = (who, id, line, K = K1, ep = 1) => C.writeV4Line(K, ep, p[who].sign.priv, id, J, line);
+  const lines = [
+    await W("owner", OWNER, `Journal id: ${J} #journal-agenda #type-meta`),
+    await W("owner", OWNER, `Journal version: ${C.V4_JOURNAL_VERSION} #type-meta`),
+    await W("owner", OWNER, `Owner: ${OWNER} ed25519:${b64u(p.owner.sign.pub)} x25519:${b64u(p.owner.box.pub)} "Owner" #type-meta #id-${rev()} #rev-${rev()}`),
+    await W("owner", OWNER, `Member: ally ${EDIT} edit ed25519:${b64u(p.edit.sign.pub)} x25519:${b64u(p.edit.box.pub)} "Edit" #type-meta #id-${rev()} #rev-${rev()}`),
+    await W("owner", OWNER, `Member: ally ${CONTRIB} contribute ed25519:${b64u(p.contrib.sign.pub)} x25519:${b64u(p.contrib.box.pub)} "Contrib" #type-meta #id-${rev()} #rev-${rev()}`),
+    await W("owner", OWNER, `Member: guest ${GUEST} x25519:${b64u(p.guest.box.pub)} "Guest" #type-meta #id-${rev()} #rev-${rev()}`),
+  ];
+  return { W, lines };
+}
+const ctx = (p, keys = new Map([[1, K1]]), boxPriv = null) => ({ journalId: J, ownerSignPub: p.owner.sign.pub, keys, boxPriv });
+
+test("owner, members and roles are read from lines signed by the owner", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  lines.push(await W("edit", EDIT, `Member: ally ${EDIT} edit ed25519:${b64u(p.stranger.sign.pub)} x25519:${b64u(p.stranger.box.pub)} "Forged" #type-meta #id-${rev()} #rev-${rev()}`));
+  const r = await C.readV4(lines, ctx(p));
+  assert.equal(r.owner.id, OWNER);
+  assert.deepEqual([...r.members.keys()].sort(), [EDIT, CONTRIB, GUEST].sort());
+  assert.equal(r.members.get(EDIT).name, "Edit", "a member line not signed by the owner does not count");
+  assert.equal(r.members.get(CONTRIB).attr, "contribute");
+  assert.equal(r.members.get(GUEST).sign, null);
+  assert.ok(r.invalid.some(L => L.reason === "not the owner"));
+});
+
+test("revisions follow the roles; strangers, guests and forged signatures are invalid", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const a = rev(), b = rev();
+  lines.push(await W("contrib", CONTRIB, `Own entry #facet-x #id-${a} #rev-${a}`));
+  lines.push(await W("edit", EDIT, `Entry of edit #facet-x #id-${b} #rev-${b}`));
+  lines.push(await W("contrib", CONTRIB, `Changed by contrib #facet-x #id-${b} #rev-${rev()} #base-${b}`));
+  lines.push(await W("guest", GUEST, `By the guest #facet-x #id-${rev()} #rev-${rev()}`));
+  lines.push(await W("stranger", "00000000000000ee", `By a stranger #facet-x #id-${rev()} #rev-${rev()}`));
+  lines.push(await W("stranger", EDIT, `Forged as edit #facet-x #id-${rev()} #rev-${rev()}`));
+  lines.push(await W("edit", EDIT, `Member: guest ${EDIT} x25519:AAAA "x" #type-meta #id-${rev()} #rev-${rev()}`));
+  lines.push(await W("edit", EDIT, `Tag: lead #type-meta #id-${rev()} #rev-${rev()}`));
+  lines.push(await W("contrib", CONTRIB, `Tag: other #type-meta #id-${rev()} #rev-${rev()}`));
+  const r = await C.readV4(lines, ctx(p));
+  assert.equal(r.entries.get(a).entry.text, "Own entry");
+  assert.equal(r.entries.get(b).entry.text, "Entry of edit", "contribute on a foreign entry is a proposal");
+  const reasons = r.invalid.map(L => L.reason);
+  for (const why of ["proposal", "guest", "not a member", "signature", "not the owner", "owner or edit only"]) assert.ok(reasons.includes(why), why + " in " + reasons.join(", "));
+  assert.ok([...r.entries.values()].some(e => e.entry.text === "Tag: lead"));
+});
+
+test("raw lines, foreign lines and lines in the wrong epoch", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  lines.push("Typed into the file #facet-x");
+  lines.push(await C.writeV4Line(new Uint8Array(32).fill(9), 1, p.owner.sign.priv, OWNER, J, "Other key #facet-x"));
+  const key2 = await crypto.subtle.importKey("raw", K1, "AES-GCM", false, ["encrypt"]);
+  lines.push(await C.encryptWith(key2, await C.signLine(C.LINE_CONTEXT, p.owner.sign.priv, J, 2, OWNER, `Says epoch 2 #facet-x #id-${rev()} #rev-${rev()}`)));
+  lines.push(await C.encryptWith(key2, `Unsigned #facet-x #id-${rev()} #rev-${rev()}`));
+  const r = await C.readV4(lines, ctx(p));
+  assert.equal(r.raw.length, 1); assert.equal(r.raw[0].stored, "Typed into the file #facet-x");
+  assert.equal(r.foreign.length, 1);
+  assert.ok(r.invalid.some(L => L.reason === "epoch") && r.invalid.some(L => L.reason === "unsigned"));
+  assert.ok(![...r.entries.values()].some(e => /Says epoch 2|Unsigned/.test(e.entry.text)));
+});
+
+test("a signed line copied into another journal is invalid", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const other = await C.writeV4Line(K1, 1, p.owner.sign.priv, OWNER, "another-journal", `Copied #facet-x #id-${rev()} #rev-${rev()}`);
+  const r = await C.readV4([...lines, other], ctx(p));
+  assert.ok(r.invalid.some(L => L.stored === other.trim() && L.reason === "signature"));
+});
+
+test("removal of a member: its later lines and unconfirmed older lines are invalid", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const old = await W("contrib", CONTRIB, `Before removal #facet-x #id-${rev()} #rev-${rev()}`);
+  lines.push(old);
+  const stock = await C.stockHash(lines);
+  const W2 = (who, id, line) => C.writeV4Line(K2, 2, p[who].sign.priv, id, J, line);
+  lines.push(await W2("owner", OWNER, `Member removed: ${CONTRIB} epoch 2 stock sha256:${stock} #type-meta #id-${rev()} #rev-${rev()}`));
+  lines.push(await W2("edit", EDIT, `After removal by edit #facet-x #id-${rev()} #rev-${rev()}`));
+  const late = await W2("contrib", CONTRIB, `Removed member writes on #facet-x #id-${rev()} #rev-${rev()}`);
+  const keys = new Map([[1, K1], [2, K2]]);
+  let r = await C.readV4([...lines, late], ctx(p, keys));
+  const texts = [...r.entries.values()].map(e => e.entry.text);
+  assert.ok(texts.includes("Before removal") && texts.includes("After removal by edit"));
+  assert.ok(r.invalid.some(L => L.stored === late.trim() && L.reason === "removed"));
+  // The removed member adds a line under the old key afterwards: the stock no longer matches.
+  const sneaked = await W("contrib", CONTRIB, `Sneaked in with an old rev #facet-x #id-${rev()} #rev-${rev()}`);
+  r = await C.readV4([...lines, sneaked], ctx(p, keys));
+  assert.ok(r.invalid.some(L => L.stored === sneaked.trim() && L.reason === "not in the stock of its epoch"));
+  assert.ok(![...r.entries.values()].some(e => e.entry.text === "Sneaked in with an old rev"));
+});
+
+test("sealed lines: Key from the owner opens for its recipient only; Join is signed by the newcomer", async () => {
+  const p = await people(), { lines } = await base(p);
+  const W1 = b64u(new Uint8Array(24).fill(7));
+  lines.push(await C.sealV4Line(p.edit.box.pub, p.owner.sign.priv, OWNER, 1, J, `Key: ${EDIT} 1 ${b64u(K1)} ${W1}`));
+  lines.push(await C.sealV4Line(p.edit.box.pub, p.stranger.sign.priv, OWNER, 1, J, `Key: ${EDIT} 1 ${b64u(K2)} ${W1}`));
+  lines.push(await C.sealV4Line(p.owner.box.pub, p.stranger.sign.priv, "00000000000000ee", 1, J, `Join: guest "New" ed25519:${b64u(p.stranger.sign.pub)} x25519:${b64u(p.stranger.box.pub)}`));
+  lines.push(await C.sealV4Line(p.owner.box.pub, p.guest.sign.priv, "00000000000000ef", 1, J, `Join: guest "Lies" ed25519:${b64u(p.stranger.sign.pub)} x25519:${b64u(p.stranger.box.pub)}`));
+  const forEdit = await C.readV4(lines, ctx(p, undefined, p.edit.box.priv));
+  assert.equal(forEdit.keysFound.length, 1); assert.deepEqual([...forEdit.keysFound[0].K], [...K1]);
+  assert.equal(forEdit.keysFound[0].place, W1);
+  assert.equal(forEdit.joins.length, 0, "join requests are not for the ally");
+  const forOwner = await C.readV4(lines, ctx(p, undefined, p.owner.box.priv));
+  assert.equal(forOwner.joins.length, 1); assert.equal(forOwner.joins[0].name, "New");
+  assert.equal(forOwner.keysFound.length, 0);
+  assert.equal((await C.readV4(lines, ctx(p, undefined, p.guest.box.priv))).keysFound.length, 0);
+});
+
+test("order of revisions (010): a change on its predecessor counts even with a clock behind", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const id = rev(), r1 = rev();
+  const behind = (((1000n) << 22n) | (7n << 12n)).toString().padStart(19, "0"); // far in the past
+  lines.push(await W("edit", EDIT, `First #facet-x #id-${id} #rev-${r1}`));
+  lines.push(await W("owner", OWNER, `Second, clock behind #facet-x #id-${id} #rev-${behind} #base-${r1}`));
+  const r = await C.readV4(lines, ctx(p));
+  const e = r.entries.get(id);
+  assert.equal(e.entry.text, "Second, clock behind");
+  assert.ok(BigInt(e.validRev) > BigInt(r1));
+  assert.equal(e.author, EDIT); assert.equal(e.changedBy, OWNER);
+});
+
+test("concurrent revisions (010, rule 6): owner, then author, then the highest valid rev; the other kept", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const id = rev(), r1 = rev();
+  lines.push(await W("contrib", CONTRIB, `Contrib's entry #facet-x #id-${id} #rev-${r1}`));
+  const future = (((revN + 10_000_000n) << 22n) | (5n << 12n)).toString().padStart(19, "0");
+  lines.push(await W("edit", EDIT, `Edit with a clock ahead #facet-x #id-${id} #rev-${future} #base-${r1}`));
+  lines.push(await W("contrib", CONTRIB, `Author's change #facet-x #id-${id} #rev-${rev()} #base-${r1}`));
+  let r = await C.readV4(lines, ctx(p));
+  assert.equal(r.entries.get(id).entry.text, "Author's change");
+  assert.deepEqual(r.entries.get(id).alternatives.map(e => e.text), ["Edit with a clock ahead"]);
+  lines.push(await W("owner", OWNER, `Owner's change #facet-x #id-${id} #rev-${rev()} #base-${r1}`));
+  r = await C.readV4(lines, ctx(p));
+  assert.equal(r.entries.get(id).entry.text, "Owner's change");
+});
+
+test("removal for good (014, 13): author or owner; earlier revisions go", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const a = rev(), b = rev();
+  lines.push(await W("contrib", CONTRIB, `Will go #facet-x #id-${a} #rev-${a}`));
+  lines.push(await W("contrib", CONTRIB, `#removed-2026-12-13 #id-${a} #rev-${rev()} #base-${a}`));
+  lines.push(await W("owner", OWNER, `Stays #facet-x #id-${b} #rev-${b}`));
+  lines.push(await W("contrib", CONTRIB, `#removed-2026-12-13 #id-${b} #rev-${rev()} #base-${b}`));
+  const r = await C.readV4(lines, ctx(p));
+  assert.equal(r.entries.get(a).removed, "2026-12-13"); assert.equal(r.entries.get(a).entry.text, "");
+  assert.equal(r.entries.get(b).entry.text, "Stays");
+  assert.ok(r.invalid.some(L => L.reason === "proposal" || L.reason === "removal not allowed"));
+});
+
+test("sequence numbers (014): gaps per member and device, floors, a number used twice", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  for (const n of [1, 2, 4]) lines.push(await W("edit", EDIT, `Seq ${n} #facet-x #seq-${n} #id-${rev(3)} #rev-${rev(3)}`));
+  for (const n of [1, 2]) lines.push(await W("edit", EDIT, `Other device ${n} #facet-x #seq-${n} #id-${rev(4)} #rev-${rev(4)}`));
+  lines.push(await W("contrib", CONTRIB, `Twice A #facet-x #seq-1 #id-${rev(6)} #rev-${rev(6)}`));
+  lines.push(await W("contrib", CONTRIB, `Twice B #facet-x #seq-1 #id-${rev(6)} #rev-${rev(6)}`));
+  let r = await C.readV4(lines, ctx(p));
+  assert.deepEqual(r.gaps, [{ member: EDIT, machine: 3, missing: [3] }]);
+  assert.ok(r.invalid.some(L => L.reason === "sequence number used twice" && /Twice B/.test(L.line)));
+  lines.push(await W("owner", OWNER, `Seq floor: ${EDIT} 3 4 #type-meta #id-${rev()} #rev-${rev()}`));
+  r = await C.readV4(lines, ctx(p));
+  assert.deepEqual(r.gaps, [], "numbers below the floor are no gaps");
+});
+
+test("the place line names journal, epoch and account", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  lines.push(await W("owner", OWNER, `Place: ${J} 1 abcdef0123 #type-meta #id-${rev()} #rev-${rev()}`));
+  lines.push(await W("edit", EDIT, `Place: ${J} 1 badbadbad0 #type-meta #id-${rev()} #rev-${rev()}`));
+  const r = await C.readV4(lines, ctx(p));
+  assert.deepEqual(r.place, { epoch: 1, account: "abcdef0123" });
+});

@@ -1163,6 +1163,225 @@ async function openLine(skR, stored) {
   return TD.decode(pt.slice(0, n - 1));
 }
 
+// ---------------------------------------------------------------------------
+// Journals of version 4 (plan 009, stage 2): the reader. Signed lines under content keys
+// numbered by epoch, sealed lines for one recipient, members and their rights, the order
+// of revisions (010) and sequence numbers (014). Nothing writes such a journal before
+// stage 3; writeV4Line and sealV4Line serve the tests now and the move later.
+// Specification: ergonoi-common, agents/agenda/handover/2026-12-13-acid-009-stage-2.md.
+// ---------------------------------------------------------------------------
+const V4_JOURNAL_VERSION = "0.10.0";
+const OWNER_RE = /^Owner:\s+([0-9a-f]{16})\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
+const MEMBER_RE = /^Member:\s+(ally\s+([0-9a-f]{16})\s+(edit|contribute)\s+ed25519:([A-Za-z0-9_-]+)|guest\s+([0-9a-f]{16}))\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
+const MEMBER_REMOVED_RE = /^Member removed:\s+([0-9a-f]{16})\s+epoch\s+([1-9][0-9]*)\s+stock\s+sha256:([0-9a-f]{64})/;
+const PLACE_RE = /^Place:\s+(\S+)\s+([1-9][0-9]*)\s+([0-9a-f]+)/;
+const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
+const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s+([A-Za-z0-9_-]+)$/;
+const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
+// Meta lines only the owner writes (009, 5b), and those an ally with edit may write too.
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
+const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor):/;
+const REMOVED_LINE_RE = /^#removed-(\d{4}-\d{2}-\d{2})((?:\s+#[a-z]+-[0-9a-z-]+)*)$/;
+
+// Content of an agenda line of version 4: the parsed entry, also for a removal revision,
+// which has no text (014, 13).
+function parseV4(line) {
+  const e = parse(line);
+  if (e) return e;
+  const m = REMOVED_LINE_RE.exec(line.trim());
+  if (!m) return null;
+  const r = { text: "", note: "", tags: [{ dim: "removed", val: m[1] }], id: "", rev: "" };
+  for (const t of m[2].trim().split(/\s+/).filter(Boolean)) {
+    const body = t.slice(1), d = body.indexOf("-"), dim = body.slice(0, d), val = body.slice(d + 1);
+    if (dim === "id" || dim === "rev") r[dim] = normSnowflake(val) || "";
+    else r.tags.push({ dim, val });
+  }
+  return r.id && r.rev ? r : null;
+}
+const machineOf = rev => { try { return Number((BigInt(rev) >> 12n) & 0x3FFn); } catch { return -1; } };
+async function stockHash(stored) {
+  return x(await sha256(TE.encode([...new Set(stored.map(l => l.trim()))].sort().join("\n"))));
+  function x(u) { return [...u].map(b => b.toString(16).padStart(2, "0")).join(""); }
+}
+
+// Writes one journal line of version 4 (for tests and, from stage 3, the move).
+async function writeV4Line(K, epoch, seed, signer, journalId, line) {
+  const plain = await signLine(LINE_CONTEXT, seed, journalId, epoch, signer, line);
+  if (plain === null) return null;
+  const key = await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["encrypt", "decrypt"]);
+  return encryptWith(key, plain);
+}
+async function sealV4Line(recipientPub, seed, signer, epoch, journalId, line) {
+  const plain = await signLine(SEALED_CONTEXT, seed, journalId, epoch, signer, line);
+  return plain === null ? null : sealLine(recipientPub, plain);
+}
+
+// Reads a journal of version 4. ctx: { journalId, ownerSignPub, keys: Map epoch -> K,
+// boxPriv }. See the specification for what it returns.
+async function readV4(stored, ctx) {
+  const out = { lines: [], owner: null, members: new Map(), removed: new Map(), place: null, keysFound: [], joins: [], entries: new Map(), gaps: [], invalid: [], raw: [], foreign: [] };
+  const aes = [];
+  for (const [ep, K] of [...ctx.keys.entries()].sort((a, b) => b[0] - a[0]))
+    aes.push([ep, await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["decrypt"])]);
+  // 1. Classify and open.
+  for (const str of stored.map(l => l.trim()).filter(Boolean)) {
+    let raw = null;
+    try { raw = /^[A-Za-z0-9+/=]+$/.test(str) ? unb64(str) : null; } catch { raw = null; }
+    const L = { stored: str, kind: "raw", valid: false, reason: "" };
+    out.lines.push(L);
+    if (raw && (raw.length - NONCE - GCM_TAG) % PAD === 0 && raw.length >= NONCE + GCM_TAG + PAD) {
+      L.kind = "foreign";
+      for (const [ep, key] of aes) {
+        const p = await decryptWith(key, str);
+        if (p === null) continue;
+        L.kind = "journal"; L.keyEpoch = ep; L.plain = p;
+        const s = splitSigned(p);
+        Object.assign(L, s);
+        if (!s.sig) L.reason = "unsigned";
+        else if (s.epoch !== ep) L.reason = "epoch";
+        L.entry = parseV4(s.line);
+        break;
+      }
+      if (L.kind === "foreign") out.foreign.push(L);
+    } else if (raw && isSealedSize(raw.length)) {
+      L.kind = "sealed";
+      const p = ctx.boxPriv ? await openLine(ctx.boxPriv, str) : null;
+      if (p !== null) { L.plain = p; Object.assign(L, splitSigned(p)); }
+    } else {
+      L.reason = "raw"; out.raw.push(L);
+    }
+  }
+  const journal = out.lines.filter(L => L.kind === "journal" && !L.reason);
+  const verify = (L, pub, context = LINE_CONTEXT) => verifySigned(context, L, pub, ctx.journalId);
+  // 2. Owner: signed with the anchor key.
+  for (const L of journal) {
+    const m = OWNER_RE.exec(L.line);
+    if (!m || m[1] !== L.signer) continue;
+    if (!(await verify(L, ctx.ownerSignPub))) { L.reason = "signature"; continue; }
+    L.valid = true;
+    if (!out.owner || (L.entry && L.entry.rev > out.owner.rev)) out.owner = { id: m[1], sign: unb64u(m[2]), box: unb64u(m[3]), name: m[4], rev: L.entry ? L.entry.rev : "" };
+  }
+  const ownerId = out.owner ? out.owner.id : null;
+  const isOwnerLine = async L => L.signer === ownerId && await verify(L, ctx.ownerSignPub);
+  // 3. Members and removals, signed by the owner; the newest revision per member counts.
+  for (const L of journal) {
+    let m;
+    if ((m = MEMBER_RE.exec(L.line))) {
+      if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
+      L.valid = true;
+      const id = m[2] || m[5], rev = L.entry ? L.entry.rev : "";
+      const cur = out.members.get(id);
+      if (!cur || rev > cur.rev) out.members.set(id, { id, role: m[2] ? "ally" : "guest", attr: m[3] || "", sign: m[4] ? unb64u(m[4]) : null, box: unb64u(m[6]), name: m[7], rev });
+    } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
+      if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
+      L.valid = true;
+      const ep = Number(m[2]), cur = out.removed.get(m[1]);
+      if (!cur || ep < cur.epoch) out.removed.set(m[1], { epoch: ep, stock: m[3] });
+    }
+  }
+  const signKeyOf = id => id === ownerId ? ctx.ownerSignPub : (out.members.get(id) || {}).sign || null;
+  const roleOf = id => id === ownerId ? "owner" : out.members.has(id) ? (out.members.get(id).role === "ally" ? out.members.get(id).attr : "guest") : "";
+  // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change.
+  const unconfirmed = new Set();
+  for (const { epoch, stock } of out.removed.values()) {
+    const older = journal.filter(L => L.keyEpoch < epoch);
+    if (older.length && (await stockHash(older.map(L => L.stored))) !== stock) for (const L of older) unconfirmed.add(L);
+  }
+  // 5. Every other journal line: signature, membership, epoch, role.
+  for (const L of journal) {
+    if (L.valid || L.reason) continue;
+    if (unconfirmed.has(L)) { L.reason = "not in the stock of its epoch"; continue; }
+    const pub = signKeyOf(L.signer), role = roleOf(L.signer);
+    if (!pub) { L.reason = role === "guest" ? "guest" : "not a member"; continue; }
+    if (!(await verify(L, pub))) { L.reason = "signature"; continue; }
+    const rm = out.removed.get(L.signer);
+    if (rm && L.epoch >= rm.epoch) { L.reason = "removed"; continue; }
+    const text = L.entry ? L.entry.text : L.line;
+    if (OWNER_META_RE.test(text) && role !== "owner") { L.reason = "owner only"; continue; }
+    if (EDIT_META_RE.test(text) && role !== "owner" && role !== "edit") { L.reason = "owner or edit only"; continue; }
+    const pm = PLACE_RE.exec(text);
+    if (pm && pm[1] === ctx.journalId) out.place = { epoch: Number(pm[2]), account: pm[3] };
+    L.valid = true;
+  }
+  // 6. Sealed lines for this reader: Key: from the owner, Join: signed by the newcomer.
+  for (const L of out.lines.filter(L => L.kind === "sealed" && L.sig)) {
+    let m;
+    if ((m = KEY_LINE_RE.exec(L.line))) {
+      if (L.signer === ownerId && await verify(L, ctx.ownerSignPub, SEALED_CONTEXT)) { L.valid = true; out.keysFound.push({ member: m[1], epoch: Number(m[2]), K: unb64u(m[3]), place: m[4] }); }
+      else L.reason = "not the owner";
+    } else if ((m = JOIN_LINE_RE.exec(L.line))) {
+      const sign = unb64u(m[3]);
+      if (await verifySigned(SEALED_CONTEXT, L, sign, ctx.journalId)) { L.valid = true; out.joins.push({ id: L.signer, role: m[1], name: m[2], sign, box: unb64u(m[4]) }); }
+      else L.reason = "signature";
+    }
+  }
+  // 7. Entries: rights per revision, order of revisions (010), removals (014, 13).
+  const byId = new Map();
+  for (const L of journal.filter(L => L.valid && L.entry && L.entry.id && L.entry.rev)) {
+    if (!byId.has(L.entry.id)) byId.set(L.entry.id, []);
+    byId.get(L.entry.id).push(L);
+  }
+  for (const [id, revs] of byId) {
+    const byRev = new Map(revs.map(L => [L.entry.rev, L]));
+    const first = revs.filter(L => !get(L.entry, "base")).sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0] || revs.slice().sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0];
+    const author = first.signer;
+    const ok = [];
+    for (const L of revs) {
+      const role = roleOf(L.signer), removal = has(L.entry, "removed");
+      if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "proposal"; continue; }
+      if (removal && !(role === "owner" || L.signer === author || role === "edit")) { L.valid = false; L.reason = "removal not allowed"; continue; }
+      ok.push(L);
+    }
+    if (!ok.length) continue;
+    // Valid rev: max(own rev, valid rev of the predecessor + 1), by the chain of #base.
+    const memo = new Map();
+    const validRev = (L, depth = 0) => {
+      if (memo.has(L)) return memo.get(L);
+      let v = BigInt(L.entry.rev);
+      const b = get(L.entry, "base"), p = b && byRev.get(b);
+      if (p && depth < 10000) { const pv = validRev(p, depth + 1) + 1n; if (pv > v) v = pv; }
+      memo.set(L, v);
+      return v;
+    };
+    const rank = L => L.signer === ownerId ? 0 : L.signer === author ? 1 : 2;
+    // A revision counts unless another names it as predecessor (it was seen and replaced).
+    const replaced = new Set(ok.map(L => get(L.entry, "base")).filter(Boolean));
+    const heads = ok.filter(L => !replaced.has(L.entry.rev));
+    heads.sort((a, b) => {
+      const sameBase = get(a.entry, "base") && get(a.entry, "base") === get(b.entry, "base");
+      if (sameBase && rank(a) !== rank(b)) return rank(a) - rank(b);
+      const va = validRev(a), vb = validRev(b);
+      return va === vb ? (a.entry.rev < b.entry.rev ? 1 : -1) : (va > vb ? -1 : 1);
+    });
+    const win = heads[0];
+    const removedAt = has(win.entry, "removed") ? get(win.entry, "removed") : "";
+    out.entries.set(id, { entry: win.entry, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
+  }
+  // 8. Sequence numbers per stream (member and device) and their floors (014).
+  const floors = new Map(), streams = new Map();
+  for (const L of journal.filter(L => L.valid)) {
+    const text = L.entry ? L.entry.text : L.line, fm = SEQ_FLOOR_RE.exec(text);
+    if (fm) { const k = fm[1] + ":" + fm[2]; floors.set(k, Math.max(floors.get(k) || 0, Number(fm[3]))); }
+    const sq = L.entry && get(L.entry, "seq");
+    if (!sq || !/^[1-9][0-9]*$/.test(sq) || !L.entry.rev) continue;
+    const k = L.signer + ":" + machineOf(L.entry.rev);
+    if (!streams.has(k)) streams.set(k, new Map());
+    const st = streams.get(k), n = Number(sq), prev = st.get(n);
+    if (prev && prev.stored !== L.stored) {
+      const [keep, drop] = prev.entry.rev <= L.entry.rev ? [prev, L] : [L, prev];
+      drop.valid = false; drop.reason = "sequence number used twice"; st.set(n, keep);
+    } else st.set(n, L);
+  }
+  for (const [k, st] of streams) {
+    const floor = floors.get(k) || 1, max = Math.max(...st.keys());
+    const missing = [];
+    for (let n = floor; n <= max; n++) if (!st.has(n)) missing.push(n);
+    if (missing.length) { const [member, machine] = k.split(":"); out.gaps.push({ member, machine: Number(machine), missing }); }
+  }
+  out.invalid = out.lines.filter(L => (L.kind === "journal" || L.kind === "sealed") && !L.valid && L.reason);
+  return out;
+}
+
 export {
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
@@ -1172,6 +1391,7 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
+  V4_JOURNAL_VERSION, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
   LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
 };
