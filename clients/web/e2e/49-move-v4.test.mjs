@@ -1,7 +1,8 @@
 // Plan 009, stage 3c: the owner moves a journal of version 3 into a new journal of version 4.
 // Every current line is taken over, signed by the owner; the old journal stays unchanged and
 // hidden; new lines in the moved journal are signed, name their predecessor and count up.
-import { device, newAccount, check, sleep, settled } from "./lib.mjs";
+import { device, newAccount, joinAccount, check, sleep, settled, ROOT } from "./lib.mjs";
+import { execFileSync } from "node:child_process";
 
 export default async function ({ svc, b }) {
   const A = await device(b, { width: 1280, height: 900 });
@@ -53,5 +54,57 @@ export default async function ({ svc, b }) {
   await A.reload(); await sleep(1500); await settled(A);
   const reloaded = await A.evaluate(n => withJ(n, () => parseLines(S.wc).map(e => e.text)), mv.id);
   check(reloaded.includes("Glue the legs and clamp") && reloaded.includes("Plane the boards"), "after a reload: " + reloaded.join(" | "));
-  check(!A.errors.length, "no page errors " + A.errors.join(" | "));
+
+  // Another device of the owner finds the moved journal from the account's journal list.
+  const words = await A.evaluate(() => withJ("", () => S.phrase));
+  const A2 = await device(b, { width: 1280, height: 900 });
+  await joinAccount(A2, svc.url, words); await A2.evaluate(() => localStorage.setItem("agenda.logOn", "1")); await settled(A2);
+  for (let i = 0; i < 3; i++) { await A2.evaluate(() => sync()); await sleep(500); await settled(A2); }
+  const two = await A2.evaluate(([o, n]) => ({
+    held: extraJournals().some(m => m.id === n), v: withJ(n, () => S.keys && S.keys.v), me: withJ(n, () => S.keys && S.keys.me),
+    texts: withJ(n, () => parseLines(S.wc).map(e => e.text)), oldHidden: hiddenJournal(o),
+  }), [old, mv.id]);
+  const meA = await A.evaluate(n => withJ(n, () => S.keys.me), mv.id);
+  check(two.held && two.v === 4 && two.me === meA, "the second device holds the journal of version 4 as the same owner: " + JSON.stringify({ held: two.held, v: two.v }));
+  check(two.texts.includes("Glue the legs and clamp"), "and reads it: " + two.texts.join(" | "));
+  check(two.oldHidden, "the former journal is hidden there too");
+  await A2.evaluate(async n => { await withJAsync(n, async () => { S.wc += "\nWritten on the second device #facet-work #id-0390000000000000009 #rev-" + snow(); }); await sync(); }, mv.id);
+  await settled(A2);
+  await A.evaluate(() => sync()); await sleep(500); await settled(A);
+  const fromTwo = await A.evaluate(n => withJ(n, () => parseLines(S.wc).map(e => e.text)), mv.id);
+  check(fromTwo.includes("Written on the second device"), "the first device reads what the second wrote: " + fromTwo.join(" | "));
+  const inv = await A.evaluate(async n => withJAsync(n, async () => (await decryptFile(await backend().raw())).v4.invalid.map(L => L.reason)), mv.id);
+  check(!inv.length, "every line valid, from both devices: " + inv.join(", "));
+
+  // A client of 0.9.71 (before stage 3c) on a further device of the owner: it does not know
+  // the own4 line, leaves it open, holds no journal of version 4 and the old journal unchanged
+  // (plan 009, 13, point 7).
+  const oldHtml = execFileSync("git", ["show", "1906fc1:clients/web/index.html"], { cwd: ROOT, maxBuffer: 1 << 26 });
+  const O = await device(b, { width: 1280, height: 900 });
+  await O.setRequestInterception(true);
+  O.on("request", rq => {
+    const u = new URL(rq.url());
+    if (u.origin + "/" === svc.url && (u.pathname === "/" || u.pathname === "/index.html")) rq.respond({ status: 200, contentType: "text/html", body: oldHtml });
+    else if (u.pathname === "/sw.js") rq.respond({ status: 404, body: "" });
+    else rq.continue();
+  });
+  const serverOld = await A.evaluate(j => withJAsync(j, () => backend().raw()), old);
+  await joinAccount(O, svc.url, words); await settled(O);
+  for (let i = 0; i < 3; i++) { await O.evaluate(() => sync()); await sleep(500); await settled(O); }
+  const oc = await O.evaluate(([o, n]) => ({ held: extraJournals().map(m => m.id), hasNew: extraJournals().some(m => m.id === n) }), [old, mv.id]);
+  check(!oc.hasNew, "the client of 0.9.71 holds no journal of version 4: " + JSON.stringify(oc));
+  await A.evaluate(() => sync()); await sleep(500); await settled(A);
+  const stillOpen = await A.evaluate(n => keyLines().has(n), mv.id);
+  check(stillOpen, "the own4 line stays open after the client of 0.9.71 has synchronised");
+  const serverOld2 = await A.evaluate(j => withJAsync(j, () => backend().raw()), old);
+  check(serverOld2 === serverOld, "the old journal on the server is unchanged by the client of 0.9.71");
+  check(!O.errors.length, "no page errors in the client of 0.9.71 " + O.errors.join(" | "));
+
+  // Back to the previous journal: shown again, the new one leaves the account; what was
+  // written only in the new one is named.
+  const back = await A.evaluate(n => backFromV4(n), mv.id);
+  const after2 = await A.evaluate(([o, n]) => ({ oldHidden: hiddenJournal(o), newHeld: extraJournals().some(m => m.id === n), keyOpen: keyLines().has(n) }), [old, mv.id]);
+  check(!after2.oldHidden && !after2.newHeld && !after2.keyOpen, "back: the former journal is shown again, the new one is gone from the account: " + JSON.stringify(after2));
+  check(back.only.includes("Glue the legs and clamp") && back.only.includes("Written on the second device") && !back.only.includes("Plane the boards"), "the entries written only in the new journal are named: " + back.only.join(" | "));
+  for (const p of [A, A2]) check(!p.errors.length, "no page errors " + p.errors.join(" | "));
 }

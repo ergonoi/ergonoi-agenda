@@ -1353,10 +1353,14 @@
         <div class="btnrow"><button type="button" class="sec" id="jUpgrade">Upgrade to version 3</button></div>
         <p class="hint">Copies this journal into one of version 3. The words stay the same, and so do the codes you gave: allies and guests of this journal are taken to the new one at their next sync. This journal stays on the server until you delete it; what is still written there is carried over.</p>
       </div>
+      <div id="jV4Row" class="hidden">
+        <div class="btnrow"><button type="button" class="sec" id="jV4Export">Export as plain text first</button><button type="button" class="sec" id="jMoveV4">Move to version 4</button></div>
+        <p class="hint">Moves this journal into a new one of version 4, in which every line is signed by whoever wrote it. Allies and guests of this journal must be admitted anew in the new journal, with new codes; until then only you can read it. Export it as plain text first and keep the file. This journal stays unchanged on the server, and you can go back to it as long as you keep it.</p>
+      </div>
       <div id="jV1Row" class="hidden">
         <label>The former journal of version 2</label>
         <div class="hint" id="jV1Members"></div>
-        <div class="btnrow"><button type="button" class="danger" id="jV1Remove">Remove it from my journals</button><button type="button" class="danger" id="jV1Delete">Delete the version 2 journal on server</button></div>
+        <div class="btnrow"><button type="button" class="sec hidden" id="jV4Back">Back to the previous journal</button><button type="button" class="danger" id="jV1Remove">Remove it from my journals</button><button type="button" class="danger" id="jV1Delete">Delete the version 2 journal on server</button></div>
         <p class="hint">Removing takes the old journal out of your journals on all your devices; it stays on the server for whoever still uses its words, and what they write there no longer reaches this journal.</p>
       </div>
       </div>
@@ -3558,6 +3562,7 @@ async function fetchJournal() {
   S.snap = checked.lines.join("\n");
   S.broken = broken;
   S.etag = res.etag;
+  if (S.keys.v !== 4 && S.keys.level === "owner") setTimeout(hideMovedV3, 0);
   // An ally or a guest of a version 2 journal cannot read the owner's private lines; that
   // is how it should be, so it is only logged.
   if (broken.length && S.keys.level !== "owner") log(jl(CUR) + ": " + broken.length + " private line(s) of the owner kept unchanged");
@@ -4601,7 +4606,12 @@ async function adoptJournals() {
     if (!codeKind(k.phrase)) continue;
     // A journal of version 4 (plan 009): found from the words on other devices in stage 3c,
     // step 2; until then a device that holds it keeps it and one that does not leaves it.
-    if (k.role === "own4") continue;
+    if (k.role === "own4") {
+      if (!extraJournals().some(x => x.id === id)) {
+        try { if (await adoptV4(id, k.phrase)) changed = true; } catch (err) { log(jl(id) + ": journal of version 4 not adopted: " + err.message); }
+      }
+      continue;
+    }
     if (extraJournals().some(x => x.id === id)) {
       // Another device entered a stronger code for it (architecture 8.11h): take it over.
       if (codeRank(k.phrase) > codeRank(withJ(id, () => S.phrase)) && withJ(id, () => !!S.keys)) {
@@ -8644,13 +8654,21 @@ function openJournal(j) {
   // Upgrade (architecture 8.11h): offered to the owner of a version 2 journal.
   const pointer = !adding && old ? upgradePointer(j) : "";
   $("jUpgRow").classList.toggle("hidden", adding || gone || !old || !!pointer || S.cfg.mode === "local" || !isOwner(j));
+  // Moving to version 4 (plan 009, stage 3): the owner of a further journal of version 3,
+  // one journal at a time; the hint says that allies and guests are admitted anew.
+  const v4 = !adding && keys && keys.v === 4;
+  $("jV4Row").classList.toggle("hidden", adding || gone || !j || !keys || keys.v !== KEY_V3 || keys.level !== "owner" || codeKind(withJ(j, () => S.phrase) || "") !== "phrase" || S.cfg.mode === "local" || hiddenJournal(j));
+  // A journal of version 4 has no codes of version 3, no handover and no projections yet (stage 4).
+  for (const id of ["jShowAlly", "jShowGuest"]) $(id).classList.toggle("hidden", v4);
+  if (v4) { $("jHandRow").classList.add("hidden"); $("jProjRow").classList.add("hidden"); $("jDefaultRow").classList.add("hidden"); $("jSrvAdd").classList.add("hidden"); }
   $("jCodeRow").classList.toggle("hidden", adding || gone || keys.level !== "guest");
   $("jCodeLabel").textContent = "Ally code or phrase of this journal";
   $("jCode").value = "";
   const v1 = !adding ? upgradedFrom(j) : "";
   const v1m = extraJournals().find(m => m.id === v1) || {};
   $("jV1Row").classList.toggle("hidden", !v1);
-  $("jV1Row").querySelector("label").textContent = v1m.handover ? "The journal you took over, until its former owner deletes it" : "The former journal of version 2";
+  $("jV1Row").querySelector("label").textContent = v1m.handover ? "The journal you took over, until its former owner deletes it" : v1m.v4 ? "The former journal of version 3" : "The former journal of version 2";
+  $("jV4Back").classList.toggle("hidden", !v1m.v4);
   $("jV1Delete").classList.toggle("hidden", !!v1m.handover);
   if (v1) showMembers(v1, $("jV1Members"));
   // Handing over (architecture 8.11i): the owner of a further journal.
@@ -8693,6 +8711,24 @@ twoTap($("jUpgrade"), "Upgrade to version 3", () => "Tap again: copy it into a j
     $("jMsg").textContent = "Upgraded to version 3. The words and the codes stay valid; the old journal stays on the server until you delete it in this dialog.";
     sync();
   } catch (err) { $("jMsg").textContent = "Upgrade failed: " + err.message; log(jl(j) + ": upgrade failed: " + err.message); disarm(); }
+});
+$("jV4Export").onclick = () => withJAsync(jEditing, () => exportJournal(true));
+twoTap($("jMoveV4"), "Move to version 4", () => "Tap again: move it; allies and guests must be admitted anew", async () => {
+  const j = jEditing;
+  $("jMsg").textContent = "Moving the journal";
+  try {
+    const r = await moveToV4(j);
+    $("dlgJournal").close();
+    openJournal(r.id);
+    $("jMsg").textContent = "Moved to version 4 with " + r.lines + " lines. Only you can read it until you admit allies and guests anew. The former journal stays unchanged on the server; you can go back to it here.";
+    sync();
+  } catch (err) { $("jMsg").textContent = "Moving failed: " + err.message; log(jl(j) + ": move to version 4 failed: " + err.message); disarm(); }
+});
+twoTap($("jV4Back"), "Back to the previous journal", () => "Tap again: use the journal of version 3 again", () => {
+  const r = backFromV4(jEditing);
+  $("dlgJournal").close();
+  addNotice("Back to the journal of version 3." + (r.only.length ? " " + r.only.length + " entr" + (r.only.length === 1 ? "y was" : "ies were") + " written only in the journal of version 4: " + r.only.slice(0, 5).join("; ") + (r.only.length > 5 ? " …" : "") + ". It stays on the server; take them over with Import entries from its plain-text export." : ""));
+  render(); sync();
 });
 $("jHand").onclick = async () => {
   if (!(await pinGate())) return;
@@ -8929,6 +8965,8 @@ function carryOver(j1, j2) {
   const out = [];
   for (const e of withJ(j1, () => currentOf(parseLines(S.snap))).values()) {
     if (/^Journal (upgraded|handed over|id):/.test(e.text) || stale(e)) continue;
+    // Into a journal of version 4 nothing bound to the old account is carried (plan 009).
+    if (k2.v === 4 && (accountBound(toLine(e)) || isPrivate(toLine(e)))) continue;
     // A tombstone pointing at the journal it would be carried into is no move (0.6.4).
     if (has(e, "moved") && get(e, "moved") === j2) continue;
     // Private lines are carried over only where they can be written, that is by the owner.
@@ -9159,7 +9197,8 @@ async function moveToV4(j) {
   if (!health.v4) throw new Error("the server does not take journals of version 4 yet");
   for (const u of mirrorServers(j)) { const h = await netFetch(u + "/health", { cache: "no-store" }).then(r => r.json()).catch(() => ({})); if (!h.v4) throw new Error(u + " does not take journals of version 4 yet"); }
   const cur = [...currentOf(parseLines(src.snap)).values()];
-  const jid = ((cur.find(e => /^Journal id:/.test(e.text)) || {}).text || "").replace(/^Journal id:\s*/, "").split(/\s/)[0] || crypto.randomUUID();
+  const wcCur = withJ(j, () => [...currentOf(parseLines(S.snap + "\n" + S.wc)).values()].concat(parseLines(S.wc)));
+  const jid = ((cur.concat(wcCur).find(e => /^Journal id:/.test(e.text)) || {}).text || "").replace(/^Journal id:\s*/, "").split(/\s/)[0] || crypto.randomUUID();
   const taken = cur.map(toLine).filter(l => accountBound(l) === false && !isPrivate(l));
   const k4 = await deriveKeysV4(src.phrase), me = hex(crypto.getRandomValues(new Uint8Array(8))), K1 = crypto.getRandomValues(new Uint8Array(32));
   const W1 = await placeW(k4.P, 1), place = await placeOf(W1, k4.f), id = place.acct.slice(0, 12);
@@ -9193,6 +9232,82 @@ async function moveToV4(j) {
   retargetJournal(j, id);
   log(jl(j) + ": moved to version 4 as " + jl(id) + " (" + taken.length + " lines)");
   return { id, lines: taken.length };
+}
+// Another device of the owner finds a journal of version 4 from its words (plan 009, 3,
+// decided 2026-12-13): it looks at the places of the epochs on the server, up to epoch
+// 100000, takes the highest that exists, and reads K and W from the owner's sealed Key: lines.
+// The journal of version 3 with the same journal id becomes the hidden former journal.
+// A journal of version 3 whose Journal id is that of a held journal of version 4 was moved
+// by its owner on another device: it is hidden, as on the device that moved it. Checked
+// after each adoption and after each fetch, since the old journal may arrive later.
+function hideMovedV3() {
+  const metas = extraJournals(), v4 = new Map();
+  for (const m of metas) { const k = withJ(m.id, () => S.keys); if (k && k.v === 4 && k.jid) v4.set(k.jid, m.id); }
+  if (!v4.size) return;
+  let changed = false;
+  for (const m of metas) {
+    if (m.upgraded !== undefined || withJ(m.id, () => S.keys && S.keys.v === 4)) continue;
+    const t = withJ(m.id, () => (S.snap || "") + "\n" + (S.wc || ""));
+    const mm = /^Journal id:\s*([0-9a-f-]{36})/m.exec(t.split("\n").map(l => (parse(l) || { text: "" }).text).join("\n"));
+    const to = mm && v4.get(mm[1]);
+    if (to && to !== m.id) { m.upgraded = to; m.v4 = true; changed = true; log(jl(m.id) + ": moved to version 4 on another device; hidden"); }
+  }
+  if (changed) { saveExtraJournals(metas); render(); }
+}
+async function adoptV4(id, phrase) {
+  const k4 = await deriveKeysV4(phrase);
+  const first = await placeOf(await placeW(k4.P, 1), k4.f);
+  if (first.acct.slice(0, 12) !== id) { log("key line for " + id.slice(0, 4) + " (version 4) does not match its words; ignored"); return false; }
+  const base = { v: 4, level: "owner", jid: "", me: "", epoch: 0, ks: {}, enc: "", f: k4.f, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
+  const exists = async (pl) => withJAsync(id, async () => { S.keys = { ...base, w: pl.w, r: pl.r, rh: pl.rh, acct: pl.acct }; LS.setItem(K("acct"), pl.acct); memberIds.delete(id); const t = await backend().raw().catch(() => ""); return t && t.trim() ? t : ""; });
+  let found = null;
+  for (let e = 1; e <= 100000; e++) {
+    const pl = await placeOf(await placeW(k4.P, e), k4.f), text = await exists(pl);
+    if (text) found = { e, pl, text }; else if (found) break;
+    if (!found && e >= 1) break; // stage 3 opens only epoch 1; later epochs follow the Key: lines (stage 4)
+  }
+  if (!found) { withJ(id, () => { S.keys = null; }); forgetJournal(id); return false; }
+  // The owner's Key: lines open with its X25519 key; each candidate K is accepted only if the
+  // journal it opens has a Journal id under which both the Key: line and the Owner: line
+  // verify with the owner's signing key (the signature covers the journal id).
+  const lines = found.text.split("\n").filter(l => l.trim());
+  let r = null, ks = {}, jid = "";
+  for (const l of lines) {
+    let raw; try { raw = unb64(l.trim()); } catch { continue; }
+    if (!isSealedSize(raw.length)) continue;
+    const p = await openLine(k4.boxPriv, l);
+    const m = p && /^Key:\s+[0-9a-f]{16}\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s/.exec(splitSigned(p).line);
+    if (!m) continue;
+    const ep = Number(m[1]), K = unb64u(m[2]), key = await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["decrypt"]);
+    let cand = "";
+    for (const x of lines) { const t = await decryptWith(key, x); const mm = t && /^Journal id:\s*([0-9a-f-]{36})/.exec(splitSigned(t).line); if (mm) { cand = mm[1]; break; } }
+    if (!cand) continue;
+    const rr = await readV4(lines, { journalId: cand, ownerSignPub: k4.signPub, keys: new Map([[ep, K]]), boxPriv: k4.boxPriv });
+    if (rr.owner && rr.keysFound.some(x => x.epoch === ep && b64(x.K) === b64(K))) { for (const x of rr.keysFound) ks[x.epoch] = b64(x.K); jid = cand; r = rr; }
+  }
+  if (!r || !r.owner || !Object.keys(ks).length) throw new Error("its owner lines do not open with these words");
+  const epoch = Math.max(...Object.keys(ks).map(Number));
+  const keys = { ...base, jid, me: r.owner.id, epoch, ks, enc: ks[epoch], w: found.pl.w, r: found.pl.r, rh: found.pl.rh, acct: found.pl.acct };
+  saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
+  freshJournal(id, keys, normCode(phrase));
+  markFollowed(id);
+  hideMovedV3();
+  log(jl(id) + ": journal of version 4 added from the journal list of the account");
+  return true;
+}
+// Going back from a journal of version 4 to the journal of version 3 it was moved from
+// (plan 009, 13, point 5): the old one is shown again, the new one leaves this account and
+// stays on the server. Returns the texts of entries written only in the new one.
+function backFromV4(id) {
+  const old = upgradedFrom(id);
+  if (!old) throw new Error("no former journal");
+  const oldIds = new Set(parseLines(withJ(old, () => S.snap)).map(e => e.id).filter(Boolean));
+  const only = parseLines(withJ(id, () => S.wc)).filter(e => e.id && !oldIds.has(e.id) && !/^(Owner|Place|Member|Member removed|Journal (id|version)):/.test(e.text)).map(e => e.text);
+  const metas = extraJournals(), m = metas.find(x => x.id === old);
+  if (m) { delete m.upgraded; delete m.v4; saveExtraJournals(metas); }
+  removeJournal(id);
+  log(jl(old) + ": back from version 4 (" + only.length + " entries only there)");
+  return { only };
 }
 // A new further journal, own, under new words of the given version; returns its id.
 async function newOwnJournal() {
