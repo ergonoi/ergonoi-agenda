@@ -204,3 +204,18 @@ test("keys of version 4 (stage 3b): from the words, the same on every device; R 
   const r = await C.readV4([sealed, await C.writeV4Line(K, 1, a.signSeed, owner, J, `Owner: ${owner} ed25519:${b64u(a.signPub)} x25519:${b64u(a.boxPub)} "Me" #type-meta #id-${rev()} #rev-${rev()}`)], { journalId: J, ownerSignPub: b.signPub, keys: new Map([[1, K]]), boxPriv: b.boxPriv });
   assert.equal(r.keysFound.length, 1); assert.equal(r.owner.id, owner);
 });
+
+test("lines of version 4 have at least two blocks (decided 2026-12-14); one block written by 0.9.72 is still read", async () => {
+  const p = await people(), { lines } = await base(p);
+  const size = l => Buffer.from(l, "base64").length;
+  for (const l of lines) assert.ok(size(l) >= C.NONCE + C.GCM_TAG + 2 * C.PAD, "journal line of at least two blocks");
+  const sealed = await C.sealV4Line(p.edit.box.pub, p.owner.sign.priv, OWNER, 1, J, `Key: ${EDIT} 1 ${b64u(K1)} ${b64u(K2)}`);
+  assert.equal(size(sealed), 48 + 2 * C.PAD, "a Key line is sealed in two blocks, as a join request");
+  // One block, as 0.9.72 wrote it.
+  const plain = await C.signLine("ergonoi-agenda-line-v1", p.owner.sign.priv, J, 1, OWNER, `Tag: a #type-meta`);
+  const key = await crypto.subtle.importKey("raw", K1, "AES-GCM", false, ["encrypt", "decrypt"]);
+  const one = await C.encryptWith(key, plain);
+  assert.equal(size(one), C.NONCE + C.GCM_TAG + C.PAD);
+  const r = await C.readV4([...lines, one], ctx(p));
+  assert.ok(r.lines.find(L => L.stored === one).valid, "a line of one block stays valid");
+});

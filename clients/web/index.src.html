@@ -1896,7 +1896,7 @@ async function encryptLineV4(text) {
   }
   const plain = await signLine(LINE_CONTEXT, unb64(k.sign), k.jid, k.epoch, k.me, text);
   if (plain === null) { log("line cannot be signed"); return null; }
-  const c = await encryptWith(await key(), plain);
+  const c = await encryptWith(await key(), plain, V4_MIN_BLOCKS);
   if (!c) log("line too long to store: " + TE.encode(plain).length + " bytes");
   return c;
 }

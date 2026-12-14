@@ -694,10 +694,11 @@ function makeSnow(machine) {
 function importEncKey(encB64) {
   return crypto.subtle.importKey("raw", unb64(encB64), "AES-GCM", false, ["encrypt", "decrypt"]);
 }
-// One plaintext line -> one stored line; null if the line is too long.
-async function encryptWith(key, text) {
+// One plaintext line -> one stored line; null if the line is too long. minBlocks: lines of
+// version 4 have at least two blocks (V4_MIN_BLOCKS).
+async function encryptWith(key, text, minBlocks = 1) {
   const data = TE.encode(text);
-  const size = Math.ceil((data.length + 1) / PAD) * PAD;
+  const size = Math.max(minBlocks, Math.ceil((data.length + 1) / PAD)) * PAD;
   if (NONCE + GCM_TAG + size > MAX_LINE) return null;
   const padded = new Uint8Array(size); padded.set(data); padded[data.length] = 0x80;
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
@@ -1152,9 +1153,9 @@ async function hpkeOpen(aead, skR, enc, info, aad, ct) {
 
 // ---- sealed lines ----
 const isSealedSize = n => n >= SEALED_ENC + GCM_TAG + PAD && n <= MAX_LINE && (n - SEALED_ENC - GCM_TAG) % PAD === 0;
-async function sealLine(pkR, text) {
+async function sealLine(pkR, text, minBlocks = 1) {
   const data = TE.encode(text);
-  const size = Math.ceil((data.length + 1) / PAD) * PAD;
+  const size = Math.max(minBlocks, Math.ceil((data.length + 1) / PAD)) * PAD;
   if (SEALED_ENC + GCM_TAG + size > MAX_LINE) return null;
   const padded = new Uint8Array(size); padded.set(data); padded[data.length] = 0x80;
   const { enc, ct } = await hpkeSeal(HPKE_AES256, pkR, TE.encode(SEALED_CONTEXT), EMPTY, padded);
@@ -1180,6 +1181,11 @@ async function openLine(skR, stored) {
 // Specification: ergonoi-common, agents/agenda/handover/2026-12-13-acid-009-stage-2.md.
 // ---------------------------------------------------------------------------
 const V4_JOURNAL_VERSION = "0.10.0";
+// Every line a client writes into a journal of version 4, journal line or sealed line, has at
+// least two blocks of plaintext (decided by markus 2026-12-14): sealed lines are then all of
+// one size, and short lines do not stand out by their length. The reader accepts one block
+// too, as written by 0.9.72.
+const V4_MIN_BLOCKS = 2;
 const OWNER_RE = /^Owner:\s+([0-9a-f]{16})\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
 const MEMBER_RE = /^Member:\s+(ally\s+([0-9a-f]{16})\s+(edit|contribute)\s+ed25519:([A-Za-z0-9_-]+)|guest\s+([0-9a-f]{16}))\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
 const MEMBER_REMOVED_RE = /^Member removed:\s+([0-9a-f]{16})\s+epoch\s+([1-9][0-9]*)\s+stock\s+sha256:([0-9a-f]{64})/;
@@ -1218,11 +1224,11 @@ async function writeV4Line(K, epoch, seed, signer, journalId, line) {
   const plain = await signLine(LINE_CONTEXT, seed, journalId, epoch, signer, line);
   if (plain === null) return null;
   const key = await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["encrypt", "decrypt"]);
-  return encryptWith(key, plain);
+  return encryptWith(key, plain, V4_MIN_BLOCKS);
 }
 async function sealV4Line(recipientPub, seed, signer, epoch, journalId, line) {
   const plain = await signLine(SEALED_CONTEXT, seed, journalId, epoch, signer, line);
-  return plain === null ? null : sealLine(recipientPub, plain);
+  return plain === null ? null : sealLine(recipientPub, plain, V4_MIN_BLOCKS);
 }
 
 // Reads a journal of version 4. ctx: { journalId, ownerSignPub, keys: Map epoch -> K,
@@ -1424,7 +1430,7 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
-  KEY_V4, deriveKeysV4, placeW, placeOf, V4_JOURNAL_VERSION, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
+  KEY_V4, deriveKeysV4, placeW, placeOf, V4_JOURNAL_VERSION, V4_MIN_BLOCKS, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
   LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
 };

@@ -1102,7 +1102,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.73</p>
+        <p><strong id="aboutName">ergonoi Agenda</strong> · version 0.9.74</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1134,7 +1134,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.73</span>
+    <span class="ver">v0.9.74</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -2336,10 +2336,11 @@ function makeSnow(machine) {
 function importEncKey(encB64) {
   return crypto.subtle.importKey("raw", unb64(encB64), "AES-GCM", false, ["encrypt", "decrypt"]);
 }
-// One plaintext line -> one stored line; null if the line is too long.
-async function encryptWith(key, text) {
+// One plaintext line -> one stored line; null if the line is too long. minBlocks: lines of
+// version 4 have at least two blocks (V4_MIN_BLOCKS).
+async function encryptWith(key, text, minBlocks = 1) {
   const data = TE.encode(text);
-  const size = Math.ceil((data.length + 1) / PAD) * PAD;
+  const size = Math.max(minBlocks, Math.ceil((data.length + 1) / PAD)) * PAD;
   if (NONCE + GCM_TAG + size > MAX_LINE) return null;
   const padded = new Uint8Array(size); padded.set(data); padded[data.length] = 0x80;
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
@@ -2794,9 +2795,9 @@ async function hpkeOpen(aead, skR, enc, info, aad, ct) {
 
 // ---- sealed lines ----
 const isSealedSize = n => n >= SEALED_ENC + GCM_TAG + PAD && n <= MAX_LINE && (n - SEALED_ENC - GCM_TAG) % PAD === 0;
-async function sealLine(pkR, text) {
+async function sealLine(pkR, text, minBlocks = 1) {
   const data = TE.encode(text);
-  const size = Math.ceil((data.length + 1) / PAD) * PAD;
+  const size = Math.max(minBlocks, Math.ceil((data.length + 1) / PAD)) * PAD;
   if (SEALED_ENC + GCM_TAG + size > MAX_LINE) return null;
   const padded = new Uint8Array(size); padded.set(data); padded[data.length] = 0x80;
   const { enc, ct } = await hpkeSeal(HPKE_AES256, pkR, TE.encode(SEALED_CONTEXT), EMPTY, padded);
@@ -2822,6 +2823,11 @@ async function openLine(skR, stored) {
 // Specification: ergonoi-common, agents/agenda/handover/2026-12-13-acid-009-stage-2.md.
 // ---------------------------------------------------------------------------
 const V4_JOURNAL_VERSION = "0.10.0";
+// Every line a client writes into a journal of version 4, journal line or sealed line, has at
+// least two blocks of plaintext (decided by markus 2026-12-14): sealed lines are then all of
+// one size, and short lines do not stand out by their length. The reader accepts one block
+// too, as written by 0.9.72.
+const V4_MIN_BLOCKS = 2;
 const OWNER_RE = /^Owner:\s+([0-9a-f]{16})\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
 const MEMBER_RE = /^Member:\s+(ally\s+([0-9a-f]{16})\s+(edit|contribute)\s+ed25519:([A-Za-z0-9_-]+)|guest\s+([0-9a-f]{16}))\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
 const MEMBER_REMOVED_RE = /^Member removed:\s+([0-9a-f]{16})\s+epoch\s+([1-9][0-9]*)\s+stock\s+sha256:([0-9a-f]{64})/;
@@ -2860,11 +2866,11 @@ async function writeV4Line(K, epoch, seed, signer, journalId, line) {
   const plain = await signLine(LINE_CONTEXT, seed, journalId, epoch, signer, line);
   if (plain === null) return null;
   const key = await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["encrypt", "decrypt"]);
-  return encryptWith(key, plain);
+  return encryptWith(key, plain, V4_MIN_BLOCKS);
 }
 async function sealV4Line(recipientPub, seed, signer, epoch, journalId, line) {
   const plain = await signLine(SEALED_CONTEXT, seed, journalId, epoch, signer, line);
-  return plain === null ? null : sealLine(recipientPub, plain);
+  return plain === null ? null : sealLine(recipientPub, plain, V4_MIN_BLOCKS);
 }
 
 // Reads a journal of version 4. ctx: { journalId, ownerSignPub, keys: Map epoch -> K,
@@ -3318,7 +3324,7 @@ async function encryptLineV4(text) {
   }
   const plain = await signLine(LINE_CONTEXT, unb64(k.sign), k.jid, k.epoch, k.me, text);
   if (plain === null) { log("line cannot be signed"); return null; }
-  const c = await encryptWith(await key(), plain);
+  const c = await encryptWith(await key(), plain, V4_MIN_BLOCKS);
   if (!c) log("line too long to store: " + TE.encode(plain).length + " bytes");
   return c;
 }
@@ -7602,7 +7608,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.73, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.74, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -7852,7 +7858,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.73";
+const APP_VERSION = "0.9.74";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
