@@ -419,6 +419,7 @@ function codeKind(text) {
   const t = (text || "").trim();
   if (/^g[13]\.[A-Za-z0-9_-]{90,}$/.test(t)) return "guest";
   if (/^h[13]\.[A-Za-z0-9_-]{70,}$/.test(t)) return "handover";
+  if (/^m4\.[A-Za-z0-9_-]{150,}(\.[A-Za-z0-9_-]{90,})?$/.test(t)) return "member4";
   const w = normPhrase(t).split(" ").filter(Boolean);
   if (!wordlistOf(w)) return "";
   return w.length === PHRASE_WORDS ? "phrase" : w.length === 16 ? "ally" : "";
@@ -1276,7 +1277,8 @@ async function readV4(stored, ctx) {
     L.valid = true;
     if (!out.owner || (L.entry && L.entry.rev > out.owner.rev)) out.owner = { id: m[1], sign: unb64u(m[2]), box: unb64u(m[3]), name: m[4], rev: L.entry ? L.entry.rev : "" };
   }
-  const ownerId = out.owner ? out.owner.id : null;
+  // Before admission the reader cannot open the Owner: line; the code names the owner.
+  const ownerId = out.owner ? out.owner.id : ctx.ownerId || null;
   const isOwnerLine = async L => L.signer === ownerId && await verify(L, ctx.ownerSignPub);
   // 3. Members and removals, signed by the owner; the newest revision per member counts.
   for (const L of journal) {
@@ -1414,6 +1416,43 @@ async function deriveKeysV4(phrase) {
   const signSeed = await hkdf(D, L.pre + "owner sign"), boxPriv = await hkdf(D, L.pre + "owner box"), P = await hkdf(D, L.pre + "place key");
   return { v: KEY_V4, level: "owner", d: hex(D), f: hex((await sha256(D)).slice(0, 11)), signSeed, signPub: await publicOf("Ed25519", signSeed), boxPriv, boxPub: await publicOf("X25519", boxPriv), P };
 }
+// Codes of version 4 (plan 009, 3 and 4; stage 4): the role, the journal as this list
+// names it, the place of the current epoch with its read token R (decided 2026-12-14: the
+// future member reads the encrypted file and opens only its own sealed Key: line), the
+// owner's member id and public keys, and the journal id. "m4." and base64url; the member's
+// own secrets follow after a second "." in the key line of its account, never in the code.
+const CODE4_ROLES = ["ally-edit", "ally-contribute", "guest"];
+const CODE4_BYTES = 1 + 6 + 11 + 4 + 32 + 8 + 32 + 32 + 16;
+function memberCodeOf({ role, id, f, epoch, r, ownerId, ownerSign, ownerBox, jid }) {
+  const out = new Uint8Array(CODE4_BYTES), dv = new DataView(out.buffer);
+  let o = 0;
+  const put = u => { out.set(u, o); o += u.length; };
+  out[o++] = CODE4_ROLES.indexOf(role) + 1;
+  put(unhex(id)); put(unhex(f)); dv.setUint32(o, epoch); o += 4; put(unhex(r)); put(unhex(ownerId)); put(ownerSign); put(ownerBox); put(unhex(jid.replace(/-/g, "")));
+  return "m4." + b64u(out);
+}
+function parseMemberCode(text) {
+  const parts = (text || "").trim().split(".");
+  if (parts[0] !== "m4" || !parts[1]) return null;
+  let u; try { u = unb64u(parts[1]); } catch { return null; }
+  if (u.length !== CODE4_BYTES || !u[0] || u[0] > CODE4_ROLES.length) return null;
+  const dv = new DataView(u.buffer, u.byteOffset);
+  let o = 1;
+  const take = n => { const x = u.slice(o, o + n); o += n; return x; };
+  const id = hex(take(6)), f = hex(take(11)), epoch = dv.getUint32(o); o += 4;
+  const r = hex(take(32)), ownerId = hex(take(8)), ownerSign = take(32), ownerBox = take(32), j = hex(take(16));
+  const jid = `${j.slice(0, 8)}-${j.slice(8, 12)}-${j.slice(12, 16)}-${j.slice(16, 20)}-${j.slice(20)}`;
+  let secret = null;
+  if (parts[2]) { try { const x = unb64u(parts[2]); if (x.length === 72) secret = { sign: x.slice(0, 32), box: x.slice(32, 64), me: hex(x.slice(64)) }; } catch {} }
+  return { role: CODE4_ROLES[u[0] - 1], id, f, epoch, r, ownerId, ownerSign, ownerBox, jid, code: parts[0] + "." + parts[1], secret };
+}
+// The code with the member's own secrets, as its account keeps it.
+const memberSecretOf = (code, sign, box, me) => code + "." + b64u(catBytes(sign, box, unhex(me)));
+// The place of a guest: its read token alone.
+async function placeOfR(R, f) {
+  const rh = await sha256(R);
+  return { r: hex(R), rh: hex(rh), acct: hex(await sha256(unhex(f), rh)) };
+}
 // The place of an epoch the owner opens: its write token, read token and account.
 const placeW = (P, epoch) => hmac256(P, lab(KEY_V4).pre + "place" + epoch);
 async function placeOf(W, f) {
@@ -1430,7 +1469,7 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
-  KEY_V4, deriveKeysV4, placeW, placeOf, V4_JOURNAL_VERSION, V4_MIN_BLOCKS, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
+  KEY_V4, deriveKeysV4, placeW, placeOf, placeOfR, memberCodeOf, parseMemberCode, memberSecretOf, CODE4_ROLES, V4_JOURNAL_VERSION, V4_MIN_BLOCKS, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
   LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
 };

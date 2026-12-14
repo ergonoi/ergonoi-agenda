@@ -389,6 +389,8 @@
   dialog.person .er:focus:not(:focus-visible) { outline:none; }
   #viewMenu .person { display:flex; align-items:center; gap:10px; font-weight:600; }
   #viewMenu .person .pstick { display:inline-block; width:4px; height:18px; }
+  .srvlist .joinreq { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+  .srvlist .joinreq .btnrow { margin:0; flex:none; }
   .srvlist .srv { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .srvadd { display:flex; gap:8px; align-items:center; margin-top:8px; }
   .srvadd input { flex:1; min-width:0; }
@@ -1268,10 +1270,12 @@
         <div class="btnrow">
           <button type="button" class="sec" id="jShowPhrase">Show phrase</button>
           <button type="button" class="sec" id="jShowAlly">Ally code</button>
+          <button type="button" class="sec hidden" id="jShowAllyC">Ally code (contribute)</button>
           <button type="button" class="sec" id="jShowGuest">Guest code</button>
         </div>
         <div id="jPhraseBox" class="phrase hidden"></div>
         <div id="jQrBox" class="qr hidden"></div>
+        <div id="jJoins" class="srvlist hidden"></div>
         <div id="jCodeRow" class="hidden">
         <label for="jCode" id="jCodeLabel">Ally code or phrase of this journal</label>
         <textarea id="jCode" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false"></textarea>
@@ -1903,7 +1907,9 @@ async function encryptLineV4(text) {
 async function decryptFileV4(text) {
   const k = S.keys, j = CUR;
   const keys = new Map(Object.entries(k.ks || {}).map(([ep, K]) => [Number(ep), unb64(K)]));
-  const r = await readV4(text.split("\n"), { journalId: k.jid, ownerSignPub: unb64(k.owner), keys, boxPriv: k.box ? unb64(k.box) : null });
+  const r = await readV4(text.split("\n"), { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null });
+  v4Read.set(j, r);
+  setTimeout(() => afterV4Read(j).catch(err => log(jl(j) + ": " + err.message)), 0);
   const last = new Map(), plain = [];
   for (const [id, x] of r.entries) { last.set(id, x.entry.rev); if (!x.removed) plain.push(x.line); }
   for (const L of r.lines) if (L.kind === "journal" && L.valid && !(L.entry && L.entry.id)) plain.push(L.line);
@@ -2341,6 +2347,10 @@ async function syncOne() {
     if (S.outbox.length) {
       const enc = [], keep = [];
       for (const l of S.outbox) {
+        // A journal of version 4 checks the member's rights before writing (plan 009, 4):
+        // the readers would not count the line.
+        const why = v4Refused(l);
+        if (why) { S.quarantine = S.quarantine.concat([l]); addNotice(why + " The change was not sent and is kept in the quarantine: " + l.slice(0, 80)); continue; }
         const c = await encryptLine(l);
         if (c) { enc.push(c); keep.push(l); }
         else { S.quarantine = S.quarantine.concat([l]); addNotice("Line too long, moved to the quarantine: " + l.slice(0, 80) + "…"); }
@@ -2731,9 +2741,9 @@ function writePendingName() {
 // the owner is offered to delete it on the server.
 // ---------------------------------------------------------------------------
 
-const KEY_RE = /^Journal key:\s*([0-9a-f]{12})\s+(own4|own|joined)\s+(.+)$/;
+const KEY_RE = /^Journal key:\s*([0-9a-f]{12})\s+(own4|own|member4|joined)\s+(.+)$/;
 // A code as it is kept: words normalised, a guest code as it is (its letters' case counts).
-const normCode = c => codeKind(c) === "guest" ? c.trim() : normPhrase(c);
+const normCode = c => codeKind(c) === "guest" || codeKind(c) === "member4" ? c.trim() : normPhrase(c);
 function isKeyLine(l) { const e = parse(l); return !!(e && KEY_RE.test(e.text)); }
 // Lines bound to the account a journal belongs to (architecture 8.6, 8.11e): its identity and
 // version, key lines, upgrade pointers and handover lines. A plain-text export leaves them
@@ -3188,6 +3198,10 @@ async function adoptJournals() {
       if (!extraJournals().some(x => x.id === id)) {
         try { if (await adoptV4(id, k.phrase)) changed = true; } catch (err) { log(jl(id) + ": journal of version 4 not adopted: " + err.message); }
       }
+      continue;
+    }
+    if (k.role === "member4") {
+      if (!extraJournals().some(x => x.id === id)) { try { if (await adoptMember4(id, k.phrase)) changed = true; } catch (err) { log(jl(id) + ": " + err.message); } }
       continue;
     }
     if (extraJournals().some(x => x.id === id)) {
@@ -6197,6 +6211,8 @@ function renderLogRow() {
 // the own one is recognised, the others are counted.
 async function showMembers(j, box = $("jMembers")) {
   if (S.cfg.mode === "local") { box.textContent = "Not available for a local file."; return; }
+  // Version 4: the members as the journal names them, signed by its owner.
+  if (withJ(j, () => S.keys && S.keys.v === 4)) { const k = withJ(j, () => S.keys); box.textContent = k.level === "pending" ? "Waiting for the owner to admit you." : membersTextV4(j); return; }
   box.textContent = "…";
   try {
     const r = await netFetch(serverBackend.base() + "/members", { headers: await withJ(j, () => serverBackend.auth()), cache: "no-store" });
@@ -7236,8 +7252,13 @@ function openJournal(j) {
   // one journal at a time; the hint says that allies and guests are admitted anew.
   const v4 = !adding && keys && keys.v === 4;
   $("jV4Row").classList.toggle("hidden", adding || gone || !j || !keys || keys.v !== KEY_V3 || keys.level !== "owner" || codeKind(withJ(j, () => S.phrase) || "") !== "phrase" || S.cfg.mode === "local" || hiddenJournal(j));
-  // A journal of version 4 has no codes of version 3, no handover and no projections yet (stage 4).
-  for (const id of ["jShowAlly", "jShowGuest"]) $(id).classList.toggle("hidden", v4);
+  // A journal of version 4: its owner hands out codes of version 4 (ally edit, ally contribute,
+  // guest; stage 4); members pass on none. No handover and no projections yet.
+  const v4own = v4 && keys.level === "owner";
+  for (const id of ["jShowAlly", "jShowGuest"]) if (v4) $(id).classList.toggle("hidden", !v4own);
+  $("jShowAllyC").classList.toggle("hidden", !v4own);
+  $("jShowAlly").textContent = v4 ? "Ally code (edit)" : "Ally code";
+  if (v4own) renderJoinsV4(j); else $("jJoins").classList.add("hidden");
   if (v4) { $("jHandRow").classList.add("hidden"); $("jProjRow").classList.add("hidden"); $("jDefaultRow").classList.add("hidden"); $("jSrvAdd").classList.add("hidden"); }
   $("jCodeRow").classList.toggle("hidden", adding || gone || keys.level !== "guest");
   $("jCodeLabel").textContent = "Ally code or phrase of this journal";
@@ -7349,14 +7370,20 @@ twoTap($("jV1Delete"), "Delete the version 2 journal on server", () => "Tap agai
   } catch (err) { $("jMsg").textContent = "Deleting failed: " + err.message; disarm(); }
 });
 $("jShowPhrase").onclick = async () => { if ($("jPhraseBox").classList.contains("hidden") && !(await pinGate())) return; $("jPhraseBox").textContent = withJ(jEditing, () => S.phrase); $("jPhraseBox").classList.toggle("hidden"); };
+$("jJoins").addEventListener("click", async ev => {
+  const a = ev.target.closest("[data-admit]"), f = ev.target.closest("[data-refuse]");
+  if (a) { a.disabled = true; try { await admitV4(jEditing, a.dataset.admit); $("jMsg").textContent = "Admitted. The member's device opens the journal at its next synchronisation."; } catch (err) { $("jMsg").textContent = "Admitting failed: " + err.message; } renderJoinsV4(jEditing); showMembers(jEditing); }
+  else if (f) { refuseV4(jEditing, f.dataset.refuse); renderJoinsV4(jEditing); }
+});
 // Codes to pass on (architecture 8.11e): an ally reads and writes, a guest only reads.
 // The owner computes the ally code from the phrase; an ally passes on its own code.
 async function journalCode(j, kind) {
   const keys = withJ(j, () => S.keys), held = withJ(j, () => S.phrase);
+  if (keys.v === 4) return memberCodeFor(j, { ally: "ally-edit", "ally-c": "ally-contribute", guest: "guest" }[kind]);
   if (kind === "guest") return guestCodeOf(keys);
   return keys.level === "owner" ? allyCodeOf(held, wordLangPref()) : held;
 }
-for (const [btn, kind, label] of [["jShowAlly", "ally", "Ally code: may read and write. Pass it only to people who may change this journal."], ["jShowGuest", "guest", "Guest code: may only read."]])
+for (const [btn, kind, label] of [["jShowAlly", "ally", "Ally code: may read and write. Pass it only to people who may change this journal."], ["jShowAllyC", "ally-c", "Ally code (contribute): may read, add entries and change its own."], ["jShowGuest", "guest", "Guest code: may only read."]])
   $(btn).onclick = async () => {
     const box = $("jPhraseBox");
     if (!box.classList.contains("hidden") && box.dataset.kind === kind) { box.classList.add("hidden"); $("jQrBox").classList.add("hidden"); return; }
@@ -7372,7 +7399,7 @@ $("jExportDownload").onclick = async () => {
   $("jExportBox").classList.add("hidden");
   await withJAsync(jEditing, () => exportJournal($("jExportPlain").checked));
 };
-$("jScan").onclick = () => scanQr(p => { $("jPhrase").value = p; $("jNewHint").style.display = "none"; $("jMsg").textContent = { phrase: "Phrase", ally: "Ally code", guest: "Guest code" }[codeKind(p)] + " read from the QR code."; });
+$("jScan").onclick = () => scanQr(p => { $("jPhrase").value = p; $("jNewHint").style.display = "none"; $("jMsg").textContent = { phrase: "Phrase", ally: "Ally code", guest: "Guest code", member4: "Code (enter your name above for the owner)" }[codeKind(p)] + " read from the QR code."; });
 $("jMissingRestore").onclick = async () => {
   try { await restoreMissing(jEditing); $("jMissing").classList.add("hidden"); $("jMsg").textContent = "Restored."; }
   catch (err) { $("jMsg").textContent = "Restoring failed: " + err.message; }
@@ -7873,6 +7900,168 @@ async function adoptV4(id, phrase) {
   log(jl(id) + ": journal of version 4 added from the journal list of the account");
   return true;
 }
+// ---------------------------------------------------------------------------
+// Members of a journal of version 4 (plan 009, 4; stage 4)
+// ---------------------------------------------------------------------------
+// The owner hands out codes (ally edit, ally contribute, guest); the future member's client
+// makes its own key pair and appends one sealed join request of two blocks (decided
+// 2026-12-14). The owner admits it: a Member: line and its sealed Key: lines, one per epoch
+// held. With the read token in the code the future member reads the encrypted file and
+// opens only its own Key: line (decided 2026-12-14).
+const v4Read = new Map(); // journal -> result of the last readV4
+const refusedJoins = j => new Set(JSON.parse(withJ(j, () => LS.getItem(K("refused4"))) || "[]"));
+async function ownerBoxPub(k) { return publicOf("X25519", unb64(k.box)); }
+async function memberCodeFor(j, role) {
+  const k = withJ(j, () => S.keys);
+  if (!k || k.v !== 4 || k.level !== "owner") throw new Error("only the owner hands out codes of this journal");
+  return memberCodeOf({ role, id: j, f: k.f, epoch: k.epoch, r: k.r, ownerId: k.me, ownerSign: unb64(k.owner), ownerBox: await ownerBoxPub(k), jid: k.jid });
+}
+// The keys of a member from its code with its own secrets; before admission it has no
+// content key and only reads (level "pending").
+async function memberKeysOf(c) {
+  const pl = await placeOfR(unhex(c.r), c.f);
+  return { v: 4, level: "pending", role: c.role, jid: c.jid, me: c.secret.me, epoch: c.epoch, ks: {}, enc: "", r: pl.r, rh: pl.rh, acct: pl.acct, f: c.f, sign: b64(c.secret.sign), box: b64(c.secret.box), owner: b64(c.ownerSign), ownerBox: b64(c.ownerBox), ownerId: c.ownerId };
+}
+// Joining with a code of version 4: the join request, then the journal waits for admission.
+async function joinV4(code, name) {
+  const c = parseMemberCode(code);
+  if (!c) return "Not a code of version 4.";
+  name = (name || "").replace(/["\n\r\t]/g, "").trim();
+  if (!name) return "Enter your name: the owner of the journal sees it with your request.";
+  if (TE.encode(name).length > 120) return "The name is too long.";
+  if (extraJournals().some(x => x.id === c.id)) return "This journal is already in this browser.";
+  const sign = await newKeyPair("Ed25519"), box = await newKeyPair("X25519"), me = hex(crypto.getRandomValues(new Uint8Array(8)));
+  const req = await sealV4Line(c.ownerBox, sign.priv, me, c.epoch, c.jid, `Join: ${c.role} "${name}" ed25519:${b64u(sign.pub)} x25519:${b64u(box.pub)}`);
+  if (!req) return "The request cannot be written; choose a shorter name.";
+  const pl = await placeOfR(unhex(c.r), c.f);
+  let r;
+  const own = withJ("", () => S.keys);
+  const mid = own ? await memberId(own.enc, pl.acct, own.v) : "0".repeat(64);
+  try { r = await netFetch(serverBackend.base() + "/append", { method: "POST", headers: { Authorization: "Join " + pl.rh, "X-Agenda-Fingerprint": c.f, "X-Agenda-Member": mid, "Content-Type": "text/plain" }, body: req + "\n" }); }
+  catch { return "The server cannot be reached; try again when online."; }
+  log(jl(c.id) + ": join request sent, " + r.status);
+  if (r.status === 404) return "The journal of this code is not on the server (any more); ask its owner for a new code.";
+  if (!r.ok) { const t = (await r.text().catch(() => "")).trim().slice(0, 120); log(jl(c.id) + ": join request refused: " + t); return "The request was refused by the server (" + r.status + (t ? ": " + t : "") + ")."; }
+  const full = memberSecretOf(c.code, sign.priv, box.priv, me);
+  const keys = await memberKeysOf(parseMemberCode(full));
+  saveExtraJournals(extraJournals().concat([{ id: c.id, role: "joined" }]));
+  writeKeyLine(c.id, "member4", full);
+  freshJournal(c.id, keys, full);
+  markFollowed(c.id);
+  addNotice("Your request to join was sent. The journal opens here once its owner admits you.", "pending4:" + c.id);
+  sync();
+  return "";
+}
+// Another device of the member: the code with its secrets from the account's journal list.
+async function adoptMember4(id, full) {
+  const c = parseMemberCode(full);
+  if (!c || !c.secret || c.id !== id) { log("key line for " + id.slice(0, 4) + " (member of version 4) does not match; ignored"); return false; }
+  saveExtraJournals(extraJournals().concat([{ id, role: "joined" }]));
+  freshJournal(id, await memberKeysOf(c), full);
+  markFollowed(id);
+  log(jl(id) + ": journal of version 4 added from the journal list of the account (member)");
+  return true;
+}
+// After each read of a journal of version 4: a member takes the content keys and the place
+// its Key: lines name, and its role from its Member: line; the owner sees join requests.
+async function afterV4Read(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4) return;
+  if (k.level === "owner") {
+    const refused = refusedJoins(j);
+    const open = r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me);
+    if (open.length) addNotice(open.length + (open.length === 1 ? " request" : " requests") + " to join the journal " + journalName(j) + ": see Settings → Journals.", "join4:" + j);
+    else dropNotice("join4:" + j);
+    if ($("dlgJournal").open && jEditing === j) renderJoinsV4(j);
+    return;
+  }
+  const mine = r.keysFound.filter(x => x.member === k.me);
+  const ks = { ...k.ks };
+  for (const x of mine) ks[x.epoch] = b64(x.K);
+  const epoch = Object.keys(ks).length ? Math.max(...Object.keys(ks).map(Number)) : k.epoch;
+  const top = mine.find(x => x.epoch === epoch);
+  const m = r.members.get(k.me), rm = r.removed.get(k.me);
+  const level = rm ? "removed" : m ? (m.role === "ally" ? "ally" : "guest") : Object.keys(ks).length ? "pending" : k.level;
+  const next = { ...k, ks, epoch, enc: ks[epoch] || "", level, attr: m ? m.attr : "" };
+  if (top && level !== "removed") {
+    const tok = unb64u(top.place);
+    const pl = k.role === "guest" ? await placeOfR(tok, k.f) : await placeOf(tok, k.f);
+    next.r = pl.r; next.rh = pl.rh; next.acct = pl.acct; if (pl.w && k.role !== "guest") next.w = pl.w; else delete next.w;
+  }
+  if (level === "removed") delete next.w;
+  const changed = JSON.stringify(next) !== JSON.stringify(k);
+  if (!changed) return;
+  const moved = next.acct !== k.acct, opened = !k.enc && next.enc;
+  withJ(j, () => { S.keys = next; LS.setItem(K("acct"), next.acct); if (moved || opened) S.etag = ""; });
+  memberIds.delete(j);
+  if (opened) { dropNotice("pending4:" + j); log(jl(j) + ": admitted by the owner (" + (m ? m.role + (m.attr ? " " + m.attr : "") : "key") + ")"); }
+  if (moved) log(jl(j) + ": follows the journal to the place of epoch " + epoch);
+  if (level === "removed" && k.level !== "removed") addNotice("The owner of the journal " + journalName(j) + " removed you from it. What you had stays readable here; you no longer receive changes.", "removed4:" + j);
+  if (moved || opened) scheduleSync();
+  render();
+}
+// The rights of the writer of journal CUR for a line (plan 009, 4): owner-only meta lines
+// for the owner; tags, facets and sets for the owner and allies who may edit; an ally who
+// may contribute adds entries and changes its own. "" if the line may be written.
+function v4Refused(l) {
+  const k = S.keys;
+  if (!k || k.v !== 4 || k.level === "owner") return "";
+  const e = parse(l), text = e ? e.text : l;
+  if (OWNER_META_RE.test(text)) return "Only the owner of the journal " + journalName(CUR) + " may write this.";
+  if (k.attr === "edit") return "";
+  if (EDIT_META_RE.test(text)) return "In the journal " + journalName(CUR) + " you may add entries and change your own, not tags, facets or sets.";
+  const r = v4Read.get(CUR), x = e && e.id && r && r.entries.get(e.id);
+  if (x && x.author && x.author !== k.me) return "In the journal " + journalName(CUR) + " you may change only your own entries.";
+  return "";
+}
+// Admitting a join request: the Member: line (signed by the owner, sent with the next sync)
+// and one sealed Key: line per epoch held, with the write token of its place for an ally,
+// the read token for a guest.
+async function admitV4(j, joinId) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys), jn = r && r.joins.find(x => x.id === joinId);
+  if (!jn || !k || k.level !== "owner") throw new Error("the request is not there any more");
+  const P = (await deriveKeysV4(withJ(j, () => S.phrase))).P;
+  const name = jn.name.replace(/"/g, "");
+  const line = jn.role === "guest" ? `Member: guest ${jn.id} x25519:${b64u(jn.box)} "${name}"` : `Member: ally ${jn.id} ${jn.role === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(jn.sign)} x25519:${b64u(jn.box)} "${name}"`;
+  const sealed = [];
+  for (const [ep, K] of Object.entries(k.ks)) {
+    const W = await placeW(P, Number(ep));
+    const tok = jn.role === "guest" ? unhex((await placeOf(W, k.f)).r) : W;
+    sealed.push(await sealV4Line(jn.box, unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${jn.id} ${ep} ${b64u(unb64(K))} ${b64u(tok)}`));
+  }
+  await withJAsync(j, async () => {
+    S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + idRev();
+    await backend().append(sealed);
+  });
+  log(jl(j) + ": admitted " + jn.id + " as " + jn.role);
+  await sync();
+}
+function refuseV4(j, joinId) {
+  const s = refusedJoins(j); s.add(joinId);
+  withJ(j, () => LS.setItem(K("refused4"), JSON.stringify([...s])));
+  log(jl(j) + ": join request " + joinId + " refused");
+  afterV4Read(j);
+}
+// Fingerprint of a signing key as the owner compares it with the future member (by phone,
+// in person): the first 8 bytes of its SHA-256 in four groups.
+async function keyPrint(pub) { return hex((await sha256(pub)).slice(0, 8)).match(/..../g).join(" "); }
+async function renderJoinsV4(j) {
+  const box = $("jJoins"), r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4 || k.level !== "owner") { box.classList.add("hidden"); return; }
+  const refused = refusedJoins(j);
+  const open = r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me);
+  const roleName = { "ally-edit": "ally, may edit", "ally-contribute": "ally, may contribute", guest: "guest, may read" };
+  const rows = [];
+  for (const x of open) rows.push(`<div class="joinreq" data-id="${x.id}"><span>${esc(x.name)} · ${roleName[x.role]} · key ${await keyPrint(x.sign)}</span><span class="btnrow"><button type="button" class="sec" data-admit="${x.id}">Admit</button><button type="button" class="ghost" data-refuse="${x.id}">Refuse</button></span></div>`);
+  box.innerHTML = rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "";
+  box.classList.toggle("hidden", !rows.length);
+}
+function membersTextV4(j) {
+  const r = v4Read.get(j);
+  if (!r) return "";
+  const names = [...r.members.values()].filter(m => !r.removed.has(m.id)).map(m => m.name + " (" + (m.role === "ally" ? "ally, " + m.attr : "guest") + ")");
+  return names.length ? names.join(", ") : "Only you.";
+}
 // Going back from a journal of version 4 to the journal of version 3 it was moved from
 // (plan 009, 13, point 5): the old one is shown again, the new one leaves this account and
 // stays on the server. Returns the texts of entries written only in the new one.
@@ -8311,6 +8500,13 @@ $("jOk").onclick = async () => {
       showJournalResult("Journal taken over", "The journal is yours now, under these new words. Write them down; your other devices get the journal through your journal list.", words);
       sync();
     } catch (err) { $("jMsg").textContent = "Taking over failed: " + err.message; }
+    return;
+  }
+  if (codeKind(phrase) === "member4") {
+    $("jMsg").textContent = "Sending the request to join";
+    const r = await joinV4(phrase, name);
+    if (r) { $("jMsg").textContent = r; return; }
+    $("dlgJournal").close();
     return;
   }
   if (!codeKind(phrase)) { $("jMsg").textContent = phraseProblem(phrase) || "Not a phrase (8 words), ally code (16 words) or guest code."; return; }

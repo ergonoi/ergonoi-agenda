@@ -219,3 +219,28 @@ test("lines of version 4 have at least two blocks (decided 2026-12-14); one bloc
   const r = await C.readV4([...lines, one], ctx(p));
   assert.ok(r.lines.find(L => L.stored === one).valid, "a line of one block stays valid");
 });
+
+test("codes of version 4 (stage 4): round trip, secrets only after the second dot; before admission the code names the owner", async () => {
+  const p = await people(), { lines } = await base(p);
+  const R = new Uint8Array(32).fill(7);
+  const code = C.memberCodeOf({ role: "ally-contribute", id: "0123456789ab", f: "00112233445566778899aa", epoch: 1, r: Buffer.from(R).toString("hex"), ownerId: OWNER, ownerSign: p.owner.sign.pub, ownerBox: p.owner.box.pub, jid: J });
+  assert.equal(C.codeKind(code), "member4");
+  const c = C.parseMemberCode(code);
+  assert.deepEqual([c.role, c.id, c.epoch, c.ownerId, c.jid, c.secret], ["ally-contribute", "0123456789ab", 1, OWNER, J, null]);
+  assert.deepEqual(Buffer.from(c.ownerBox), Buffer.from(p.owner.box.pub));
+  const full = C.memberSecretOf(code, p.contrib.sign.priv, p.contrib.box.priv, CONTRIB);
+  assert.equal(C.codeKind(full), "member4");
+  const c2 = C.parseMemberCode(full);
+  assert.equal(c2.secret.me, CONTRIB); assert.equal(c2.code, code);
+  // The join request: two blocks, opened and verified by the owner.
+  const join = await C.sealV4Line(p.owner.box.pub, p.contrib.sign.priv, CONTRIB, 1, J, `Join: ally-contribute "Maximilian Mustermann" ed25519:${b64u(p.contrib.sign.pub)} x25519:${b64u(p.contrib.box.pub)}`);
+  assert.equal(Buffer.from(join, "base64").length, 48 + 2 * C.PAD);
+  const ro = await C.readV4([...lines, join], ctx(p, new Map([[1, K1]]), p.owner.box.priv));
+  assert.equal(ro.joins.length, 1); assert.equal(ro.joins[0].name, "Maximilian Mustermann");
+  // The future member, admitted: no content key yet, but the owner id from the code.
+  const key = await C.sealV4Line(p.contrib.box.pub, p.owner.sign.priv, OWNER, 1, J, `Key: ${CONTRIB} 1 ${b64u(K1)} ${b64u(K2)}`);
+  const pending = await C.readV4([...lines, join, key], { journalId: J, ownerSignPub: p.owner.sign.pub, ownerId: OWNER, keys: new Map(), boxPriv: p.contrib.box.priv });
+  assert.equal(pending.keysFound.length, 1); assert.equal(pending.keysFound[0].member, CONTRIB);
+  const strange = await C.readV4([...lines, join, key], { journalId: J, ownerSignPub: p.owner.sign.pub, ownerId: OWNER, keys: new Map(), boxPriv: p.stranger.box.priv });
+  assert.equal(strange.keysFound.length, 0, "nobody else opens it");
+});
