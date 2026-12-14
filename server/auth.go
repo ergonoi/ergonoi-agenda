@@ -17,7 +17,7 @@ package main
 //	Authorization: Join <SHA-256(R)> + X-Agenda-Fingerprint: <F>       append one join request
 //
 // Join carries nothing secret: fingerprint and read hash only name the account. It lets
-// a newcomer append exactly one sealed line of one block, a join request that only the
+// a future member append exactly one sealed line of two blocks, a join request that only the
 // owner can open (architecture 8.11e); it cannot read, replace or append anything else.
 //
 // Journals of version 2 and 3 differ only in the label with which R is derived from W;

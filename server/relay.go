@@ -50,6 +50,19 @@ const (
 
 const sealedOverhead = 32 + tagBytes // encapsulated X25519 key + tag
 
+// joinBlocks is the size of a join request in blocks of plaintext: every request is padded
+// to it, so that all requests have the same size (plan 009, decided 2026-12-14).
+const joinBlocks = 2
+
+// decodedLen is the exact decoded length of a valid base64 line.
+func decodedLen(l string) int {
+	b, err := base64.StdEncoding.Strict().DecodeString(l)
+	if err != nil {
+		return -1
+	}
+	return len(b)
+}
+
 // lineKind tells the two kinds of stored line apart by their decoded size.
 func lineKind(l string) int {
 	if l == "" || len(l) > base64.StdEncoding.EncodedLen(maxLineBytes) {

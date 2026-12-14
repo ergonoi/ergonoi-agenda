@@ -302,7 +302,7 @@ func TestSealedLineSizes(t *testing.T) {
 }
 
 // A join request: Join with fingerprint and read hash appends exactly one sealed line
-// of one block to an existing journal, and can do nothing else (architecture 8.11e).
+// of two blocks to an existing journal, and can do nothing else (architecture 8.11e).
 func TestJoinRequest(t *testing.T) {
 	relay, _ := newRelay(t.TempDir())
 	h := newServer(relay, newMembers("")).mux()
@@ -311,16 +311,16 @@ func TestJoinRequest(t *testing.T) {
 	r := readTokenOf(w, readLabelV3)
 	fp := map[string]string{fingerprintHeader: hex.EncodeToString(fingerprintOf(d))}
 	join := "Join " + hex.EncodeToString(sha(r))
-	if rec := doV2(t, h, "POST", "/append", join, fp, sealed(1)); rec.Code != 404 {
+	if rec := doV2(t, h, "POST", "/append", join, fp, sealed(2)); rec.Code != 404 {
 		t.Fatalf("join into a journal that does not exist: %d", rec.Code)
 	}
 	if rec := doV2(t, h, "POST", "/append", "Write3 "+hex.EncodeToString(w), fp, line(1)+"\n"+sealed(2)); rec.Code != 204 {
 		t.Fatalf("an ally appends a journal line and a sealed line: %d", rec.Code)
 	}
-	if rec := doV2(t, h, "POST", "/append", join, fp, sealed(1)); rec.Code != 204 {
+	if rec := doV2(t, h, "POST", "/append", join, fp, sealed(2)); rec.Code != 204 {
 		t.Fatalf("join request: %d", rec.Code)
 	}
-	for name, body := range map[string]string{"journal line": line(1), "two blocks": sealed(2), "two lines": sealed(1) + "\n" + sealed(1)} {
+	for name, body := range map[string]string{"journal line": line(1), "one block": sealed(1), "three blocks": sealed(3), "two lines": sealed(2) + "\n" + sealed(2)} {
 		if rec := doV2(t, h, "POST", "/append", join, fp, body); rec.Code != 400 {
 			t.Fatalf("join with %s: %d", name, rec.Code)
 		}

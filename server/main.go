@@ -24,7 +24,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -211,8 +210,9 @@ func (s *server) handleJournal(w http.ResponseWriter, r *http.Request) {
 		w.Write(data)
 
 	case r.URL.Path == "/append" && r.Method == http.MethodPost && level.canJoin():
-		// A join request (architecture 8.11e): one sealed line of one block, into a
-		// journal that exists.
+		// A join request (architecture 8.11e): one sealed line of exactly two blocks
+		// (every request padded to them, so that all have the same size; plan 009,
+		// decided 2026-12-14), into a journal that exists.
 		if !s.writes.allow(acc) {
 			tooMany(w, 60)
 			return
@@ -221,14 +221,14 @@ func (s *server) handleJournal(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no such journal", http.StatusNotFound)
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2048))
 		if err != nil {
 			http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 		lines, err := parseBody(body)
-		if err != nil || len(lines) != 1 || lineKind(lines[0]) != lineSealed || base64.StdEncoding.DecodedLen(len(lines[0])) > sealedOverhead+padBlock+2 {
-			http.Error(w, "a join request is one sealed line of one block", http.StatusBadRequest)
+		if err != nil || len(lines) != 1 || lineKind(lines[0]) != lineSealed || decodedLen(lines[0]) != sealedOverhead+joinBlocks*padBlock {
+			http.Error(w, "a join request is one sealed line of two blocks", http.StatusBadRequest)
 			return
 		}
 		etag, err := s.relay.Append(acc, lines)
