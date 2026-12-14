@@ -256,7 +256,8 @@ function validate(e) {
   else if (!has(e, "facet") && !has(e, "review")) addTag(e, "review", "needed");
 }
 
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order):/;
+// Version 4 adds the lines of owner and members (plan 009): they need no facet either.
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.

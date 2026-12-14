@@ -635,6 +635,18 @@ Only the owner moves, one journal at a time, in the dialog of that journal (Sett
 - **Earlier clients.** A client of 0.9.71 or earlier does not recognise `own4`: it leaves the line open, holds no journal of version 4 and shows the old journal; what is written there does not reach the new one.
 - **Tests:** e2e `49-move-v4` (move, signed changes with `#base` and `#seq`, reload, second device of the owner, writing from both devices, client of 0.9.71, back).
 
+### 8.3d Members of a journal of version 4 (stage 4)
+
+- **Codes** (`memberCodeOf`, `parseMemberCode`): `m4.` and base64url of the role (ally *edit*, ally *contribute*, guest), the journal as the journal list names it, F, the epoch, R of the current place (decided 14 December 2026: the future member reads the encrypted file and opens only its own sealed `Key:` line; sealed lines name no recipient, `Owner:` and `Member:` lines are under K), the owner's member id and public keys and the journal id. The owner shows them in the journal dialog; members pass on none.
+- **Join request** (`joinV4`): the future member's client makes an Ed25519 and an X25519 key pair and a member id and appends one sealed `Join:` line of two blocks, signed with the new key, with `Join <SHA-256(R)>` (8.4). The account keeps the code with the member's own secrets after a second `.` (`Journal key: <id> member4 …`), so that its other devices follow (`adoptMember4`). Before admission the journal reads nothing (level `pending`); the reader takes the owner's id from the code.
+- **Admission** (`admitV4`): the owner sees requests with name, role and a key fingerprint in the dialog and in a notice; Admit writes the `Member:` line and one sealed `Key:` line per epoch (write token of the place for an ally, read token for a guest); Refuse hides the request on this device.
+- **Members** follow their `Key:` lines (`afterV4Read`): content keys, place, role from the `Member:` line. Lines a role does not allow (owner-only meta lines; tags, facets and sets for *contribute*; others' entries for *contribute*) are kept back in the quarantine before sending (`v4Refused`).
+- **Removal** (`removeMemberV4`): a new epoch with a new K at the place of that epoch; the stock (every journal line stored so far) is copied there unchanged, then `Member removed:` with the stock hash, `Place:` and sealed `Key:` lines for the owner and every remaining member, one per epoch. At the old place the owner leaves the `Key:` lines of the new epoch as a signpost; members and the owner's other devices follow it, and a member's account keeps the code of the new place. Ten days after a removal a device of the owner deletes the places of earlier epochs (`dropOldPlacesV4`). Not with further servers yet.
+- **Search** (`adoptV4`): a further device of the owner asks the places of epochs 1 to 100000, 16 at a time, and takes the highest that exists (decided 13 December 2026).
+- After loading the page a journal of version 4 is read in full once, since members, requests and keys come from the stored lines.
+- Lines of owner and members (`Owner:`, `Member:`, `Member removed:`, `Place:`, `Seq floor:`) need no facet (`DEF_RE`).
+- **Tests:** e2e `50-members-v4`, `51-remove-v4`; `clients/core/test/v4.test.mjs`.
+
 ### 8.4 Service interface
 
 The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2, 3 and 4 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:

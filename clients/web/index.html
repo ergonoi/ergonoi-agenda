@@ -1902,7 +1902,8 @@ function validate(e) {
   else if (!has(e, "facet") && !has(e, "review")) addTag(e, "review", "needed");
 }
 
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order):/;
+// Version 4 adds the lines of owner and members (plan 009): they need no facet either.
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -3544,7 +3545,9 @@ const backend = () => S.cfg.mode === "local" && !CUR ? localBackend : serverBack
 let syncing = false;
 
 async function fetchJournal() {
-  const res = await backend().get(S.etag);
+  // A journal of version 4 is read in full once after loading the page: members, requests
+  // and keys come from the stored lines, not from the working copy (plan 009, stage 4).
+  const res = await backend().get(S.keys && S.keys.v === 4 && !v4Read.has(CUR) ? "" : S.etag);
   if (res.deleted) {
     // Its owner deleted it (architecture 8.4b): this device removes its copy and its
     // backups too; done outside this journal's context.
@@ -8841,6 +8844,14 @@ $("jJoins").addEventListener("click", async ev => {
   const a = ev.target.closest("[data-admit]"), f = ev.target.closest("[data-refuse]");
   if (a) { a.disabled = true; try { await admitV4(jEditing, a.dataset.admit); $("jMsg").textContent = "Admitted. The member's device opens the journal at its next synchronisation."; } catch (err) { $("jMsg").textContent = "Admitting failed: " + err.message; } renderJoinsV4(jEditing); showMembers(jEditing); }
   else if (f) { refuseV4(jEditing, f.dataset.refuse); renderJoinsV4(jEditing); }
+  const rmb = ev.target.closest("[data-remove]");
+  if (rmb) {
+    if (rmb.dataset.armed !== "1") { rmb.dataset.armed = "1"; rmb.textContent = "Tap again: remove"; return; }
+    rmb.disabled = true;
+    try { await removeMemberV4(jEditing, rmb.dataset.remove); $("jMsg").textContent = "Removed. The journal now has a new place and a new key."; }
+    catch (err) { $("jMsg").textContent = "Removing failed: " + err.message; }
+    renderJoinsV4(jEditing); showMembers(jEditing);
+  }
 });
 // Codes to pass on (architecture 8.11e): an ally reads and writes, a guest only reads.
 // The owner computes the ally code from the phrase; an ally passes on its own code.
@@ -9331,12 +9342,15 @@ async function adoptV4(id, phrase) {
   const first = await placeOf(await placeW(k4.P, 1), k4.f);
   if (first.acct.slice(0, 12) !== id) { log("key line for " + id.slice(0, 4) + " (version 4) does not match its words; ignored"); return false; }
   const base = { v: 4, level: "owner", jid: "", me: "", epoch: 0, ks: {}, enc: "", f: k4.f, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
-  const exists = async (pl) => withJAsync(id, async () => { S.keys = { ...base, w: pl.w, r: pl.r, rh: pl.rh, acct: pl.acct }; LS.setItem(K("acct"), pl.acct); memberIds.delete(id); const t = await backend().raw().catch(() => ""); return t && t.trim() ? t : ""; });
+  // The places of the epochs, up to epoch 100000 (decided 2026-12-13): the highest that
+  // exists; places of earlier epochs are deleted ten days after a removal.
+  // Asked 16 at a time; the places of one journal follow each other without gaps above the
+  // lowest that still exists.
   let found = null;
-  for (let e = 1; e <= 100000; e++) {
-    const pl = await placeOf(await placeW(k4.P, e), k4.f), text = await exists(pl);
-    if (text) found = { e, pl, text }; else if (found) break;
-    if (!found && e >= 1) break; // stage 3 opens only epoch 1; later epochs follow the Key: lines (stage 4)
+  const probe = async e => { const pl = await placeOf(await placeW(k4.P, e), k4.f); const r = await placeFetch({ ...pl, f: k4.f }, "/journal").catch(() => null); const text = r && r.ok ? await r.text() : ""; return { e, pl, text: text.trim() ? text : "" }; };
+  search: for (let e = 1; e <= 100000; e += 16) {
+    const batch = await Promise.all(Array.from({ length: Math.min(16, 100001 - e) }, (_, i) => probe(e + i)));
+    for (const x of batch) { if (x.text) found = x; else if (found) break search; }
   }
   if (!found) { withJ(id, () => { S.keys = null; }); forgetJournal(id); return false; }
   // The owner's Key: lines open with its X25519 key; each candidate K is accepted only if the
@@ -9435,6 +9449,18 @@ async function afterV4Read(j) {
   const r = v4Read.get(j), k = withJ(j, () => S.keys);
   if (!r || !k || k.v !== 4) return;
   if (k.level === "owner") {
+    const newer = r.keysFound.filter(x => x.member === k.me && x.epoch > k.epoch);
+    if (newer.length) {
+      const ks = { ...k.ks };
+      for (const x of r.keysFound.filter(x => x.member === k.me)) ks[x.epoch] = b64(x.K);
+      const top = newer.sort((a, b) => b.epoch - a.epoch)[0], pl = await placeOf(unb64u(top.place), k.f);
+      withJ(j, () => { S.keys = { ...k, ks, epoch: top.epoch, enc: ks[top.epoch], w: pl.w, r: pl.r, rh: pl.rh, acct: pl.acct }; LS.setItem(K("acct"), pl.acct); S.etag = ""; });
+      memberIds.delete(j); aesKeys.delete(j);
+      log(jl(j) + ": follows the journal to the place of epoch " + top.epoch);
+      scheduleSync();
+      return;
+    }
+    dropOldPlacesV4(j).catch(err => log(jl(j) + ": " + err.message));
     const refused = refusedJoins(j);
     const open = r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me);
     if (open.length) addNotice(open.length + (open.length === 1 ? " request" : " requests") + " to join the journal " + journalName(j) + ": see Settings → Journals.", "join4:" + j);
@@ -9460,7 +9486,18 @@ async function afterV4Read(j) {
   if (!changed) return;
   const moved = next.acct !== k.acct, opened = !k.enc && next.enc;
   withJ(j, () => { S.keys = next; LS.setItem(K("acct"), next.acct); if (moved || opened) S.etag = ""; });
-  memberIds.delete(j);
+  memberIds.delete(j); aesKeys.delete(j);
+  // The account keeps the code of the present place, so that a further device of the member
+  // finds the journal after the old place is deleted.
+  if (moved && level !== "removed") {
+    const kl = keyLines().get(j), c = kl && parseMemberCode(kl.phrase);
+    if (c && c.secret) {
+      const code = memberCodeOf({ role: c.role, id: c.id, f: c.f, epoch, r: next.r, ownerId: c.ownerId, ownerSign: c.ownerSign, ownerBox: c.ownerBox, jid: c.jid });
+      changeKeyLines(j, null);
+      writeKeyLine(j, "member4", memberSecretOf(code, c.secret.sign, c.secret.box, c.secret.me));
+      withJ(j, () => { S.phrase = memberSecretOf(code, c.secret.sign, c.secret.box, c.secret.me); });
+    }
+  }
   if (opened) { dropNotice("pending4:" + j); log(jl(j) + ": admitted by the owner (" + (m ? m.role + (m.attr ? " " + m.attr : "") : "key") + ")"); }
   if (moved) log(jl(j) + ": follows the journal to the place of epoch " + epoch);
   if (level === "removed" && k.level !== "removed") addNotice("The owner of the journal " + journalName(j) + " removed you from it. What you had stays readable here; you no longer receive changes.", "removed4:" + j);
@@ -9503,6 +9540,83 @@ async function admitV4(j, joinId) {
   log(jl(j) + ": admitted " + jn.id + " as " + jn.role);
   await sync();
 }
+// A request to a place of a journal of version 4 other than the one the journal points to.
+async function placeFetch(pl, path, init = {}) {
+  const own = withJ("", () => S.keys);
+  const headers = { ...(pl.d ? { Authorization: "Delete " + pl.d, "X-Agenda-Read-Hash": pl.rh } : authHeaders({ v: 4, w: pl.w, r: pl.r, f: pl.f })), "X-Agenda-Member": own ? await memberId(own.enc, pl.acct, own.v) : "0".repeat(64), ...(init.headers || {}) };
+  return netFetch(serverBackend.base() + path, { ...init, headers, cache: "no-store" });
+}
+// Removing a member (plan 009, 4 and 5a): a new epoch with a new content key at a new place.
+// The stock, every journal line stored so far, is copied there unchanged (decided by
+// acid-ergonoi 2026-12-14: the reader confirms older lines by the stock hash; re-encrypting
+// waits for compaction, stage 6). Member removed: and Place: under the new key, then sealed
+// Key: lines for the owner and every remaining member, one per epoch. At the old place the
+// owner leaves the new Key: lines as a signpost; it deletes the old place ten days later.
+async function removeMemberV4(j, memberId) {
+  const k = withJ(j, () => S.keys), phrase = withJ(j, () => S.phrase);
+  if (!k || k.v !== 4 || k.level !== "owner") throw new Error("only the owner removes members");
+  if (withJ(j, () => S.outbox.length)) throw new Error("changes of this journal are not sent yet; try again when online");
+  if (mirrorServers(j).length) throw new Error("removing members of a journal with further servers follows later");
+  await withJAsync(j, syncOne);
+  const r = v4Read.get(j);
+  if (!r || !r.members.has(memberId) || r.removed.has(memberId)) throw new Error("not a member of this journal");
+  const P = (await deriveKeysV4(phrase)).P, e2 = k.epoch + 1, K2 = crypto.getRandomValues(new Uint8Array(32));
+  const W2 = await placeW(P, e2), pl2 = await placeOf(W2, k.f);
+  const oldText = await withJAsync(j, () => backend().raw());
+  const stock = oldText.split("\n").filter(l => l.trim()).filter(l => { try { const n = unb64(l.trim()).length; return n >= NONCE + GCM_TAG + PAD && (n - NONCE - GCM_TAG) % PAD === 0; } catch { return false; } });
+  const hash = await stockHash(stock);
+  const sign = line => writeV4Line(K2, e2, unb64(k.sign), k.me, k.jid, line);
+  const ks = { ...k.ks, [e2]: b64(K2) };
+  const keyLinesFor = async (id, box, guest, epochs) => {
+    const out = [];
+    for (const ep of epochs) {
+      const W = await placeW(P, Number(ep)), tok = guest ? unhex((await placeOf(W, k.f)).r) : W;
+      out.push(await sealV4Line(box, unb64(k.sign), k.me, e2, k.jid, `Key: ${id} ${ep} ${b64u(unb64(ks[ep]))} ${b64u(tok)}`));
+    }
+    return out;
+  };
+  const stay = [...r.members.values()].filter(m => m.id !== memberId && !r.removed.has(m.id));
+  const all = Object.keys(ks);
+  const fresh = [
+    await sign(`Member removed: ${memberId} epoch ${e2} stock sha256:${hash} #type-meta` + idRev()),
+    await sign(`Place: ${k.jid} ${e2} ${pl2.acct} #type-meta` + idRev()),
+    ...await keyLinesFor(k.me, await ownerBoxPub(k), false, all),
+  ];
+  for (const m of stay) fresh.push(...await keyLinesFor(m.id, m.box, m.role === "guest", all));
+  const put = await placeFetch({ ...pl2, f: k.f }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: stock.concat(fresh).join("\n") + "\n" });
+  log(jl(j) + ": new place of epoch " + e2 + ", " + put.status);
+  if (!put.ok) throw new Error("the new place could not be written (" + put.status + ")");
+  // The signpost at the old place: the Key: lines of the new epoch.
+  const post = [...await keyLinesFor(k.me, await ownerBoxPub(k), false, [String(e2)])];
+  for (const m of stay) post.push(...await keyLinesFor(m.id, m.box, m.role === "guest", [String(e2)]));
+  const sp = await placeFetch({ w: k.w, r: k.r, rh: k.rh, acct: k.acct, f: k.f }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: post.join("\n") + "\n" });
+  log(jl(j) + ": signpost at the place of epoch " + k.epoch + ", " + sp.status);
+  withJ(j, () => { S.keys = { ...k, epoch: e2, ks, enc: b64(K2), w: pl2.w, r: pl2.r, rh: pl2.rh, acct: pl2.acct }; LS.setItem(K("acct"), pl2.acct); S.etag = ""; });
+  memberIds.delete(j); aesKeys.delete(j);
+  log(jl(j) + ": member " + memberId + " removed; epoch " + e2);
+  await withJAsync(j, syncOne);
+}
+// Places of earlier epochs are deleted ten days after the removal that left them (plan 009,
+// 5a); every device of the owner checks once a day, from the Member removed: lines.
+async function dropOldPlacesV4(j, t0 = today()) {
+  const k = withJ(j, () => S.keys), r = v4Read.get(j);
+  if (!k || k.v !== 4 || k.level !== "owner" || !r || !r.removed.size) return;
+  if (withJ(j, () => LS.getItem(K("drop4"))) === t0) return;
+  withJ(j, () => LS.setItem(K("drop4"), t0));
+  const P = (await deriveKeysV4(withJ(j, () => S.phrase))).P, done = [];
+  for (const L of r.lines.filter(L => L.valid && L.entry && /^Member removed:/.test(L.entry.text))) {
+    const ep = Number((/epoch\s+([0-9]+)/.exec(L.entry.text) || [])[1] || 0);
+    if (!ep || dayDiff(snowTime(L.entry.rev).toISOString().slice(0, 10), t0) < 10) continue;
+    for (let e = ep - 1; e >= 1; e--) {
+      const pl = await placeOf(await placeW(P, e), k.f);
+      const res = await placeFetch({ ...pl, d: k.d }, "/journal", { method: "DELETE" }).catch(() => null);
+      if (res) log(jl(j) + ": place of epoch " + e + " deleted, " + res.status);
+      done.push(e + ":" + (res ? res.status : "-"));
+      if (!res || res.status === 404 || res.status === 410) break;
+    }
+  }
+  return done;
+}
 function refuseV4(j, joinId) {
   const s = refusedJoins(j); s.add(joinId);
   withJ(j, () => LS.setItem(K("refused4"), JSON.stringify([...s])));
@@ -9520,8 +9634,11 @@ async function renderJoinsV4(j) {
   const roleName = { "ally-edit": "ally, may edit", "ally-contribute": "ally, may contribute", guest: "guest, may read" };
   const rows = [];
   for (const x of open) rows.push(`<div class="joinreq" data-id="${x.id}"><span>${esc(x.name)} · ${roleName[x.role]} · key ${await keyPrint(x.sign)}</span><span class="btnrow"><button type="button" class="sec" data-admit="${x.id}">Admit</button><button type="button" class="ghost" data-refuse="${x.id}">Refuse</button></span></div>`);
-  box.innerHTML = rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "";
-  box.classList.toggle("hidden", !rows.length);
+  const members = [...r.members.values()].filter(m => !r.removed.has(m.id));
+  const mrows = members.map(m => `<div class="joinreq"><span>${esc(m.name)} · ${m.role === "ally" ? "ally, may " + m.attr : "guest, may read"}</span><span class="btnrow"><button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button></span></div>`);
+  box.innerHTML = (rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "")
+    + (mrows.length ? `<label>Members</label>${mrows.join("")}<p class="hint">Removing moves the journal to a new place with a new key; the others follow at their next synchronisation. What the removed member has read stays with it.</p>` : "");
+  box.classList.toggle("hidden", !rows.length && !mrows.length);
 }
 function membersTextV4(j) {
   const r = v4Read.get(j);
