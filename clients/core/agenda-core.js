@@ -258,7 +258,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members (plan 009): they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor|Journal restored):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -450,7 +450,9 @@ const canWrite = keys => !!keys.w;
 // delete token as proof, which only the owner holds.
 // Version 4: no client replaces before compaction of signed journals is built (plan 009,
 // stage 6); replacing would re-encrypt lines signed by others.
-const canReplace = keys => !!keys.d && keys.v !== 4;
+// Replacing (compaction, restoring): version 3 needs D; version 4 the current W of the owner
+// or of an ally with edit (009, 8; decided 2026-12-17: allies with edit compact at any time).
+const canReplace = keys => keys.v === 4 ? !!keys.w && (keys.level === "owner" || keys.attr === "edit") : !!keys.d;
 function replaceHeaders(keys) {
   const h = authHeaders(keys);
   return keys.d ? { ...h, "X-Agenda-Owner": keys.d } : h;
@@ -1294,8 +1296,10 @@ async function readV4(stored, ctx) {
     } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
       if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
       L.valid = true;
-      const ep = Number(m[2]), cur = out.removed.get(m[1]);
-      if (!cur || ep < cur.epoch) out.removed.set(m[1], { epoch: ep, stock: m[3] });
+      // The newest revision by the owner counts (decided 2026-12-17): a compaction by the
+      // owner confirms the shortened stock with a new revision.
+      const ep = Number(m[2]), cur = out.removed.get(m[1]), rev = L.entry ? L.entry.rev : "";
+      if (!cur || rev > cur.rev) out.removed.set(m[1], { epoch: ep, stock: m[3], rev, id: L.entry ? L.entry.id : "" });
     }
   }
   const signKeyOf = id => id === ownerId ? ctx.ownerSignPub : (out.members.get(id) || {}).sign || null;
@@ -1475,6 +1479,53 @@ async function placeOfR(R, f) {
   const rh = await sha256(R);
   return { r: hex(R), rh: hex(rh), acct: hex(await sha256(unhex(f), rh)) };
 }
+// Compaction of a journal of version 4 (009, 7.5 and 8; stage 6, decided 2026-12-17). It
+// keeps stored lines as they are, never encrypting or signing them anew: authorship and
+// signatures stay. r is readV4 of `stored`; opt: { owner, cutoff, movedCut, discardRaw: Set,
+// epoch (current), write: async text -> stored line (owner only, for Member removed:) }.
+// Lines it cannot read, invalid lines and sealed lines stay (7.2); the owner drops join
+// requests of members and removed members. Per entry it keeps the current revision, the
+// first revision, and the author's last own revision when somebody else changed it later
+// (7.5); a decided proposal goes; a closed entry goes after retention unless somebody other
+// than its author changed it. An ally leaves the lines of earlier epochs unchanged; the owner
+// may shorten them and confirms each stock with a new revision of Member removed:.
+async function compactV4(r, opt) {
+  const keep = new Set(r.lines);
+  const byId = new Map();
+  for (const L of r.lines) if (L.kind === "journal" && L.valid && L.entry && L.entry.id) { if (!byId.has(L.entry.id)) byId.set(L.entry.id, []); byId.get(L.entry.id).push(L); }
+  const mayTouch = L => opt.owner || L.keyEpoch === opt.epoch;
+  const firstOf = revs => revs.filter(L => !get(L.entry, "base")).sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0] || revs.slice().sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0];
+  for (const [id, revs] of byId) {
+    const x = r.entries.get(id);
+    if (!x) continue;
+    const winner = revs.find(L => L.entry.rev === x.entry.rev && L.signer === x.signer);
+    const stay = new Set([winner, firstOf(revs)]);
+    // Concurrent heads stay until somebody resolves them (010).
+    for (const alt of x.alternatives || []) for (const L of revs) if (L.entry.rev === alt.rev) stay.add(L);
+    if (x.changedBy) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
+    const e = x.entry, decided = has(e, "decision") && ["accepted", "rejected"].includes(get(e, "decision")) && has(e, "done");
+    const stale = has(e, "done") && get(e, "done") < (has(e, "moved") ? opt.movedCut : opt.cutoff) && !x.changedBy;
+    for (const L of revs) if (mayTouch(L) && (decided || stale || !stay.has(L))) keep.delete(L);
+  }
+  for (const L of r.lines) {
+    if (L.kind === "raw" && opt.discardRaw && opt.discardRaw.has(L.stored.trim())) keep.delete(L);
+    if (opt.owner && L.kind === "sealed" && L.line && /^Join:/.test(L.line) && (r.members.has(L.signer) || r.removed.has(L.signer))) keep.delete(L);
+  }
+  const out = r.lines.filter(L => keep.has(L));
+  const added = [];
+  if (opt.owner) {
+    for (const [member, rm] of r.removed) {
+      const older = out.filter(L => L.kind === "journal" && L.keyEpoch < rm.epoch).map(L => L.stored);
+      const h = await stockHash(older);
+      if (opt.trace) opt.trace("stock of " + member + ": " + older.length + " lines, " + h.slice(0, 12) + " (was " + rm.stock.slice(0, 12) + ")");
+      if (h === rm.stock) continue;
+      const line = await opt.write(`Member removed: ${member} epoch ${rm.epoch} stock sha256:${h} #type-meta`, rm.id);
+      if (!line) throw new Error("the confirmation of the stock could not be written");
+      added.push(line);
+    }
+  }
+  return { stored: out.map(L => L.stored).concat(added), dropped: r.lines.length - out.length, restocked: added.length };
+}
 // The place of an epoch the owner opens: its write token, read token and account.
 const placeW = (P, epoch) => hmac256(P, lab(KEY_V4).pre + "place" + epoch);
 async function placeOf(W, f) {
@@ -1491,7 +1542,7 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
-  KEY_V4, deriveKeysV4, placeW, placeOf, placeOfR, memberCodeOf, parseMemberCode, memberSecretOf, CODE4_ROLES, V4_JOURNAL_VERSION, V4_MIN_BLOCKS, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
+  KEY_V4, deriveKeysV4, placeW, placeOf, placeOfR, compactV4, memberCodeOf, parseMemberCode, memberSecretOf, CODE4_ROLES, V4_JOURNAL_VERSION, V4_MIN_BLOCKS, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
   LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
 };

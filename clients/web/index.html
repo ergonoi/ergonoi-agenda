@@ -1911,7 +1911,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members (plan 009): they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor|Journal restored):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -2103,7 +2103,9 @@ const canWrite = keys => !!keys.w;
 // delete token as proof, which only the owner holds.
 // Version 4: no client replaces before compaction of signed journals is built (plan 009,
 // stage 6); replacing would re-encrypt lines signed by others.
-const canReplace = keys => !!keys.d && keys.v !== 4;
+// Replacing (compaction, restoring): version 3 needs D; version 4 the current W of the owner
+// or of an ally with edit (009, 8; decided 2026-12-17: allies with edit compact at any time).
+const canReplace = keys => keys.v === 4 ? !!keys.w && (keys.level === "owner" || keys.attr === "edit") : !!keys.d;
 function replaceHeaders(keys) {
   const h = authHeaders(keys);
   return keys.d ? { ...h, "X-Agenda-Owner": keys.d } : h;
@@ -2947,8 +2949,10 @@ async function readV4(stored, ctx) {
     } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
       if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
       L.valid = true;
-      const ep = Number(m[2]), cur = out.removed.get(m[1]);
-      if (!cur || ep < cur.epoch) out.removed.set(m[1], { epoch: ep, stock: m[3] });
+      // The newest revision by the owner counts (decided 2026-12-17): a compaction by the
+      // owner confirms the shortened stock with a new revision.
+      const ep = Number(m[2]), cur = out.removed.get(m[1]), rev = L.entry ? L.entry.rev : "";
+      if (!cur || rev > cur.rev) out.removed.set(m[1], { epoch: ep, stock: m[3], rev, id: L.entry ? L.entry.id : "" });
     }
   }
   const signKeyOf = id => id === ownerId ? ctx.ownerSignPub : (out.members.get(id) || {}).sign || null;
@@ -3127,6 +3131,53 @@ const memberSecretOf = (code, sign, box, me) => code + "." + b64u(catBytes(sign,
 async function placeOfR(R, f) {
   const rh = await sha256(R);
   return { r: hex(R), rh: hex(rh), acct: hex(await sha256(unhex(f), rh)) };
+}
+// Compaction of a journal of version 4 (009, 7.5 and 8; stage 6, decided 2026-12-17). It
+// keeps stored lines as they are, never encrypting or signing them anew: authorship and
+// signatures stay. r is readV4 of `stored`; opt: { owner, cutoff, movedCut, discardRaw: Set,
+// epoch (current), write: async text -> stored line (owner only, for Member removed:) }.
+// Lines it cannot read, invalid lines and sealed lines stay (7.2); the owner drops join
+// requests of members and removed members. Per entry it keeps the current revision, the
+// first revision, and the author's last own revision when somebody else changed it later
+// (7.5); a decided proposal goes; a closed entry goes after retention unless somebody other
+// than its author changed it. An ally leaves the lines of earlier epochs unchanged; the owner
+// may shorten them and confirms each stock with a new revision of Member removed:.
+async function compactV4(r, opt) {
+  const keep = new Set(r.lines);
+  const byId = new Map();
+  for (const L of r.lines) if (L.kind === "journal" && L.valid && L.entry && L.entry.id) { if (!byId.has(L.entry.id)) byId.set(L.entry.id, []); byId.get(L.entry.id).push(L); }
+  const mayTouch = L => opt.owner || L.keyEpoch === opt.epoch;
+  const firstOf = revs => revs.filter(L => !get(L.entry, "base")).sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0] || revs.slice().sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0];
+  for (const [id, revs] of byId) {
+    const x = r.entries.get(id);
+    if (!x) continue;
+    const winner = revs.find(L => L.entry.rev === x.entry.rev && L.signer === x.signer);
+    const stay = new Set([winner, firstOf(revs)]);
+    // Concurrent heads stay until somebody resolves them (010).
+    for (const alt of x.alternatives || []) for (const L of revs) if (L.entry.rev === alt.rev) stay.add(L);
+    if (x.changedBy) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
+    const e = x.entry, decided = has(e, "decision") && ["accepted", "rejected"].includes(get(e, "decision")) && has(e, "done");
+    const stale = has(e, "done") && get(e, "done") < (has(e, "moved") ? opt.movedCut : opt.cutoff) && !x.changedBy;
+    for (const L of revs) if (mayTouch(L) && (decided || stale || !stay.has(L))) keep.delete(L);
+  }
+  for (const L of r.lines) {
+    if (L.kind === "raw" && opt.discardRaw && opt.discardRaw.has(L.stored.trim())) keep.delete(L);
+    if (opt.owner && L.kind === "sealed" && L.line && /^Join:/.test(L.line) && (r.members.has(L.signer) || r.removed.has(L.signer))) keep.delete(L);
+  }
+  const out = r.lines.filter(L => keep.has(L));
+  const added = [];
+  if (opt.owner) {
+    for (const [member, rm] of r.removed) {
+      const older = out.filter(L => L.kind === "journal" && L.keyEpoch < rm.epoch).map(L => L.stored);
+      const h = await stockHash(older);
+      if (opt.trace) opt.trace("stock of " + member + ": " + older.length + " lines, " + h.slice(0, 12) + " (was " + rm.stock.slice(0, 12) + ")");
+      if (h === rm.stock) continue;
+      const line = await opt.write(`Member removed: ${member} epoch ${rm.epoch} stock sha256:${h} #type-meta`, rm.id);
+      if (!line) throw new Error("the confirmation of the stock could not be written");
+      added.push(line);
+    }
+  }
+  return { stored: out.map(L => L.stored).concat(added), dropped: r.lines.length - out.length, restocked: added.length };
 }
 // The place of an epoch the owner opens: its write token, read token and account.
 const placeW = (P, epoch) => hmac256(P, lab(KEY_V4).pre + "place" + epoch);
@@ -3387,11 +3438,15 @@ const v4Last = new Map(); // journal -> Map id -> rev of the revision that count
 async function encryptLineV4(text) {
   const k = S.keys, j = CUR, e = parse(text);
   if (e && e.id) {
+    // #base and #seq belong to this line alone: a revision made from the current entry
+    // carries the ones of the revision it was made from, which are replaced here (a revision
+    // with the sequence number of another is refused by every reader).
     const prev = (v4Last.get(j) || new Map()).get(e.id);
-    if (prev && prev !== e.rev && !has(e, "base")) e.tags.push({ dim: "base", val: prev });
+    e.tags = e.tags.filter(t => t.dim !== "base" && t.dim !== "seq");
+    if (prev && prev !== e.rev) e.tags.push({ dim: "base", val: prev });
     const n = Number(LS.getItem(K("seq4")) || "0") + 1;
     LS.setItem(K("seq4"), String(n));
-    if (!has(e, "seq")) e.tags.push({ dim: "seq", val: String(n) });
+    e.tags.push({ dim: "seq", val: String(n) });
     text = toLine(e);
   }
   const plain = await signLine(LINE_CONTEXT, unb64(k.sign), k.jid, k.epoch, k.me, text);
@@ -3903,7 +3958,9 @@ async function syncOne() {
 // none; of several written at once the one with the smallest entry id holds.
 const JID_RE = /^Journal id:\s*([0-9a-f-]{36})\s*$/;
 function ensureJournalId() {
-  if (!S.keys || !canWrite(S.keys)) return;
+  // Version 4: the journal id is written once by the owner when the journal is made (moveToV4)
+  // and signed with it; nobody writes another.
+  if (!S.keys || !canWrite(S.keys) || S.keys.v === 4) return;
   const lines = S.wc.split("\n");
   const ids = lines.map((l, i) => ({ i, e: parse(l) })).filter(x => x.e && !has(x.e, "done") && JID_RE.test(x.e.text));
   if (!ids.length) {
@@ -3935,7 +3992,8 @@ function journalWritable() { return canWrite(S.keys); }
 // Journals kept only to carry over from them (architecture 8.11h).
 function hiddenJournal(j) { return upgradedJournals().some(m => m.id === j); }
 async function adoptLinesWithoutId() {
-  if (S.outbox.length || !canReplace(S.keys)) return false;
+  // Version 4 shows such lines for adoption instead (009, 5c; renderRawV4).
+  if (S.outbox.length || !canReplace(S.keys) || S.keys.v === 4) return false;
   const stored = S.snap.split("\n").filter(l => l.trim());
   const bare = stored.filter(l => { const e = parse(l); return e && !e.id; });
   if (!bare.length) return false;
@@ -3964,6 +4022,7 @@ async function adoptLinesWithoutId() {
 // time, if there is something to remove and nothing is pending.
 async function maybeCompact(force) {
   if (!canReplace(S.keys)) return false; // the owner's task (audit S2)
+  if (S.keys.v === 4) return compactV4Now(force);
   // The revisions behind wrong tombstones are needed to restore them (restoreWrongTombstones).
   if (wrongTombstones(CUR).length) return false;
   const t0 = today(), cfg = S.cfg;
@@ -3993,6 +4052,41 @@ async function maybeCompact(force) {
     + (moved ? ", " + moved + " tombstone(s)" : "") + (noId.length ? ", " + noId.length + " line(s) without id kept" : "") + "; definitions first");
   S.etag = "";
   await fetchJournal();
+  return true;
+}
+
+// Compaction of a journal of version 4 (009, 8; stage 6): by the owner and allies with edit,
+// once a day after the compaction time. The stored lines are kept as they are (compactV4);
+// the file is replaced only against the state just read, and the service keeps the previous
+// one (.prev).
+async function compactV4Now(force) {
+  const k = S.keys;
+  // Nothing pending here: neither in the outbox nor as a change of the working copy.
+  if (!canReplace(k) || S.outbox.length || derive(false).changed) return false;
+  const t0 = today(), hm = new Date().toTimeString().slice(0, 5);
+  if (!force && (S.lastCompact === t0 || hm < (S.cfg.compactAt || "04:30"))) return false;
+  const cur = await serverBackend.get("");
+  if (cur.deleted || !cur.text) return false;
+  const stored = cur.text.split("\n").filter(l => l.trim());
+  const keys = new Map(Object.entries(k.ks).map(([e, K]) => [Number(e), unb64(K)]));
+  const r = await readV4(stored, { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null });
+  // No write-back after an incomplete read (7.1): every line was looked at, and the file is
+  // the one this device knows to be the journal.
+  if (r.lines.length !== stored.length || !r.owner) return false;
+  const cutoff = addDays(t0, -(Number(S.cfg.retention) || 90)), movedCut = addDays(t0, -MOVED_KEEP_DAYS);
+  const out = await compactV4(r, {
+    owner: k.level === "owner", cutoff, movedCut, epoch: k.epoch, discardRaw: discardedRaw(CUR), trace: m => log(jl(CUR) + ": " + m),
+    write: async (text, id) => encryptLine(text + " #id-" + id + " #rev-" + snow()),
+  });
+  S.lastCompact = t0;
+  if (!out.dropped && !out.restocked) return false;
+  if (!(await serverBackend.replace(out.stored, cur.etag))) return false; // changed meanwhile: next sync
+  log(jl(CUR) + ": compacted (version 4) " + stored.length + " → " + out.stored.length + " lines, " + out.dropped + " dropped" + (out.restocked ? ", stock of " + out.restocked + " removal(s) confirmed anew" : ""));
+  S.etag = ""; v4Read.delete(CUR);
+  await fetchJournal();
+  // The working copy follows the compacted file at once: a revision it held that the file
+  // now supersedes (the confirmation of a stock) would otherwise look like a local change.
+  rebuildWorkingCopy();
   return true;
 }
 
@@ -4464,7 +4558,8 @@ function removeMirror(j, u) {
   scheduleSync();
 }
 function renderServers(j) {
-  const keys = withJ(j, () => S.keys), owner = canReplace(keys), local = S.cfg.mode === "local" && !j;
+  // No further servers for version 4 yet (stage 8).
+  const keys = withJ(j, () => S.keys), owner = canReplace(keys) && keys.v !== 4, local = S.cfg.mode === "local" && !j;
   $("jSrvRow").classList.toggle("hidden", local);
   if (local) return;
   const urls = mirrorServers(j), st = withJ(j, mirrorState), host = u => u.replace(/^https?:\/\//, "");
@@ -4609,8 +4704,12 @@ async function restoreBackup(j, text) {
       if (!await serverBackend.replace(lines, cur.etag)) throw new Error("the journal changed meanwhile; try again");
     }
     S.snap = ""; S.outbox = []; S.etag = ""; S.missing = [];
+    if (S.keys && S.keys.v === 4) v4Read.delete(j);
     await fetchJournal();
     rebuildWorkingCopy();
+    // Version 4: a deliberate restore says so in the journal (009, 9); clients that know newer
+    // lines offer them for restoring instead of suspecting the server.
+    if (S.keys && S.keys.v === 4) S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Journal restored: " + new Date().toISOString().slice(0, 16) + "Z #type-meta" + idRev();
     log(jl(j) + ": backup restored (" + lines.length + " lines)");
   });
   sync();

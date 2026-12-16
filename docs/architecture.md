@@ -656,6 +656,17 @@ Only the owner moves, one journal at a time, in the dialog of that journal (Sett
 - `#base`, `#seq` and `#journal` get no chip. Syncs of a single journal from a function (`syncJournalNow`) wait for a running sync and take its lock, so that no two runs encrypt the same outbox.
 - **Tests:** e2e `52-proposals-v4`; `clients/core/test/v4.test.mjs`.
 
+### 8.3f Compaction and restoring of a journal of version 4 (stage 6)
+
+- **Who:** the owner and allies with *edit*, at any time (decided 17 December 2026); allies with *contribute* and guests never (`canReplace`). The service lets the current W replace (`Write4`, 8.4).
+- **How** (`compactV4` in the core, `compactV4Now` in the web client): once a day after the compaction time, only when nothing is pending (outbox empty, no change in the working copy). The client reads the whole file, reads it as version 4 and replaces it against that state (`If-Match`); the service keeps the previous state (`.prev`). Stored lines are kept as they are, never encrypted or signed anew: authorship and signatures stay.
+- **What stays (009, 7):** lines it cannot read, invalid lines and sealed lines; per entry the current revision, the first revision, concurrent heads, and the author's last own revision when somebody else changed the entry later. **What goes:** superseded revisions, decided proposals, closed entries after retention unless somebody other than the author changed them, raw lines discarded on this device, and (owner only) join requests of members and removed members. Retention is the device's setting (default 90 days); an owner-signed `Retention:` line is not built yet.
+- **Earlier epochs:** an ally leaves every line of an earlier epoch unchanged. The owner may shorten them and then writes a new revision of each `Member removed:` with the hash of the stock that remains; the reader takes the newest revision by the owner (decided 17 December 2026). Lines stay under the key of their epoch; nothing is re-encrypted after a removal (the move to the new place stops the removed member's access).
+- After a compaction the working copy is rebuilt from the file at once, so that a revision the file now supersedes is not taken for a local change.
+- **Restoring** a backup replaces the file with the stored lines of the backup (owner and allies with *edit*) and writes a visible `Journal restored:` line (009, 9).
+- **Found on the way:** a revision made from the current entry carried its `#seq` and `#base`; every reader refused the second line with that sequence number. `encryptLineV4` now always gives a line its own. A journal of version 4 no longer gets a second `Journal id:` line from `ensureJournalId`.
+- **Tests:** e2e `53-compact-v4`; `clients/core/test/v4.test.mjs`.
+
 ### 8.4 Service interface
 
 The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2, 3 and 4 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:

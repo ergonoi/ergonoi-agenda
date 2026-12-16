@@ -272,3 +272,56 @@ test("proposals (5a, decided 2026-12-16): open by their author, decided by the a
   const reasons = r.invalid.map(L => L.reason);
   for (const why of ["proposal decided by its author", "rejected by the owner"]) assert.ok(reasons.includes(why), why + " in " + reasons.join(", "));
 });
+
+test("compaction of version 4 (stage 6): stored lines kept as they are, authorship and stock stay valid", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const a = rev(), b = rev(), c = rev();
+  // An entry of edit, revised by itself twice, then changed by the owner.
+  lines.push(await W("edit", EDIT, `A #facet-x #id-${a} #rev-${a}`));
+  const a2 = rev(); lines.push(await W("edit", EDIT, `A2 #facet-x #id-${a} #rev-${a2} #base-${a}`));
+  const a3 = rev(); lines.push(await W("edit", EDIT, `A3 #facet-x #id-${a} #rev-${a3} #base-${a2}`));
+  const a4 = rev(); lines.push(await W("owner", OWNER, `A4 #facet-x #id-${a} #rev-${a4} #base-${a3}`));
+  // An entry of contribute closed long ago; a decided proposal.
+  lines.push(await W("contrib", CONTRIB, `B #facet-x #done-2026-01-01 #id-${b} #rev-${b}`));
+  lines.push(await W("contrib", CONTRIB, `A5 #facet-x #link-refer-${a} #decision-open #id-${c} #rev-${c}`));
+  lines.push(await W("owner", OWNER, `A5 #facet-x #link-refer-${a} #decision-rejected #done-2026-12-16 #id-${c} #rev-${rev()} #base-${c}`));
+  const r = await C.readV4(lines, ctx(p));
+  const opt = { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 1, write: async () => null };
+  const out = await C.compactV4(r, opt);
+  assert.ok(out.stored.every(l => lines.includes(l)), "no line is written anew");
+  const r2 = await C.readV4(out.stored, ctx(p));
+  const x = r2.entries.get(a);
+  assert.equal(x.entry.text, "A4"); assert.equal(x.author, EDIT, "the author stays"); assert.equal(x.changedBy, OWNER);
+  const kept = r2.lines.filter(L => L.entry && L.entry.id === a).map(L => L.entry.text).sort();
+  assert.deepEqual(kept, ["A", "A3", "A4"], "first, the author's last own and the current revision");
+  assert.ok(!r2.entries.get(b), "closed before retention: gone");
+  assert.ok(!r2.entries.get(c), "decided proposal: gone");
+  assert.equal(r2.invalid.length, 0);
+  assert.ok(out.dropped >= 4);
+});
+
+test("compaction after a removal: the owner confirms the shortened stock; an ally leaves earlier epochs alone", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const e = rev();
+  lines.push(await W("edit", EDIT, `Old #facet-x #id-${e} #rev-${e}`));
+  const e2 = rev(); lines.push(await W("edit", EDIT, `Old 2 #facet-x #id-${e} #rev-${e2} #base-${e}`));
+  const e3 = rev(); lines.push(await W("edit", EDIT, `Old 3 #facet-x #id-${e} #rev-${e3} #base-${e2}`));
+  const stock = await C.stockHash(lines);
+  const W2 = (who, id, line) => C.writeV4Line(K2, 2, p[who].sign.priv, id, J, line);
+  const rmId = rev();
+  lines.push(await W2("owner", OWNER, `Member removed: ${CONTRIB} epoch 2 stock sha256:${stock} #type-meta #id-${rmId} #rev-${rmId}`));
+  const keys = new Map([[1, K1], [2, K2]]);
+  const r = await C.readV4(lines, ctx(p, keys));
+  // An ally: nothing of epoch 1 goes, so the stock stays as it is.
+  const ally = await C.compactV4(r, { owner: false, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async () => { throw new Error("no"); } });
+  assert.equal(ally.dropped, 0); assert.equal(ally.restocked, 0);
+  // The owner: the middle revision of epoch 1 goes; a new revision of Member removed: confirms the rest.
+  const owner = await C.compactV4(r, { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async (text, id) => W2("owner", OWNER, `${text} #id-${id} #rev-${rev()}`) });
+  assert.equal(owner.dropped, 1); assert.equal(owner.restocked, 1);
+  const r2 = await C.readV4(owner.stored, ctx(p, keys));
+  assert.equal(r2.invalid.length, 0, r2.invalid.map(L => L.reason).join(", "));
+  assert.equal(r2.entries.get(e).entry.text, "Old 3");
+  // Without the new revision the older lines would not be confirmed.
+  const r3 = await C.readV4(owner.stored.slice(0, -1), ctx(p, keys));
+  assert.ok(r3.invalid.some(L => L.reason === "not in the stock of its epoch"));
+});
