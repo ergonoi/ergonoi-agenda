@@ -75,7 +75,7 @@ export default async function ({ svc, b }) {
   const inC = await C2.evaluate(j => ({ level: withJ(j, () => S.keys.level), lines: withJ(j, () => parseLines(S.wc).length) }), j);
   check(inC.level === "pending" && inC.lines === 0, "a refused request reads nothing: " + JSON.stringify({ inC, notice }));
 
-  // An ally who may contribute: adds an entry; a change of the owner's entry is not sent.
+  // An ally who may contribute: adds an entry; a change of the owner's entry becomes a proposal.
   const D = await device(b, { width: 1280, height: 900 });
   await newAccount(D, svc.url); await settled(D);
   await D.evaluate(([c]) => joinV4(c, "Beitrag"), [codes.contrib]); await settled(D);
@@ -85,8 +85,8 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 4; i++) { await D.evaluate(j => withJAsync(j, syncOne), j); await sleep(300); await settled(D); }
   await D.evaluate(async j => { await withJAsync(j, async () => { S.wc += "\nSweep the floor #facet-work #id-0390000000000000011 #rev-" + snow() + "\nPlane the boards twice #facet-work #id-0390000000000000001 #rev-" + snow(); }); await sync(); }, j);
   await settled(D);
-  const dq = await D.evaluate(j => ({ attr: withJ(j, () => S.keys.attr), q: withJ(j, () => S.quarantine.map(l => parse(l).text)) }), j);
-  check(dq.attr === "contribute" && dq.q.includes("Plane the boards twice"), "the change of the owner's entry is kept back: " + JSON.stringify(dq));
+  const dq = await D.evaluate(j => ({ attr: withJ(j, () => S.keys.attr), props: withJ(j, () => parseLines(S.wc).filter(e => has(e, "decision")).map(e => e.text + " " + get(e, "decision"))) }), j);
+  check(dq.attr === "contribute" && dq.props.includes("Plane the boards twice open"), "the change of the owner's entry becomes a proposal (stage 5): " + JSON.stringify(dq));
   for (let i = 0; i < 2; i++) { await A.evaluate(j => withJAsync(j, syncOne), j); await sleep(300); await settled(A); }
   const inA2 = await A.evaluate(j => { const r = v4Read.get(j); return { sweep: !!r.entries.get("0390000000000000011"), plane: r.entries.get("0390000000000000001").entry.text, invalid: r.invalid.length }; }, j);
   check(inA2.sweep && inA2.plane === "Plane the boards" && inA2.invalid === 0, "the owner reads the new entry, its own stays: " + JSON.stringify(inA2));

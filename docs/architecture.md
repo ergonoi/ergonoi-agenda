@@ -647,6 +647,15 @@ Only the owner moves, one journal at a time, in the dialog of that journal (Sett
 - Lines of owner and members (`Owner:`, `Member:`, `Member removed:`, `Place:`, `Seq floor:`) need no facet (`DEF_RE`).
 - **Tests:** e2e `50-members-v4`, `51-remove-v4`; `clients/core/test/v4.test.mjs`.
 
+### 8.3e Rights of members of a journal of version 4 (stage 5)
+
+- **Proposals** (009, 5a; decided 16 December 2026): an ally with *contribute* who changes a foreign entry writes the proposal line of 8.12 instead: an entry of its own (`#id` of its own) with the proposed content, `#link-refer-<id>` of the entry and `#decision-open` (`v4ProposalOf`, on sending). The client shows it at the entry, not as an entry of its own, to its author, the author of the entry and the owner, with *Accept* and *Reject* for the latter two. Accepting writes the proposed content as a revision of the entry and closes the proposal with `#done #decision-accepted`; rejecting closes it with `#done #decision-rejected`; both are revisions of the proposal line. The reader checks: the proposal's author writes it only open; the author of the entry and the owner decide; after the owner's rejection the author's acceptance does not count; others may not touch it. The owner takes back an acceptance by the author (*Undo*): the entry gets the content of the revision before the acceptance. A notice names open proposals to whoever decides them. The revision of the entry referred to is not recorded (`#base` belongs to the chain of the line itself).
+- **The author's version survives** (009, 5): an entry last changed by another member shows "changed by <member>"; its author and the owner see the author's last own revision with *Restore*.
+- **Raw lines** (009, 5c): lines of the file that are no encrypted lines of the journal are shown to members who may write in the journal dialog as unconfirmed lines, with *Adopt* (the line becomes the member's own line, signed and under its rights) and *Discard* (hidden on this device; removed by compaction, stage 6).
+- Lines a role does not allow otherwise (owner-only meta lines; tags, facets and sets for *contribute*) stay in the quarantine before sending.
+- `#base`, `#seq` and `#journal` get no chip. Syncs of a single journal from a function (`syncJournalNow`) wait for a running sync and take its lock, so that no two runs encrypt the same outbox.
+- **Tests:** e2e `52-proposals-v4`; `clients/core/test/v4.test.mjs`.
+
 ### 8.4 Service interface
 
 The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2, 3 and 4 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:

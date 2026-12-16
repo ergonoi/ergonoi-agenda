@@ -210,7 +210,8 @@ function checkTag(dim, v) {
     case "source": return ["human", "bot", "mixed"].includes(v);
     // The kinds of link (architecture 4.10b); so far only refer, one-sided by definition.
     case "link": return /^refer-\d{19}$/.test(v);
-    case "decision": return ["accepted", "rejected"].includes(v);
+    // "open" marks a proposal of an ally with contribute that awaits its decision (009, 5a).
+    case "decision": return ["open", "accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
     // Kind of entry (architecture 3.2); "fix" and "flex" are the older spelling of #anchor.
     case "type": return ["event", "task", "memo", "meta", "fix", "flex"].includes(v);
@@ -1339,14 +1340,34 @@ async function readV4(stored, ctx) {
     if (!byId.has(L.entry.id)) byId.set(L.entry.id, []);
     byId.get(L.entry.id).push(L);
   }
+  const firstOf = revs => revs.filter(L => !get(L.entry, "base")).sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0] || revs.slice().sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0];
+  const authors = new Map([...byId].map(([id, revs]) => [id, firstOf(revs).signer]));
+  // Proposals (009, 5a; decided 2026-12-16): an entry of its own with #decision and
+  // #link-refer to the entry it would change. Its author writes it open; the author of that
+  // entry or the owner decides; after the owner's rejection the author cannot accept.
+  const isProposal = revs => revs.some(L => get(L.entry, "decision")) && revs.some(L => /^refer-/.test(get(L.entry, "link") || ""));
   for (const [id, revs] of byId) {
     const byRev = new Map(revs.map(L => [L.entry.rev, L]));
-    const first = revs.filter(L => !get(L.entry, "base")).sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0] || revs.slice().sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0];
+    const first = firstOf(revs);
     const author = first.signer;
     const ok = [];
+    const proposal = isProposal(revs);
+    const target = proposal ? (get(first.entry, "link") || "").replace(/^refer-/, "") : "";
+    const ownerRejected = proposal && revs.some(L => L.signer === ownerId && get(L.entry, "decision") === "rejected");
     for (const L of revs) {
       const role = roleOf(L.signer), removal = has(L.entry, "removed");
-      if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "proposal"; continue; }
+      if (proposal) {
+        const d = get(L.entry, "decision") || "";
+        if (L.signer === author && L.signer !== ownerId) { if (d !== "open") { L.valid = false; L.reason = "proposal decided by its author"; continue; } }
+        else if (L.signer === ownerId) { /* the owner decides every proposal */ }
+        else if (L.signer === authors.get(target)) {
+          if (d !== "accepted" && d !== "rejected") { L.valid = false; L.reason = "proposal changed by another"; continue; }
+          if (d === "accepted" && ownerRejected) { L.valid = false; L.reason = "rejected by the owner"; continue; }
+        } else { L.valid = false; L.reason = "not the author of the entry"; continue; }
+        ok.push(L);
+        continue;
+      }
+      if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "foreign entry"; continue; }
       if (removal && !(role === "owner" || L.signer === author || role === "edit")) { L.valid = false; L.reason = "removal not allowed"; continue; }
       ok.push(L);
     }

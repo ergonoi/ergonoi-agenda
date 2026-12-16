@@ -259,7 +259,8 @@
     #detail .dact button { display:flex; text-align:left; justify-content:flex-start; min-height:48px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font-size:15px; color:var(--fg); padding:0; }
     #detail .dempty { color:var(--muted); font-size:15px; margin-top:24px; }
     #agenda .item { cursor:pointer; }
-    #agenda .item .fold, #agenda .item .chips { display:none !important; }
+    #agenda .item .fold, #agenda .item .chips, #agenda .item .proposals { display:none !important; }
+    #detail .item .proposals { margin-top:16px; }
     #agenda .item .text { max-width:none; flex:1 1 auto; }
     #agenda .item .marks { display:flex !important; flex:none; margin:0 0 0 auto; padding:0; }
     #agenda .item .marks:empty { display:none !important; }
@@ -391,6 +392,10 @@
   #viewMenu .person .pstick { display:inline-block; width:4px; height:18px; }
   .srvlist .joinreq { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .srvlist .joinreq .btnrow { margin:0; flex:none; }
+  .proposals { margin-top:6px; }
+  .proposal { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+  .proposal .dl { color:var(--fg2); }
+  .proposal .btnrow { margin:0; flex:none; display:flex; gap:8px; }
   .srvlist .srv { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .srvadd { display:flex; gap:8px; align-items:center; margin-top:8px; }
   .srvadd input { flex:1; min-width:0; }
@@ -550,6 +555,7 @@
     #agenda .item .marks, #agenda .item .fold, #agenda .item .chip.local { display:none; }
     #agenda .item .chips { display:flex; flex:1 1 0; min-width:0; justify-content:flex-end; margin:0 0 0 auto; }
     #agenda .item .chip { min-height:var(--bs); }
+    #agenda .item .proposals { grid-column:2; }
   }
   section.empty { display:none; }
   .hint.none { padding:12px 0; margin:0; }
@@ -1276,6 +1282,7 @@
         <div id="jPhraseBox" class="phrase hidden"></div>
         <div id="jQrBox" class="qr hidden"></div>
         <div id="jJoins" class="srvlist hidden"></div>
+        <div id="jRaw" class="srvlist hidden"></div>
         <div id="jCodeRow" class="hidden">
         <label for="jCode" id="jCodeLabel">Ally code or phrase of this journal</label>
         <textarea id="jCode" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false"></textarea>
@@ -2190,6 +2197,14 @@ function syncSpin(on, failed) {
     if (failed) { b.classList.add("failed"); spinTimer = setTimeout(() => b.classList.remove("failed"), 4000); }
   }, Math.max(0, 600 - (Date.now() - spinSince)));
 }
+// One journal now, after a running sync and under the same lock, so that no two runs encrypt
+// the same outbox (each line of version 4 takes the next sequence number).
+async function syncJournalNow(j) {
+  while (syncing) await new Promise(r => setTimeout(r, 100));
+  syncing = true;
+  try { await withJAsync(j, syncOne); }
+  finally { syncing = false; if (resyncWanted) { resyncWanted = false; scheduleSync(); } }
+}
 async function sync() {
   if (syncing) { resyncWanted = true; return; }
   if (!withJ("", () => S.keys)) { serverState = "not set up"; render(); return; }
@@ -2348,9 +2363,13 @@ async function syncOne() {
     // 2. Encrypt and send the outbox as one batch.
     if (S.outbox.length) {
       const enc = [], keep = [];
-      for (const l of S.outbox) {
+      for (let l of S.outbox) {
         // A journal of version 4 checks the member's rights before writing (plan 009, 4):
         // the readers would not count the line.
+        // A change of an ally with contribute to a foreign entry is written as a proposal
+        // (009, 5a; decided 2026-12-16).
+        const prop = v4ProposalOf(l);
+        if (prop) { S.wc = S.wc.split("\n").map(x => x === l ? prop : x).join("\n"); l = prop; log(jl(CUR) + ": change of a foreign entry written as a proposal"); }
         const why = v4Refused(l);
         if (why) { S.quarantine = S.quarantine.concat([l]); addNotice(why + " The change was not sent and is kept in the quarantine: " + l.slice(0, 80)); continue; }
         const c = await encryptLine(l);
@@ -4435,6 +4454,8 @@ function renderAgenda() {
       if (!e) return;
       // Meta lines are no entries and appear in no view, also not under Show all (decisions 3.2).
       if (isMeta(e) || (searching && COMMENT_RE.test(e.text))) return;
+      // A proposal appears at the entry it would change, not as an entry of its own.
+      if (isProposalEntry(e)) return;
       const closed = has(e, "done");
       if (closed && !(searching && SEARCH.done)) return;
       if (memos && !isMemo(e)) return;
@@ -4703,6 +4724,9 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     // #cal only links the entry to its calendar event (architecture 6.3); a hash is no
     // information for the reader, so it gets no chip. It stays in the Text tab.
     if (t.dim === "cal") return "";
+    // The tags of version 4 that the client writes for the order of revisions (010, 014) are
+    // no information for the reader either.
+    if (t.dim === "base" || t.dim === "seq" || t.dim === "journal") return "";
     // A skip that has passed is gone at the next sync (architecture 4.4b); it is not shown.
     if (t.dim === "skip" && t.val < today()) return "";
     // A tag of the user's own overlay (dashed: only this user sees it).
@@ -4752,13 +4776,17 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
   else if (get(e, "action")) marks.push(`<span class="mk">${esc(get(e, "action"))}</span>`);
   if (get(e, "focus") === "high") marks.push(`<span class="mk">high</span>`);
   if (has(e, "review")) marks.push(`<span class="mk review">review</span>`);
+  const props = (j ? proposalsHtml(j, e) : "") + (j ? restoreHtml(j, e) : "");
+  if (j && props && proposalsOn(j, e.id).length) marks.push(`<span class="mk review">proposal</span>`);
+  const chg = j && changedByV4(j, e);
+  if (chg) marks.push(`<span class="mk">changed by ${esc(chg)}</span>`);
   if (local) marks.push(`<span class="mk review">not synced</span>`);
   return `<div class="item${overdue ? " overdue" : ""}${get(e, "focus") === "off" ? " off" : ""}${open ? " open" : ""}${closed ? " isdone" : ""}"${ro ? ' data-ro="1"' : ""}${snapId && !ro ? ` data-reopen="${esc(j)}|${esc(snapId)}"` : ""} data-line="${idx}" data-key="${esc(key)}" style="border-left-color:${bar}">
     <div class="swipehint">← done / reschedule</div>
     <div class="when${implied && !time ? " onlywide" : ""}">${whenHtml}</div>
     <div class="body"><div class="text" data-line="${idx}">${esc(e.text)}${get(e, "recurring") ? `<span class="recic" title="Recurring: ${esc(get(e, "recurring"))}" aria-label="Recurring"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg></span>` : ""}${get(e, "anchor") === "fix" ? `<span class="recic" title="Fixed date" aria-label="Fixed date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16M8.5 8h7M5.5 13v1.5a6.5 6.5 0 0 0 13 0V13"/></svg></span>` : ""}${e.note ? `<button class="noteic" data-note="${idx}" title="Note" aria-label="Note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button>` : ""}${j ? `<span class="jtag">${esc(journalName(j))}</span>` : ""}</div>
       ${open ? "" : `<div class="marks">${marks.join("")}</div>`}
-      <div class="chips">${chips.join("")}</div></div>
+      <div class="chips">${chips.join("")}</div></div>${open ? props : ""}
     <button class="fold" data-fold="${esc(key)}" title="${open ? "Hide tags" : "Show tags"}" aria-expanded="${open}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>`;
 }
 
@@ -5074,7 +5102,7 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
 // entry must keep and the tags the user gave a whole journal (removed in its dialog).
 function removableTags(e) {
   const own = e.tags.filter(t => !t.ov && t.dim === "facet").length;
-  return e.tags.filter(t => t.dim !== "cal" && t.ov !== "journal" && !(t.dim === "facet" && !t.ov && own < 2));
+  return e.tags.filter(t => !["cal", "base", "seq", "journal"].includes(t.dim) && t.ov !== "journal" && !(t.dim === "facet" && !t.ov && own < 2));
 }
 function onChipClick(btn) {
   const idx = btn.dataset.line;
@@ -7261,6 +7289,7 @@ function openJournal(j) {
   $("jShowAllyC").classList.toggle("hidden", !v4own);
   $("jShowAlly").textContent = v4 ? "Ally code (edit)" : "Ally code";
   if (v4own) renderJoinsV4(j); else $("jJoins").classList.add("hidden");
+  if (v4) renderRawV4(j); else $("jRaw").classList.add("hidden");
   if (v4) { $("jHandRow").classList.add("hidden"); $("jProjRow").classList.add("hidden"); $("jDefaultRow").classList.add("hidden"); $("jSrvAdd").classList.add("hidden"); }
   $("jCodeRow").classList.toggle("hidden", adding || gone || keys.level !== "guest");
   $("jCodeLabel").textContent = "Ally code or phrase of this journal";
@@ -7372,6 +7401,15 @@ twoTap($("jV1Delete"), "Delete the version 2 journal on server", () => "Tap agai
   } catch (err) { $("jMsg").textContent = "Deleting failed: " + err.message; disarm(); }
 });
 $("jShowPhrase").onclick = async () => { if ($("jPhraseBox").classList.contains("hidden") && !(await pinGate())) return; $("jPhraseBox").textContent = withJ(jEditing, () => S.phrase); $("jPhraseBox").classList.toggle("hidden"); };
+$("jRaw").addEventListener("click", ev => {
+  const a = ev.target.closest("[data-radopt]"), d = ev.target.closest("[data-rdiscard]"), lines = $("jRaw")._lines || [];
+  try {
+    if (a) adoptRawV4(jEditing, lines[Number(a.dataset.radopt)]);
+    else if (d) discardRawV4(jEditing, lines[Number(d.dataset.rdiscard)]);
+    else return;
+  } catch (err) { $("jMsg").textContent = err.message; }
+  renderRawV4(jEditing);
+});
 $("jJoins").addEventListener("click", async ev => {
   const a = ev.target.closest("[data-admit]"), f = ev.target.closest("[data-refuse]");
   if (a) { a.disabled = true; try { await admitV4(jEditing, a.dataset.admit); $("jMsg").textContent = "Admitted. The member's device opens the journal at its next synchronisation."; } catch (err) { $("jMsg").textContent = "Admitting failed: " + err.message; } renderJoinsV4(jEditing); showMembers(jEditing); }
@@ -7803,7 +7841,7 @@ async function copyInto(j, lines) {
 // here, and can be gone back to. Allies and guests are admitted anew (stage 4).
 async function moveToV4(j) {
   if (!j) throw new Error("the default journal is not moved");
-  await withJAsync(j, syncOne);
+  await syncJournalNow(j);
   const src = withJ(j, () => ({ snap: S.snap, outbox: S.outbox, keys: S.keys, phrase: S.phrase }));
   if (src.outbox.length) throw new Error("changes of this journal are not sent yet; try again when online");
   if (src.keys.v !== KEY_V3) throw new Error("only a journal of version 3 is moved");
@@ -7993,6 +8031,7 @@ async function afterV4Read(j) {
       return;
     }
     dropOldPlacesV4(j).catch(err => log(jl(j) + ": " + err.message));
+    proposalNotice(j, r, k);
     const refused = refusedJoins(j);
     const open = r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me);
     if (open.length) addNotice(open.length + (open.length === 1 ? " request" : " requests") + " to join the journal " + journalName(j) + ": see Settings → Journals.", "join4:" + j);
@@ -8000,6 +8039,7 @@ async function afterV4Read(j) {
     if ($("dlgJournal").open && jEditing === j) renderJoinsV4(j);
     return;
   }
+  proposalNotice(j, r, k);
   const mine = r.keysFound.filter(x => x.member === k.me);
   const ks = { ...k.ks };
   for (const x of mine) ks[x.epoch] = b64(x.K);
@@ -8047,8 +8087,156 @@ function v4Refused(l) {
   if (k.attr === "edit") return "";
   if (EDIT_META_RE.test(text)) return "In the journal " + journalName(CUR) + " you may add entries and change your own, not tags, facets or sets.";
   const r = v4Read.get(CUR), x = e && e.id && r && r.entries.get(e.id);
-  if (x && x.author && x.author !== k.me) return "In the journal " + journalName(CUR) + " you may change only your own entries.";
+  if (x && x.author && x.author !== k.me && !isProposalEntry(x.entry)) return "In the journal " + journalName(CUR) + " you may change only your own entries.";
   return "";
+}
+
+// ---------------------------------------------------------------------------
+// Proposals (plan 009, 5a; decided 2026-12-16): the proposal line of architecture 8.12, an
+// entry of its own with the proposed content, #link-refer to the entry and #decision-open.
+// The author of the entry and the owner accept (a revision of the entry with the proposed
+// content, and the proposal closed with #decision-accepted) or reject (#decision-rejected).
+// ---------------------------------------------------------------------------
+const isProposalEntry = e => !!e && has(e, "decision") && /^refer-/.test(get(e, "link") || "");
+// The line of journal CUR that an ally with contribute writes instead of changing a foreign
+// entry; null if the line is not such a change.
+function v4ProposalOf(l) {
+  const k = S.keys;
+  if (!k || k.v !== 4 || k.level === "owner" || k.attr !== "contribute") return null;
+  const e = parse(l), r = v4Read.get(CUR), x = e && e.id && r && r.entries.get(e.id);
+  if (!x || !x.author || x.author === k.me || isProposalEntry(x.entry) || isMeta(e)) return null;
+  const tags = e.tags.filter(t => !["base", "seq", "link", "decision"].includes(t.dim));
+  const id = snow();
+  return toLine({ ...e, tags: tags.concat([{ dim: "link", val: "refer-" + e.id }, { dim: "decision", val: "open" }]), id, rev: id });
+}
+// Open proposals on the entry `id` of journal j that this member may see: their author, the
+// author of the entry and the owner (009, 5a).
+function proposalsOn(j, id) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4) return [];
+  const target = r.entries.get(id);
+  const out = [];
+  for (const x of r.entries.values()) {
+    if (!isProposalEntry(x.entry) || get(x.entry, "link") !== "refer-" + id || get(x.entry, "decision") !== "open" || has(x.entry, "done")) continue;
+    const mine = x.author === k.me, owner = k.level === "owner", author = target && target.author === k.me;
+    if (mine || owner || author) out.push({ x, mine, decide: owner || author });
+  }
+  return out;
+}
+const memberName = (j, id) => { const r = v4Read.get(j); if (!r) return id; if (r.owner && r.owner.id === id) return r.owner.name || "owner"; const m = r.members.get(id); return m ? m.name : id.slice(0, 8); };
+// The proposed content: the proposal without its own identity and decision.
+const proposedOf = e => ({ ...e, id: "", rev: "", tags: e.tags.filter(t => !["base", "seq", "link", "decision", "done"].includes(t.dim)) });
+function decideProposalV4(j, pid, verdict) {
+  const r = v4Read.get(j), x = r && r.entries.get(pid), p = x && x.entry;
+  if (!p || !isProposalEntry(p)) throw new Error("the proposal is not there any more");
+  const tid = get(p, "link").replace(/^refer-/, ""), t = r.entries.get(tid);
+  const out = [];
+  if (verdict === "accepted") {
+    if (!t) throw new Error("the entry of this proposal is not there any more");
+    const n = proposedOf(p), keepLink = t.entry.tags.find(x => x.dim === "link");
+    out.push(toLine({ ...n, tags: n.tags.concat(keepLink ? [keepLink] : []), id: tid, rev: snow() }));
+  }
+  out.push(toLine({ ...p, tags: p.tags.filter(x => !["decision", "done", "base", "seq"].includes(x.dim)).concat([{ dim: "decision", val: verdict }, { dim: "done", val: today() }]), rev: snow() }));
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + out.join("\n"); });
+  log(jl(j) + ": proposal " + pid + " " + verdict);
+  scheduleSync(); render();
+}
+// The owner takes back an acceptance by the author: the entry gets the content it had before.
+function undoAcceptanceV4(j, pid) {
+  // The revisions come from the stored lines; the working copy holds only the current ones.
+  const r = v4Read.get(j), x = r && r.entries.get(pid), p = x && x.entry;
+  if (!p || get(p, "decision") !== "accepted") throw new Error("not an accepted proposal");
+  const tid = get(p, "link").replace(/^refer-/, ""), decided = p.rev;
+  const revs = r.lines.filter(L => L.valid && L.entry && L.entry.id === tid && L.entry.rev < decided).map(L => L.entry).sort((a, b) => a.rev < b.rev ? -1 : 1);
+  const before = revs.length > 1 ? revs[revs.length - 2] : null;
+  if (!before) throw new Error("the earlier content of the entry is not in the journal any more");
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + toLine({ ...before, tags: before.tags.filter(t => !["base", "seq"].includes(t.dim)), rev: snow() }); });
+  log(jl(j) + ": acceptance of proposal " + pid + " taken back");
+  scheduleSync(); render();
+}
+function proposalsHtml(j, e) {
+  if (!e || !e.id) return "";
+  const ps = proposalsOn(j, e.id);
+  // The owner may take back an acceptance by the author of the entry (009, 5a).
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  const undo = r && k && k.v === 4 && k.level === "owner" ? [...r.entries.values()].filter(x => isProposalEntry(x.entry) && get(x.entry, "link") === "refer-" + e.id && get(x.entry, "decision") === "accepted" && x.signer !== k.me) : [];
+  if (!ps.length && !undo.length) return "";
+  const undoHtml = undo.map(x => `<div class="proposal"><span class="ptext"><span class="dl">accepted by ${esc(memberName(j, x.signer))}:</span> ${esc(x.entry.text)}</span><span class="btnrow"><button type="button" class="ghost" data-pundo="${esc(j)}|${esc(x.entry.id)}">Undo</button></span></div>`).join("");
+  return `<div class="proposals">` + undoHtml + ps.map(({ x, mine, decide }) => `<div class="proposal"><span class="ptext"><span class="dl">${mine ? "your proposal" : "proposed by " + esc(memberName(j, x.author))}:</span> ${esc(x.entry.text)}</span>${decide ? `<span class="btnrow"><button type="button" class="sec" data-paccept="${esc(j)}|${esc(x.entry.id)}">Accept</button><button type="button" class="ghost" data-preject="${esc(j)}|${esc(x.entry.id)}">Reject</button></span>` : ""}</div>`).join("") + `</div>`;
+}
+document.addEventListener("click", ev => {
+  const rs = ev.target.closest("[data-prestore]");
+  if (rs) { ev.stopPropagation(); const [j, id, rev] = rs.dataset.prestore.split("|"); try { restoreAuthorV4(j, id, rev); } catch (err) { addNotice(err.message); } return; }
+  const u = ev.target.closest("[data-pundo]");
+  if (u) { ev.stopPropagation(); const [j, pid] = u.dataset.pundo.split("|"); try { undoAcceptanceV4(j, pid); } catch (err) { addNotice(err.message); } return; }
+  const a = ev.target.closest("[data-paccept],[data-preject]");
+  if (!a) return;
+  ev.stopPropagation();
+  const [j, pid] = (a.dataset.paccept || a.dataset.preject).split("|");
+  try { decideProposalV4(j, pid, a.dataset.paccept ? "accepted" : "rejected"); } catch (err) { addNotice(err.message); }
+}, true);
+// The author's version survives (009, 5): an entry last changed by another member shows who,
+// and its author and the owner can restore the author's last own revision.
+function changedByV4(j, e) {
+  const r = v4Read.get(j), x = r && e && e.id && r.entries.get(e.id);
+  if (!x || !x.changedBy || isProposalEntry(x.entry) || x.entry.rev !== e.rev) return "";
+  return memberName(j, x.changedBy);
+}
+function restoreHtml(j, e) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys), x = r && e && e.id && r.entries.get(e.id);
+  if (!x || !x.changedBy || !k || k.v !== 4 || !(k.level === "owner" || x.author === k.me) || isProposalEntry(x.entry)) return "";
+  const own = r.lines.filter(L => L.valid && L.entry && L.entry.id === e.id && L.signer === x.author).map(L => L.entry).sort((a, b) => a.rev < b.rev ? 1 : -1)[0];
+  if (!own) return "";
+  return `<div class="proposals"><div class="proposal"><span class="ptext"><span class="dl">version of ${esc(x.author === k.me ? "you" : memberName(j, x.author))}:</span> ${esc(own.text)}</span><span class="btnrow"><button type="button" class="ghost" data-prestore="${esc(j)}|${esc(e.id)}|${esc(own.rev)}">Restore</button></span></div></div>`;
+}
+function restoreAuthorV4(j, id, rev) {
+  const r = v4Read.get(j), L = r && r.lines.find(L => L.valid && L.entry && L.entry.id === id && L.entry.rev === rev);
+  if (!L) throw new Error("that version is not in the journal any more");
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + toLine({ ...L.entry, tags: L.entry.tags.filter(t => !["base", "seq"].includes(t.dim)), rev: snow() }); });
+  log(jl(j) + ": author's version of " + id + " restored");
+  scheduleSync(); render();
+}
+// Raw lines (009, 5c): lines in the file that are no encrypted lines of this journal. Never
+// valid by themselves; shown to members who may write, who adopt them (encrypted and signed
+// as their own line, under their rights) or discard them on this device.
+const discardedRaw = j => new Set(JSON.parse(withJ(j, () => LS.getItem(K("raw4"))) || "[]"));
+function rawLinesV4(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4 || !k.w) return [];
+  const gone = discardedRaw(j);
+  return r.raw.map(L => L.line !== undefined ? L.line : L.stored).filter(l => l && l.trim() && !gone.has(l.trim()));
+}
+function adoptRawV4(j, line) {
+  const e = parse(line.trim());
+  if (!e) throw new Error("not a line of the agenda format");
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + toLine(e.id ? { ...e, rev: snow() } : e); });
+  discardRawV4(j, line);
+  log(jl(j) + ": raw line adopted");
+  scheduleSync(); render();
+}
+function discardRawV4(j, line) {
+  const s = discardedRaw(j); s.add(line.trim());
+  withJ(j, () => LS.setItem(K("raw4"), JSON.stringify([...s])));
+}
+function renderRawV4(j) {
+  const box = $("jRaw"), lines = rawLinesV4(j);
+  box.innerHTML = lines.length ? `<label>Unconfirmed lines</label>` + lines.map((l, i) => `<div class="joinreq"><span>${esc(l.length > 160 ? l.slice(0, 159) + "…" : l)}</span><span class="btnrow"><button type="button" class="sec" data-radopt="${i}">Adopt</button><button type="button" class="ghost" data-rdiscard="${i}">Discard</button></span></div>`).join("") + `<p class="hint">Someone wrote these lines into the file without the journal's key, in plain text. They count only once a member adopts them; adopting signs them as your lines, under your rights.</p>` : "";
+  box.classList.toggle("hidden", !lines.length);
+  box._lines = lines;
+}
+// A notice for open proposals this member decides: the owner on all, an author on its entries.
+function proposalNotice(j, r, k) {
+  let n = 0;
+  for (const x of r.entries.values()) {
+    if (!isProposalEntry(x.entry) || get(x.entry, "decision") !== "open" || has(x.entry, "done")) continue;
+    const t = r.entries.get(get(x.entry, "link").replace(/^refer-/, ""));
+    if (k.level === "owner" || (t && t.author === k.me)) n++;
+  }
+  if (n) addNotice(n + (n === 1 ? " proposal awaits" : " proposals await") + " your decision in the journal " + journalName(j) + "; it is shown at its entry.", "prop4:" + j);
+  else dropNotice("prop4:" + j);
+  const raw = rawLinesV4(j).length;
+  if (raw) addNotice(raw + (raw === 1 ? " unconfirmed line" : " unconfirmed lines") + " in the journal " + journalName(j) + ": see Settings → Journals.", "raw4:" + j);
+  else dropNotice("raw4:" + j);
 }
 // Admitting a join request: the Member: line (signed by the owner, sent with the next sync)
 // and one sealed Key: line per epoch held, with the write token of its place for an ally,
@@ -8089,7 +8277,7 @@ async function removeMemberV4(j, memberId) {
   if (!k || k.v !== 4 || k.level !== "owner") throw new Error("only the owner removes members");
   if (withJ(j, () => S.outbox.length)) throw new Error("changes of this journal are not sent yet; try again when online");
   if (mirrorServers(j).length) throw new Error("removing members of a journal with further servers follows later");
-  await withJAsync(j, syncOne);
+  await syncJournalNow(j);
   const r = v4Read.get(j);
   if (!r || !r.members.has(memberId) || r.removed.has(memberId)) throw new Error("not a member of this journal");
   const P = (await deriveKeysV4(phrase)).P, e2 = k.epoch + 1, K2 = crypto.getRandomValues(new Uint8Array(32));
@@ -8126,7 +8314,7 @@ async function removeMemberV4(j, memberId) {
   withJ(j, () => { S.keys = { ...k, epoch: e2, ks, enc: b64(K2), w: pl2.w, r: pl2.r, rh: pl2.rh, acct: pl2.acct }; LS.setItem(K("acct"), pl2.acct); S.etag = ""; });
   memberIds.delete(j); aesKeys.delete(j);
   log(jl(j) + ": member " + memberId + " removed; epoch " + e2);
-  await withJAsync(j, syncOne);
+  await syncJournalNow(j);
 }
 // Places of earlier epochs are deleted ten days after the removal that left them (plan 009,
 // 5a); every device of the owner checks once a day, from the Member removed: lines.

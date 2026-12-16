@@ -59,7 +59,7 @@ test("revisions follow the roles; strangers, guests and forged signatures are in
   assert.equal(r.entries.get(a).entry.text, "Own entry");
   assert.equal(r.entries.get(b).entry.text, "Entry of edit", "contribute on a foreign entry is a proposal");
   const reasons = r.invalid.map(L => L.reason);
-  for (const why of ["proposal", "guest", "not a member", "signature", "not the owner", "owner or edit only"]) assert.ok(reasons.includes(why), why + " in " + reasons.join(", "));
+  for (const why of ["foreign entry", "guest", "not a member", "signature", "not the owner", "owner or edit only"]) assert.ok(reasons.includes(why), why + " in " + reasons.join(", "));
   assert.ok([...r.entries.values()].some(e => e.entry.text === "Tag: lead"));
 });
 
@@ -160,7 +160,7 @@ test("removal for good (014, 13): author or owner; earlier revisions go", async 
   const r = await C.readV4(lines, ctx(p));
   assert.equal(r.entries.get(a).removed, "2026-12-13"); assert.equal(r.entries.get(a).entry.text, "");
   assert.equal(r.entries.get(b).entry.text, "Stays");
-  assert.ok(r.invalid.some(L => L.reason === "proposal" || L.reason === "removal not allowed"));
+  assert.ok(r.invalid.some(L => L.reason === "foreign entry" || L.reason === "removal not allowed"));
 });
 
 test("sequence numbers (014): gaps per member and device, floors, a number used twice", async () => {
@@ -243,4 +243,32 @@ test("codes of version 4 (stage 4): round trip, secrets only after the second do
   assert.equal(pending.keysFound.length, 1); assert.equal(pending.keysFound[0].member, CONTRIB);
   const strange = await C.readV4([...lines, join, key], { journalId: J, ownerSignPub: p.owner.sign.pub, ownerId: OWNER, keys: new Map(), boxPriv: p.stranger.box.priv });
   assert.equal(strange.keysFound.length, 0, "nobody else opens it");
+});
+
+test("proposals (5a, decided 2026-12-16): open by their author, decided by the author of the entry or the owner", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const e = rev(), p1 = rev(), p2 = rev(), p3 = rev();
+  lines.push(await W("edit", EDIT, `Entry of edit #facet-x #id-${e} #rev-${e}`));
+  // Two proposals of contribute on the entry of edit.
+  lines.push(await W("contrib", CONTRIB, `Entry of edit, better #facet-x #link-refer-${e} #decision-open #id-${p1} #rev-${p1}`));
+  lines.push(await W("contrib", CONTRIB, `Entry of edit, other #facet-x #link-refer-${e} #decision-open #id-${p2} #rev-${p2}`));
+  // The author of the entry accepts the first; contribute cannot decide its own.
+  const a1 = rev();
+  lines.push(await W("edit", EDIT, `Entry of edit, better #facet-x #link-refer-${e} #decision-accepted #done-2026-12-16 #id-${p1} #rev-${a1} #base-${p1}`));
+  lines.push(await W("edit", EDIT, `Entry of edit, better #facet-x #id-${e} #rev-${rev()} #base-${e}`));
+  lines.push(await W("contrib", CONTRIB, `Entry of edit, other #facet-x #link-refer-${e} #decision-accepted #done-2026-12-16 #id-${p2} #rev-${rev()} #base-${p2}`));
+  // The owner rejects the second; the author's later acceptance does not count.
+  lines.push(await W("owner", OWNER, `Entry of edit, other #facet-x #link-refer-${e} #decision-rejected #done-2026-12-16 #id-${p2} #rev-${rev()} #base-${p2}`));
+  lines.push(await W("edit", EDIT, `Entry of edit, other #facet-x #link-refer-${e} #decision-accepted #done-2026-12-16 #id-${p2} #rev-${rev()} #base-${p2}`));
+  // A third member may not decide.
+  lines.push(await W("contrib", CONTRIB, `Proposal again #facet-x #link-refer-${e} #decision-open #id-${p3} #rev-${p3}`));
+  lines.push(await W("guest", GUEST, `Proposal again #facet-x #link-refer-${e} #decision-rejected #id-${p3} #rev-${rev()} #base-${p3}`));
+  const r = await C.readV4(lines, ctx(p));
+  const dec = id => (r.entries.get(id).entry.tags.find(t => t.dim === "decision") || {}).val;
+  assert.equal(r.entries.get(e).entry.text, "Entry of edit, better");
+  assert.equal(dec(p1), "accepted");
+  assert.equal(dec(p2), "rejected", "after the owner's rejection the author cannot accept");
+  assert.equal(dec(p3), "open");
+  const reasons = r.invalid.map(L => L.reason);
+  for (const why of ["proposal decided by its author", "rejected by the owner"]) assert.ok(reasons.includes(why), why + " in " + reasons.join(", "));
 });
