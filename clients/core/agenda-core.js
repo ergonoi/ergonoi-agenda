@@ -258,7 +258,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members (plan 009): they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor|Journal restored):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Place|Seq floor|Journal restored):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -1199,8 +1199,16 @@ const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
 const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s+([A-Za-z0-9_-]+)$/;
 const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
 // Meta lines only the owner writes (009, 5b), and those an ally with edit may write too.
-const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor):/;
+// Stage 7 (009, 9a, 9b, 10; open decisions 21).
+const DEPUTY_RE = /^Deputy:\s+([0-9a-f]{16}|none)\b/;
+const DEPUTY_RESIGNED_RE = /^Deputy resigned:\s+([0-9a-f]{16})\b/;
+const RECLAIM_WAIVED_RE = /^Reclaim waived:\s+([0-9a-f]{16})\b/;
+const SEEN_RE = /^Seen:\s+(\S+)\s+sha256:([0-9a-f]{64})/;
+const DAY_MS = 86400000, ABSENCE_DAYS = 60, RECLAIM_DAYS = 360;
+const revMs = rev => { try { return Number((BigInt(rev) >> 22n) + EPOCH); } catch { return 0; } };
+const isGovLine = l => [OWNER_RE, MEMBER_RE, MEMBER_REMOVED_RE, DEPUTY_RE, DEPUTY_RESIGNED_RE, RECLAIM_WAIVED_RE].some(re => re.test(l || ""));
 const REMOVED_LINE_RE = /^#removed-(\d{4}-\d{2}-\d{2})((?:\s+#[a-z]+-[0-9a-z-]+)*)$/;
 
 // Content of an agenda line of version 4: the parsed entry, also for a removal revision,
@@ -1273,37 +1281,119 @@ async function readV4(stored, ctx) {
   }
   const journal = out.lines.filter(L => L.kind === "journal" && !L.reason);
   const verify = (L, pub, context = LINE_CONTEXT) => verifySigned(context, L, pub, ctx.journalId);
-  // 2. Owner: signed with the anchor key.
-  for (const L of journal) {
-    const m = OWNER_RE.exec(L.line);
-    if (!m || m[1] !== L.signer) continue;
-    if (!(await verify(L, ctx.ownerSignPub))) { L.reason = "signature"; continue; }
-    L.valid = true;
-    if (!out.owner || (L.entry && L.entry.rev > out.owner.rev)) out.owner = { id: m[1], sign: unb64u(m[2]), box: unb64u(m[3]), name: m[4], rev: L.entry ? L.entry.rev : "" };
-  }
-  // Before admission the reader cannot open the Owner: line; the code names the owner.
-  const ownerId = out.owner ? out.owner.id : ctx.ownerId || null;
-  const isOwnerLine = async L => L.signer === ownerId && await verify(L, ctx.ownerSignPub);
-  // 3. Members and removals, signed by the owner; the newest revision per member counts.
-  for (const L of journal) {
+  // 2. Owner, members, deputy and removals (009, 9a, 9b; stage 7): replayed in the order of
+  // their revisions, because who is owner, and so who may write such a line, changes with
+  // claims and reclaims. Owner is whoever the newest valid Owner: line names.
+  const vmemo = new Map();
+  const verifyAs = async (L, pub) => {
+    if (!pub) return false;
+    const k = L.stored + "|" + b64(pub);
+    if (!vmemo.has(k)) vmemo.set(k, await verify(L, pub));
+    return vmemo.get(k);
+  };
+  const revOf = L => L.entry ? L.entry.rev : "";
+  const now = ctx.now || Date.now();
+  const gov = journal.filter(L => OWNER_RE.test(L.line) || MEMBER_RE.test(L.line) || MEMBER_REMOVED_RE.test(L.line) || DEPUTY_RE.test(L.line) || DEPUTY_RESIGNED_RE.test(L.line) || RECLAIM_WAIVED_RE.test(L.line))
+    .sort((a, b) => revOf(a) < revOf(b) ? -1 : revOf(a) > revOf(b) ? 1 : 0);
+  let owner = null, deputy = null;
+  const tenures = [], formers = new Map();
+  const isEditAlly = id => { const m = out.members.get(id); return !!m && m.role === "ally" && m.attr === "edit" && !out.removed.has(id); };
+  // Sign of life of id before a revision (decided 2026-12-18): every line it signed, Seen:
+  // lines and entries it created, changed or removed, by the time of its revision.
+  const lastSign = async (id, pub, before) => {
+    let t = 0;
+    for (const L of journal) if (L.signer === id && revOf(L) && revOf(L) < before && await verifyAs(L, pub)) t = Math.max(t, revMs(revOf(L)));
+    return t;
+  };
+  for (const L of gov) {
+    const rv = revOf(L);
     let m;
-    if ((m = MEMBER_RE.exec(L.line))) {
-      if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
+    if ((m = OWNER_RE.exec(L.line))) {
+      if (m[1] !== L.signer) { L.reason = "owner line of another"; continue; }
+      const named = { id: m[1], sign: unb64u(m[2]), box: unb64u(m[3]), name: m[4], rev: rv };
+      if (!owner) {
+        // The founding owner: signed with the anchor key.
+        if (!(await verifyAs(L, ctx.ownerSignPub)) || b64(named.sign) !== b64(ctx.ownerSignPub)) { L.reason = "signature"; continue; }
+        owner = named; tenures.push({ id: named.id, sign: named.sign, from: "" });
+      } else if (L.signer === owner.id) {
+        // A revision of the owner's own line (its name).
+        if (!(await verifyAs(L, owner.sign)) || b64(named.sign) !== b64(owner.sign)) { L.reason = "signature"; continue; }
+        owner = { ...named, since: owner.since };
+      } else if (formers.has(L.signer)) {
+        // Reclaim by a former owner within 360 days; the claimant becomes deputy again.
+        const f = formers.get(L.signer);
+        if (!(await verifyAs(L, f.sign)) || b64(named.sign) !== b64(f.sign)) { L.reason = "signature"; continue; }
+        if (f.waived) { L.reason = "reclaim waived"; continue; }
+        if (revMs(rv) - revMs(f.claimRev) > RECLAIM_DAYS * DAY_MS) { L.reason = "reclaim too late"; continue; }
+        formers.delete(L.signer);
+        deputy = { id: owner.id, rev: rv };
+        owner = { ...named, since: rv }; tenures.push({ id: named.id, sign: named.sign, from: rv });
+      } else {
+        // Claim by the deputy at any time, or by an ally with edit after 60 days without a
+        // sign of life of the owner and the deputy.
+        const mem = out.members.get(L.signer);
+        if (!isEditAlly(L.signer)) { L.reason = "not an ally with edit"; continue; }
+        if (!(await verifyAs(L, mem.sign)) || b64(named.sign) !== b64(mem.sign)) { L.reason = "signature"; continue; }
+        if (revMs(rv) > now + DAY_MS) { L.reason = "dated ahead"; continue; }
+        if (!(deputy && deputy.id === L.signer)) {
+          let last = await lastSign(owner.id, owner.sign, rv);
+          if (deputy && out.members.get(deputy.id)) last = Math.max(last, await lastSign(deputy.id, out.members.get(deputy.id).sign, rv));
+          if (revMs(rv) - last < ABSENCE_DAYS * DAY_MS) { L.reason = "owner present"; continue; }
+        }
+        formers.set(owner.id, { ...owner, claimRev: rv, waived: false });
+        if (deputy && deputy.id === L.signer) deputy = null;
+        owner = { ...named, since: rv }; tenures.push({ id: named.id, sign: named.sign, from: rv });
+      }
       L.valid = true;
-      const id = m[2] || m[5], rev = L.entry ? L.entry.rev : "";
-      const cur = out.members.get(id);
-      if (!cur || rev > cur.rev) out.members.set(id, { id, role: m[2] ? "ally" : "guest", attr: m[3] || "", sign: m[4] ? unb64u(m[4]) : null, box: unb64u(m[6]), name: m[7], rev });
-    } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
-      if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
+    } else if ((m = DEPUTY_RESIGNED_RE.exec(L.line))) {
+      if (!deputy || m[1] !== L.signer || deputy.id !== L.signer || !(await verifyAs(L, (out.members.get(L.signer) || {}).sign))) { L.reason = "not the deputy"; continue; }
+      deputy = null; L.valid = true;
+    } else if ((m = RECLAIM_WAIVED_RE.exec(L.line))) {
+      const f = formers.get(L.signer);
+      if (!f || m[1] !== L.signer || !(await verifyAs(L, f.sign))) { L.reason = "not a former owner"; continue; }
+      f.waived = true; L.valid = true;
+    } else {
+      // Member:, Member removed:, Deputy: only from whoever is owner at their revision.
+      if (!owner || L.signer !== owner.id || !(await verifyAs(L, owner.sign))) { L.reason = "not the owner"; continue; }
+      if ((m = MEMBER_RE.exec(L.line))) {
+        const id = m[2] || m[5];
+        out.members.set(id, { id, role: m[2] ? "ally" : "guest", attr: m[3] || "", sign: m[4] ? unb64u(m[4]) : null, box: unb64u(m[6]), name: m[7], rev: rv });
+      } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
+        // A former owner cannot be removed while its right to reclaim lasts (9b).
+        const f = formers.get(m[1]);
+        if (f && !f.waived && revMs(rv) - revMs(f.claimRev) <= RECLAIM_DAYS * DAY_MS) { L.reason = "former owner"; continue; }
+        // The newest revision by the owner counts (decided 2026-12-17): a compaction by the
+        // owner confirms the shortened stock with a new revision.
+        out.removed.set(m[1], { epoch: Number(m[2]), stock: m[3], rev: rv, id: L.entry ? L.entry.id : "" });
+        if (deputy && deputy.id === m[1]) deputy = null;
+      } else if ((m = DEPUTY_RE.exec(L.line))) {
+        if (m[1] !== "none" && !isEditAlly(m[1])) { L.reason = "deputy not an ally with edit"; continue; }
+        deputy = m[1] === "none" ? null : { id: m[1], rev: rv };
+      }
       L.valid = true;
-      // The newest revision by the owner counts (decided 2026-12-17): a compaction by the
-      // owner confirms the shortened stock with a new revision.
-      const ep = Number(m[2]), cur = out.removed.get(m[1]), rev = L.entry ? L.entry.rev : "";
-      if (!cur || rev > cur.rev) out.removed.set(m[1], { epoch: ep, stock: m[3], rev, id: L.entry ? L.entry.id : "" });
     }
   }
-  const signKeyOf = id => id === ownerId ? ctx.ownerSignPub : (out.members.get(id) || {}).sign || null;
-  const roleOf = id => id === ownerId ? "owner" : out.members.has(id) ? (out.members.get(id).role === "ally" ? out.members.get(id).attr : "guest") : "";
+  // Before admission the reader cannot open the Owner: line; the code names the owner.
+  if (!tenures.length && ctx.ownerId) tenures.push({ id: ctx.ownerId, sign: ctx.ownerSignPub, from: "" });
+  out.owner = owner || (ctx.ownerId ? { id: ctx.ownerId, sign: ctx.ownerSignPub, box: null, name: "", rev: "" } : null);
+  out.founder = tenures.length ? tenures[0].id : null;
+  out.deputy = deputy && isEditAlly(deputy.id) ? deputy.id : null;
+  out.formers = [...formers.values()].map(f => ({ id: f.id, name: f.name, until: revMs(f.claimRev) + RECLAIM_DAYS * DAY_MS, waived: f.waived }))
+    .filter(f => !f.waived && f.until >= now);
+  out.signOfLife = {};
+  if (out.owner && out.owner.sign) out.signOfLife.owner = await lastSign(out.owner.id, out.owner.sign, "9999999999999999999");
+  if (out.deputy) out.signOfLife.deputy = await lastSign(out.deputy, out.members.get(out.deputy).sign, "9999999999999999999");
+  const ownerAt = rev => { let t = tenures[0] || null; for (const x of tenures) if (x.from <= (rev || "")) t = x; return t; };
+  const liveFormer = id => out.formers.some(f => f.id === id);
+  const signKeyOf = id => { const t = tenures.slice().reverse().find(x => x.id === id); return t ? t.sign : (out.members.get(id) || {}).sign || null; };
+  const roleOf = (id, rev) => {
+    const t = ownerAt(rev);
+    if (t && t.id === id) return "owner";
+    if (liveFormer(id)) return "edit";
+    const m = out.members.get(id);
+    return m ? (m.role === "ally" ? m.attr : "guest") : "";
+  };
+  const isOwnerAt = (id, rev) => { const t = ownerAt(rev); return !!t && t.id === id; };
   // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change.
   const unconfirmed = new Set();
   for (const { epoch, stock } of out.removed.values()) {
@@ -1314,7 +1404,7 @@ async function readV4(stored, ctx) {
   for (const L of journal) {
     if (L.valid || L.reason) continue;
     if (unconfirmed.has(L)) { L.reason = "not in the stock of its epoch"; continue; }
-    const pub = signKeyOf(L.signer), role = roleOf(L.signer);
+    const pub = signKeyOf(L.signer), role = roleOf(L.signer, revOf(L));
     if (!pub) { L.reason = role === "guest" ? "guest" : "not a member"; continue; }
     if (!(await verify(L, pub))) { L.reason = "signature"; continue; }
     const rm = out.removed.get(L.signer);
@@ -1327,17 +1417,23 @@ async function readV4(stored, ctx) {
     L.valid = true;
   }
   // 6. Sealed lines for this reader: Key: from the owner, Join: signed by the newcomer.
+  // A Key: line from an owner who took over (stage 7) can be checked only with the chain of
+  // owners, which a future member reads only with the key it brings: the reader opens the
+  // journal once more with it, and counts the Key: line only if the chain then names its
+  // signer as owner.
+  const offered = new Map();
   for (const L of out.lines.filter(L => L.kind === "sealed" && L.sig)) {
     let m;
     if ((m = KEY_LINE_RE.exec(L.line))) {
-      if (L.signer === ownerId && await verify(L, ctx.ownerSignPub, SEALED_CONTEXT)) { L.valid = true; out.keysFound.push({ member: m[1], epoch: Number(m[2]), K: unb64u(m[3]), place: m[4] }); }
-      else L.reason = "not the owner";
+      if (tenures.some(t => t.id === L.signer) && await verify(L, signKeyOf(L.signer), SEALED_CONTEXT)) { L.valid = true; out.keysFound.push({ member: m[1], epoch: Number(m[2]), K: unb64u(m[3]), place: m[4] }); }
+      else { L.reason = "not the owner"; if (!ctx.keys.has(Number(m[2]))) offered.set(Number(m[2]), unb64u(m[3])); }
     } else if ((m = JOIN_LINE_RE.exec(L.line))) {
       const sign = unb64u(m[3]);
       if (await verifySigned(SEALED_CONTEXT, L, sign, ctx.journalId)) { L.valid = true; out.joins.push({ id: L.signer, role: m[1], name: m[2], sign, box: unb64u(m[4]) }); }
       else L.reason = "signature";
     }
   }
+  if (offered.size && !ctx.retried) return readV4(stored, { ...ctx, keys: new Map([...ctx.keys, ...offered]), retried: true });
   // 7. Entries: rights per revision, order of revisions (010), removals (014, 13).
   const byId = new Map();
   for (const L of journal.filter(L => L.valid && L.entry && L.entry.id && L.entry.rev)) {
@@ -1357,13 +1453,14 @@ async function readV4(stored, ctx) {
     const ok = [];
     const proposal = isProposal(revs);
     const target = proposal ? (get(first.entry, "link") || "").replace(/^refer-/, "") : "";
-    const ownerRejected = proposal && revs.some(L => L.signer === ownerId && get(L.entry, "decision") === "rejected");
+    const ownerRejected = proposal && revs.some(L => isOwnerAt(L.signer, L.entry.rev) && get(L.entry, "decision") === "rejected");
     for (const L of revs) {
-      const role = roleOf(L.signer), removal = has(L.entry, "removed");
+      const role = roleOf(L.signer, L.entry.rev), removal = has(L.entry, "removed");
       if (proposal) {
         const d = get(L.entry, "decision") || "";
-        if (L.signer === author && L.signer !== ownerId) { if (d !== "open") { L.valid = false; L.reason = "proposal decided by its author"; continue; } }
-        else if (L.signer === ownerId) { /* the owner decides every proposal */ }
+        const atOwner = isOwnerAt(L.signer, L.entry.rev);
+        if (L.signer === author && !atOwner) { if (d !== "open") { L.valid = false; L.reason = "proposal decided by its author"; continue; } }
+        else if (atOwner) { /* the owner decides every proposal */ }
         else if (L.signer === authors.get(target)) {
           if (d !== "accepted" && d !== "rejected") { L.valid = false; L.reason = "proposal changed by another"; continue; }
           if (d === "accepted" && ownerRejected) { L.valid = false; L.reason = "rejected by the owner"; continue; }
@@ -1386,7 +1483,7 @@ async function readV4(stored, ctx) {
       memo.set(L, v);
       return v;
     };
-    const rank = L => L.signer === ownerId ? 0 : L.signer === author ? 1 : 2;
+    const rank = L => isOwnerAt(L.signer, L.entry.rev) ? 0 : L.signer === author ? 1 : 2;
     // A revision counts unless another names it as predecessor (it was seen and replaced).
     const replaced = new Set(ok.map(L => get(L.entry, "base")).filter(Boolean));
     const heads = ok.filter(L => !replaced.has(L.entry.rev));
@@ -1505,7 +1602,9 @@ async function compactV4(r, opt) {
     if (x.changedBy) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
     const e = x.entry, decided = has(e, "decision") && ["accepted", "rejected"].includes(get(e, "decision")) && has(e, "done");
     const stale = has(e, "done") && get(e, "done") < (has(e, "moved") ? opt.movedCut : opt.cutoff) && !x.changedBy;
-    for (const L of revs) if (mayTouch(L) && (decided || stale || !stay.has(L))) keep.delete(L);
+    // Lines that make up the chain of owners, members and deputies stay all (stage 7): the
+    // reader replays them in order, and an older Deputy: line can be what made a claim valid.
+    for (const L of revs) if (mayTouch(L) && !isGovLine(L.line) && (decided || stale || !stay.has(L))) keep.delete(L);
   }
   for (const L of r.lines) {
     if (L.kind === "raw" && opt.discardRaw && opt.discardRaw.has(L.stored.trim())) keep.delete(L);
@@ -1542,6 +1641,7 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
+  SEEN_RE, revMs, DAY_MS, ABSENCE_DAYS, RECLAIM_DAYS, isGovLine,
   KEY_V4, deriveKeysV4, placeW, placeOf, placeOfR, compactV4, memberCodeOf, parseMemberCode, memberSecretOf, CODE4_ROLES, V4_JOURNAL_VERSION, V4_MIN_BLOCKS, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
   LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,

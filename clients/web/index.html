@@ -1064,6 +1064,8 @@
       <label for="cfgWords">Words in</label>
       <select id="cfgWords" class="wsel"></select>
       <p class="hint">Language of new phrases and of the ally codes shown here. A phrase keeps the language it was made in; ally codes in any language are understood.</p>
+      <label class="check"><input type="checkbox" id="cfgSeen"><span><span class="lt">Be seen</span><span class="ld">as owner or deputy of a shared journal, your devices note now and then that they read it, so that its members know you are there. For the whole account, chat included.</span></span></label>
+      <div class="hint hidden" id="seenMsg" style="color:var(--scarlet)">Off: your devices no longer note that they read. What counts as a sign of life is then only what you write. A journal whose owner gives no sign of life for 60 days can be taken over by any ally who may edit; you can take it back within 360 days.</div>
       <div id="phraseLocal">
         <div class="btnrow">
           <button type="button" class="sec" id="btnShowPhrase">Show phrase</button>
@@ -1282,6 +1284,7 @@
         <div id="jPhraseBox" class="phrase hidden"></div>
         <div id="jQrBox" class="qr hidden"></div>
         <div id="jJoins" class="srvlist hidden"></div>
+        <div id="jDeputy" class="srvlist hidden"></div>
         <div id="jRaw" class="srvlist hidden"></div>
         <div id="jCodeRow" class="hidden">
         <label for="jCode" id="jCodeLabel">Ally code or phrase of this journal</label>
@@ -1911,7 +1914,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members (plan 009): they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Place|Seq floor|Journal restored):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Place|Seq floor|Journal restored):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -2852,8 +2855,16 @@ const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
 const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s+([A-Za-z0-9_-]+)$/;
 const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
 // Meta lines only the owner writes (009, 5b), and those an ally with edit may write too.
-const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor):/;
+// Stage 7 (009, 9a, 9b, 10; open decisions 21).
+const DEPUTY_RE = /^Deputy:\s+([0-9a-f]{16}|none)\b/;
+const DEPUTY_RESIGNED_RE = /^Deputy resigned:\s+([0-9a-f]{16})\b/;
+const RECLAIM_WAIVED_RE = /^Reclaim waived:\s+([0-9a-f]{16})\b/;
+const SEEN_RE = /^Seen:\s+(\S+)\s+sha256:([0-9a-f]{64})/;
+const DAY_MS = 86400000, ABSENCE_DAYS = 60, RECLAIM_DAYS = 360;
+const revMs = rev => { try { return Number((BigInt(rev) >> 22n) + EPOCH); } catch { return 0; } };
+const isGovLine = l => [OWNER_RE, MEMBER_RE, MEMBER_REMOVED_RE, DEPUTY_RE, DEPUTY_RESIGNED_RE, RECLAIM_WAIVED_RE].some(re => re.test(l || ""));
 const REMOVED_LINE_RE = /^#removed-(\d{4}-\d{2}-\d{2})((?:\s+#[a-z]+-[0-9a-z-]+)*)$/;
 
 // Content of an agenda line of version 4: the parsed entry, also for a removal revision,
@@ -2926,37 +2937,119 @@ async function readV4(stored, ctx) {
   }
   const journal = out.lines.filter(L => L.kind === "journal" && !L.reason);
   const verify = (L, pub, context = LINE_CONTEXT) => verifySigned(context, L, pub, ctx.journalId);
-  // 2. Owner: signed with the anchor key.
-  for (const L of journal) {
-    const m = OWNER_RE.exec(L.line);
-    if (!m || m[1] !== L.signer) continue;
-    if (!(await verify(L, ctx.ownerSignPub))) { L.reason = "signature"; continue; }
-    L.valid = true;
-    if (!out.owner || (L.entry && L.entry.rev > out.owner.rev)) out.owner = { id: m[1], sign: unb64u(m[2]), box: unb64u(m[3]), name: m[4], rev: L.entry ? L.entry.rev : "" };
-  }
-  // Before admission the reader cannot open the Owner: line; the code names the owner.
-  const ownerId = out.owner ? out.owner.id : ctx.ownerId || null;
-  const isOwnerLine = async L => L.signer === ownerId && await verify(L, ctx.ownerSignPub);
-  // 3. Members and removals, signed by the owner; the newest revision per member counts.
-  for (const L of journal) {
+  // 2. Owner, members, deputy and removals (009, 9a, 9b; stage 7): replayed in the order of
+  // their revisions, because who is owner, and so who may write such a line, changes with
+  // claims and reclaims. Owner is whoever the newest valid Owner: line names.
+  const vmemo = new Map();
+  const verifyAs = async (L, pub) => {
+    if (!pub) return false;
+    const k = L.stored + "|" + b64(pub);
+    if (!vmemo.has(k)) vmemo.set(k, await verify(L, pub));
+    return vmemo.get(k);
+  };
+  const revOf = L => L.entry ? L.entry.rev : "";
+  const now = ctx.now || Date.now();
+  const gov = journal.filter(L => OWNER_RE.test(L.line) || MEMBER_RE.test(L.line) || MEMBER_REMOVED_RE.test(L.line) || DEPUTY_RE.test(L.line) || DEPUTY_RESIGNED_RE.test(L.line) || RECLAIM_WAIVED_RE.test(L.line))
+    .sort((a, b) => revOf(a) < revOf(b) ? -1 : revOf(a) > revOf(b) ? 1 : 0);
+  let owner = null, deputy = null;
+  const tenures = [], formers = new Map();
+  const isEditAlly = id => { const m = out.members.get(id); return !!m && m.role === "ally" && m.attr === "edit" && !out.removed.has(id); };
+  // Sign of life of id before a revision (decided 2026-12-18): every line it signed, Seen:
+  // lines and entries it created, changed or removed, by the time of its revision.
+  const lastSign = async (id, pub, before) => {
+    let t = 0;
+    for (const L of journal) if (L.signer === id && revOf(L) && revOf(L) < before && await verifyAs(L, pub)) t = Math.max(t, revMs(revOf(L)));
+    return t;
+  };
+  for (const L of gov) {
+    const rv = revOf(L);
     let m;
-    if ((m = MEMBER_RE.exec(L.line))) {
-      if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
+    if ((m = OWNER_RE.exec(L.line))) {
+      if (m[1] !== L.signer) { L.reason = "owner line of another"; continue; }
+      const named = { id: m[1], sign: unb64u(m[2]), box: unb64u(m[3]), name: m[4], rev: rv };
+      if (!owner) {
+        // The founding owner: signed with the anchor key.
+        if (!(await verifyAs(L, ctx.ownerSignPub)) || b64(named.sign) !== b64(ctx.ownerSignPub)) { L.reason = "signature"; continue; }
+        owner = named; tenures.push({ id: named.id, sign: named.sign, from: "" });
+      } else if (L.signer === owner.id) {
+        // A revision of the owner's own line (its name).
+        if (!(await verifyAs(L, owner.sign)) || b64(named.sign) !== b64(owner.sign)) { L.reason = "signature"; continue; }
+        owner = { ...named, since: owner.since };
+      } else if (formers.has(L.signer)) {
+        // Reclaim by a former owner within 360 days; the claimant becomes deputy again.
+        const f = formers.get(L.signer);
+        if (!(await verifyAs(L, f.sign)) || b64(named.sign) !== b64(f.sign)) { L.reason = "signature"; continue; }
+        if (f.waived) { L.reason = "reclaim waived"; continue; }
+        if (revMs(rv) - revMs(f.claimRev) > RECLAIM_DAYS * DAY_MS) { L.reason = "reclaim too late"; continue; }
+        formers.delete(L.signer);
+        deputy = { id: owner.id, rev: rv };
+        owner = { ...named, since: rv }; tenures.push({ id: named.id, sign: named.sign, from: rv });
+      } else {
+        // Claim by the deputy at any time, or by an ally with edit after 60 days without a
+        // sign of life of the owner and the deputy.
+        const mem = out.members.get(L.signer);
+        if (!isEditAlly(L.signer)) { L.reason = "not an ally with edit"; continue; }
+        if (!(await verifyAs(L, mem.sign)) || b64(named.sign) !== b64(mem.sign)) { L.reason = "signature"; continue; }
+        if (revMs(rv) > now + DAY_MS) { L.reason = "dated ahead"; continue; }
+        if (!(deputy && deputy.id === L.signer)) {
+          let last = await lastSign(owner.id, owner.sign, rv);
+          if (deputy && out.members.get(deputy.id)) last = Math.max(last, await lastSign(deputy.id, out.members.get(deputy.id).sign, rv));
+          if (revMs(rv) - last < ABSENCE_DAYS * DAY_MS) { L.reason = "owner present"; continue; }
+        }
+        formers.set(owner.id, { ...owner, claimRev: rv, waived: false });
+        if (deputy && deputy.id === L.signer) deputy = null;
+        owner = { ...named, since: rv }; tenures.push({ id: named.id, sign: named.sign, from: rv });
+      }
       L.valid = true;
-      const id = m[2] || m[5], rev = L.entry ? L.entry.rev : "";
-      const cur = out.members.get(id);
-      if (!cur || rev > cur.rev) out.members.set(id, { id, role: m[2] ? "ally" : "guest", attr: m[3] || "", sign: m[4] ? unb64u(m[4]) : null, box: unb64u(m[6]), name: m[7], rev });
-    } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
-      if (!(await isOwnerLine(L))) { L.reason = "not the owner"; continue; }
+    } else if ((m = DEPUTY_RESIGNED_RE.exec(L.line))) {
+      if (!deputy || m[1] !== L.signer || deputy.id !== L.signer || !(await verifyAs(L, (out.members.get(L.signer) || {}).sign))) { L.reason = "not the deputy"; continue; }
+      deputy = null; L.valid = true;
+    } else if ((m = RECLAIM_WAIVED_RE.exec(L.line))) {
+      const f = formers.get(L.signer);
+      if (!f || m[1] !== L.signer || !(await verifyAs(L, f.sign))) { L.reason = "not a former owner"; continue; }
+      f.waived = true; L.valid = true;
+    } else {
+      // Member:, Member removed:, Deputy: only from whoever is owner at their revision.
+      if (!owner || L.signer !== owner.id || !(await verifyAs(L, owner.sign))) { L.reason = "not the owner"; continue; }
+      if ((m = MEMBER_RE.exec(L.line))) {
+        const id = m[2] || m[5];
+        out.members.set(id, { id, role: m[2] ? "ally" : "guest", attr: m[3] || "", sign: m[4] ? unb64u(m[4]) : null, box: unb64u(m[6]), name: m[7], rev: rv });
+      } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
+        // A former owner cannot be removed while its right to reclaim lasts (9b).
+        const f = formers.get(m[1]);
+        if (f && !f.waived && revMs(rv) - revMs(f.claimRev) <= RECLAIM_DAYS * DAY_MS) { L.reason = "former owner"; continue; }
+        // The newest revision by the owner counts (decided 2026-12-17): a compaction by the
+        // owner confirms the shortened stock with a new revision.
+        out.removed.set(m[1], { epoch: Number(m[2]), stock: m[3], rev: rv, id: L.entry ? L.entry.id : "" });
+        if (deputy && deputy.id === m[1]) deputy = null;
+      } else if ((m = DEPUTY_RE.exec(L.line))) {
+        if (m[1] !== "none" && !isEditAlly(m[1])) { L.reason = "deputy not an ally with edit"; continue; }
+        deputy = m[1] === "none" ? null : { id: m[1], rev: rv };
+      }
       L.valid = true;
-      // The newest revision by the owner counts (decided 2026-12-17): a compaction by the
-      // owner confirms the shortened stock with a new revision.
-      const ep = Number(m[2]), cur = out.removed.get(m[1]), rev = L.entry ? L.entry.rev : "";
-      if (!cur || rev > cur.rev) out.removed.set(m[1], { epoch: ep, stock: m[3], rev, id: L.entry ? L.entry.id : "" });
     }
   }
-  const signKeyOf = id => id === ownerId ? ctx.ownerSignPub : (out.members.get(id) || {}).sign || null;
-  const roleOf = id => id === ownerId ? "owner" : out.members.has(id) ? (out.members.get(id).role === "ally" ? out.members.get(id).attr : "guest") : "";
+  // Before admission the reader cannot open the Owner: line; the code names the owner.
+  if (!tenures.length && ctx.ownerId) tenures.push({ id: ctx.ownerId, sign: ctx.ownerSignPub, from: "" });
+  out.owner = owner || (ctx.ownerId ? { id: ctx.ownerId, sign: ctx.ownerSignPub, box: null, name: "", rev: "" } : null);
+  out.founder = tenures.length ? tenures[0].id : null;
+  out.deputy = deputy && isEditAlly(deputy.id) ? deputy.id : null;
+  out.formers = [...formers.values()].map(f => ({ id: f.id, name: f.name, until: revMs(f.claimRev) + RECLAIM_DAYS * DAY_MS, waived: f.waived }))
+    .filter(f => !f.waived && f.until >= now);
+  out.signOfLife = {};
+  if (out.owner && out.owner.sign) out.signOfLife.owner = await lastSign(out.owner.id, out.owner.sign, "9999999999999999999");
+  if (out.deputy) out.signOfLife.deputy = await lastSign(out.deputy, out.members.get(out.deputy).sign, "9999999999999999999");
+  const ownerAt = rev => { let t = tenures[0] || null; for (const x of tenures) if (x.from <= (rev || "")) t = x; return t; };
+  const liveFormer = id => out.formers.some(f => f.id === id);
+  const signKeyOf = id => { const t = tenures.slice().reverse().find(x => x.id === id); return t ? t.sign : (out.members.get(id) || {}).sign || null; };
+  const roleOf = (id, rev) => {
+    const t = ownerAt(rev);
+    if (t && t.id === id) return "owner";
+    if (liveFormer(id)) return "edit";
+    const m = out.members.get(id);
+    return m ? (m.role === "ally" ? m.attr : "guest") : "";
+  };
+  const isOwnerAt = (id, rev) => { const t = ownerAt(rev); return !!t && t.id === id; };
   // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change.
   const unconfirmed = new Set();
   for (const { epoch, stock } of out.removed.values()) {
@@ -2967,7 +3060,7 @@ async function readV4(stored, ctx) {
   for (const L of journal) {
     if (L.valid || L.reason) continue;
     if (unconfirmed.has(L)) { L.reason = "not in the stock of its epoch"; continue; }
-    const pub = signKeyOf(L.signer), role = roleOf(L.signer);
+    const pub = signKeyOf(L.signer), role = roleOf(L.signer, revOf(L));
     if (!pub) { L.reason = role === "guest" ? "guest" : "not a member"; continue; }
     if (!(await verify(L, pub))) { L.reason = "signature"; continue; }
     const rm = out.removed.get(L.signer);
@@ -2980,17 +3073,23 @@ async function readV4(stored, ctx) {
     L.valid = true;
   }
   // 6. Sealed lines for this reader: Key: from the owner, Join: signed by the newcomer.
+  // A Key: line from an owner who took over (stage 7) can be checked only with the chain of
+  // owners, which a future member reads only with the key it brings: the reader opens the
+  // journal once more with it, and counts the Key: line only if the chain then names its
+  // signer as owner.
+  const offered = new Map();
   for (const L of out.lines.filter(L => L.kind === "sealed" && L.sig)) {
     let m;
     if ((m = KEY_LINE_RE.exec(L.line))) {
-      if (L.signer === ownerId && await verify(L, ctx.ownerSignPub, SEALED_CONTEXT)) { L.valid = true; out.keysFound.push({ member: m[1], epoch: Number(m[2]), K: unb64u(m[3]), place: m[4] }); }
-      else L.reason = "not the owner";
+      if (tenures.some(t => t.id === L.signer) && await verify(L, signKeyOf(L.signer), SEALED_CONTEXT)) { L.valid = true; out.keysFound.push({ member: m[1], epoch: Number(m[2]), K: unb64u(m[3]), place: m[4] }); }
+      else { L.reason = "not the owner"; if (!ctx.keys.has(Number(m[2]))) offered.set(Number(m[2]), unb64u(m[3])); }
     } else if ((m = JOIN_LINE_RE.exec(L.line))) {
       const sign = unb64u(m[3]);
       if (await verifySigned(SEALED_CONTEXT, L, sign, ctx.journalId)) { L.valid = true; out.joins.push({ id: L.signer, role: m[1], name: m[2], sign, box: unb64u(m[4]) }); }
       else L.reason = "signature";
     }
   }
+  if (offered.size && !ctx.retried) return readV4(stored, { ...ctx, keys: new Map([...ctx.keys, ...offered]), retried: true });
   // 7. Entries: rights per revision, order of revisions (010), removals (014, 13).
   const byId = new Map();
   for (const L of journal.filter(L => L.valid && L.entry && L.entry.id && L.entry.rev)) {
@@ -3010,13 +3109,14 @@ async function readV4(stored, ctx) {
     const ok = [];
     const proposal = isProposal(revs);
     const target = proposal ? (get(first.entry, "link") || "").replace(/^refer-/, "") : "";
-    const ownerRejected = proposal && revs.some(L => L.signer === ownerId && get(L.entry, "decision") === "rejected");
+    const ownerRejected = proposal && revs.some(L => isOwnerAt(L.signer, L.entry.rev) && get(L.entry, "decision") === "rejected");
     for (const L of revs) {
-      const role = roleOf(L.signer), removal = has(L.entry, "removed");
+      const role = roleOf(L.signer, L.entry.rev), removal = has(L.entry, "removed");
       if (proposal) {
         const d = get(L.entry, "decision") || "";
-        if (L.signer === author && L.signer !== ownerId) { if (d !== "open") { L.valid = false; L.reason = "proposal decided by its author"; continue; } }
-        else if (L.signer === ownerId) { /* the owner decides every proposal */ }
+        const atOwner = isOwnerAt(L.signer, L.entry.rev);
+        if (L.signer === author && !atOwner) { if (d !== "open") { L.valid = false; L.reason = "proposal decided by its author"; continue; } }
+        else if (atOwner) { /* the owner decides every proposal */ }
         else if (L.signer === authors.get(target)) {
           if (d !== "accepted" && d !== "rejected") { L.valid = false; L.reason = "proposal changed by another"; continue; }
           if (d === "accepted" && ownerRejected) { L.valid = false; L.reason = "rejected by the owner"; continue; }
@@ -3039,7 +3139,7 @@ async function readV4(stored, ctx) {
       memo.set(L, v);
       return v;
     };
-    const rank = L => L.signer === ownerId ? 0 : L.signer === author ? 1 : 2;
+    const rank = L => isOwnerAt(L.signer, L.entry.rev) ? 0 : L.signer === author ? 1 : 2;
     // A revision counts unless another names it as predecessor (it was seen and replaced).
     const replaced = new Set(ok.map(L => get(L.entry, "base")).filter(Boolean));
     const heads = ok.filter(L => !replaced.has(L.entry.rev));
@@ -3158,7 +3258,9 @@ async function compactV4(r, opt) {
     if (x.changedBy) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
     const e = x.entry, decided = has(e, "decision") && ["accepted", "rejected"].includes(get(e, "decision")) && has(e, "done");
     const stale = has(e, "done") && get(e, "done") < (has(e, "moved") ? opt.movedCut : opt.cutoff) && !x.changedBy;
-    for (const L of revs) if (mayTouch(L) && (decided || stale || !stay.has(L))) keep.delete(L);
+    // Lines that make up the chain of owners, members and deputies stay all (stage 7): the
+    // reader replays them in order, and an older Deputy: line can be what made a claim valid.
+    for (const L of revs) if (mayTouch(L) && !isGovLine(L.line) && (decided || stale || !stay.has(L))) keep.delete(L);
   }
   for (const L of r.lines) {
     if (L.kind === "raw" && opt.discardRaw && opt.discardRaw.has(L.stored.trim())) keep.delete(L);
@@ -4075,7 +4177,7 @@ async function compactV4Now(force) {
   if (r.lines.length !== stored.length || !r.owner) return false;
   const cutoff = addDays(t0, -(Number(S.cfg.retention) || 90)), movedCut = addDays(t0, -MOVED_KEEP_DAYS);
   const out = await compactV4(r, {
-    owner: k.level === "owner", cutoff, movedCut, epoch: k.epoch, discardRaw: discardedRaw(CUR), trace: m => log(jl(CUR) + ": " + m),
+    owner: ownsV4(CUR), cutoff, movedCut, epoch: k.epoch, discardRaw: discardedRaw(CUR), trace: m => log(jl(CUR) + ": " + m),
     write: async (text, id) => encryptLine(text + " #id-" + id + " #rev-" + snow()),
   });
   S.lastCompact = t0;
@@ -4352,7 +4454,7 @@ function isKeyLine(l) { const e = parse(l); return !!(e && KEY_RE.test(e.text));
 // Lines bound to the account a journal belongs to (architecture 8.6, 8.11e): its identity and
 // version, key lines, upgrade pointers and handover lines. A plain-text export leaves them
 // out; brought into another journal by import or the text view, they are dropped.
-const ACCOUNT_LINE_RE = /^Journal (id|version|upgraded|upgraded for allies|handover|handed over):/;
+const ACCOUNT_LINE_RE = /^(Journal (id|version|upgraded|upgraded for allies|handover|handed over)|Account setting):/;
 function accountBound(l) { const e = parse(l); return !!e && (KEY_RE.test(e.text) || ACCOUNT_LINE_RE.test(e.text)); }
 function visibleWc(j) { return withJ(j, () => S.wc.split("\n").filter(l => !isKeyLine(l)).join("\n")); }
 // Open key lines of the default journal by journal id.
@@ -7686,6 +7788,7 @@ function prepSettings() { withJ("", () => {
   $("connTest").classList.add("hidden");
   fillWordSelects();
   renderLogRow();
+  $("cfgSeen").checked = seenOn(); $("seenMsg").classList.toggle("hidden", seenOn());
   renderHdrColor();
   renderDateFmt();
   $("cfgCompact").checked = document.documentElement.classList.contains("compact");
@@ -7763,6 +7866,7 @@ function applyBrand() {
 applyBrand();
 // The log cannot be switched off while the experiment is on: it records the experiment.
 // Nothing is ever written while the log is off.
+$("cfgSeen").onchange = () => { setSeen($("cfgSeen").checked); $("seenMsg").classList.toggle("hidden", $("cfgSeen").checked); };
 $("cfgLog").onchange = () => {
   if ($("cfgLog").checked) { LS.setItem("agenda.logOn", "1"); log("log started; " + appInfo()); }
   else if (fuOn()) { $("cfgLog").checked = true; $("logMsg").textContent = "The experiment above records into the log. Switch the experiment off first."; $("logMsg").classList.remove("hidden"); return; }
@@ -8872,12 +8976,13 @@ function openJournal(j) {
   $("jV4Row").classList.toggle("hidden", adding || gone || !j || !keys || keys.v !== KEY_V3 || keys.level !== "owner" || codeKind(withJ(j, () => S.phrase) || "") !== "phrase" || S.cfg.mode === "local" || hiddenJournal(j));
   // A journal of version 4: its owner hands out codes of version 4 (ally edit, ally contribute,
   // guest; stage 4); members pass on none. No handover and no projections yet.
-  const v4own = v4 && keys.level === "owner";
+  const v4own = v4 && ownsV4(j);
   for (const id of ["jShowAlly", "jShowGuest"]) if (v4) $(id).classList.toggle("hidden", !v4own);
   $("jShowAllyC").classList.toggle("hidden", !v4own);
   $("jShowAlly").textContent = v4 ? "Ally code (edit)" : "Ally code";
   if (v4own) renderJoinsV4(j); else $("jJoins").classList.add("hidden");
   if (v4) renderRawV4(j); else $("jRaw").classList.add("hidden");
+  if (v4) renderDeputyV4(j); else $("jDeputy").classList.add("hidden");
   if (v4) { $("jHandRow").classList.add("hidden"); $("jProjRow").classList.add("hidden"); $("jDefaultRow").classList.add("hidden"); $("jSrvAdd").classList.add("hidden"); }
   $("jCodeRow").classList.toggle("hidden", adding || gone || keys.level !== "guest");
   $("jCodeLabel").textContent = "Ally code or phrase of this journal";
@@ -9552,8 +9657,11 @@ const refusedJoins = j => new Set(JSON.parse(withJ(j, () => LS.getItem(K("refuse
 async function ownerBoxPub(k) { return publicOf("X25519", unb64(k.box)); }
 async function memberCodeFor(j, role) {
   const k = withJ(j, () => S.keys);
-  if (!k || k.v !== 4 || k.level !== "owner") throw new Error("only the owner hands out codes of this journal");
-  return memberCodeOf({ role, id: j, f: k.f, epoch: k.epoch, r: k.r, ownerId: k.me, ownerSign: unb64(k.owner), ownerBox: await ownerBoxPub(k), jid: k.jid });
+  if (!k || k.v !== 4 || !ownsV4(j)) throw new Error("only the owner hands out codes of this journal");
+  // The code names the founding owner (its key reads the journal) and the box of the present
+  // owner, who opens the request (stage 7).
+  const r = v4Read.get(j);
+  return memberCodeOf({ role, id: j, f: k.f, epoch: k.epoch, r: k.r, ownerId: (r && r.founder) || k.ownerId || k.me, ownerSign: unb64(k.owner), ownerBox: await ownerBoxPub(k), jid: k.jid });
 }
 // The keys of a member from its code with its own secrets; before admission it has no
 // content key and only reads (level "pending").
@@ -9619,15 +9727,10 @@ async function afterV4Read(j) {
       return;
     }
     dropOldPlacesV4(j).catch(err => log(jl(j) + ": " + err.message));
-    proposalNotice(j, r, k);
-    const refused = refusedJoins(j);
-    const open = r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me);
-    if (open.length) addNotice(open.length + (open.length === 1 ? " request" : " requests") + " to join the journal " + journalName(j) + ": see Settings → Journals.", "join4:" + j);
-    else dropNotice("join4:" + j);
-    if ($("dlgJournal").open && jEditing === j) renderJoinsV4(j);
+    afterV4Common(j, r, k);
     return;
   }
-  proposalNotice(j, r, k);
+  afterV4Common(j, r, k);
   const mine = r.keysFound.filter(x => x.member === k.me);
   const ks = { ...k.ks };
   for (const x of mine) ks[x.epoch] = b64(x.K);
@@ -9664,15 +9767,34 @@ async function afterV4Read(j) {
   if (moved || opened) scheduleSync();
   render();
 }
+// What every member's device does after a read (stage 7): the notices of the present owner,
+// the days with a reachable target, its own Seen: line, the offer to take over.
+function afterV4Common(j, r, k) {
+  proposalNotice(j, r, k);
+  const refused = refusedJoins(j);
+  const open = ownsV4(j) ? r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me) : [];
+  if (open.length) addNotice(open.length + (open.length === 1 ? " request" : " requests") + " to join the journal " + journalName(j) + ": see Settings → Journals.", "join4:" + j);
+  else dropNotice("join4:" + j);
+  noteReachV4(j);
+  seenV4(j, r, k).catch(err => log(jl(j) + ": " + err.message));
+  const c = claimableV4(j);
+  if (c === "absent") addNotice("The owner of the journal " + journalName(j) + " has given no sign of life since " + new Date(Math.max(r.signOfLife.owner || 0, r.signOfLife.deputy || 0)).toISOString().slice(0, 10) + ". You may take it over: see Settings → Journals.", "claim4:" + j);
+  else dropNotice("claim4:" + j);
+  if ($("dlgJournal").open && jEditing === j) { renderJoinsV4(j); renderDeputyV4(j); }
+}
 // The rights of the writer of journal CUR for a line (plan 009, 4): owner-only meta lines
 // for the owner; tags, facets and sets for the owner and allies who may edit; an ally who
 // may contribute adds entries and changes its own. "" if the line may be written.
 function v4Refused(l) {
   const k = S.keys;
-  if (!k || k.v !== 4 || k.level === "owner") return "";
+  if (!k || k.v !== 4 || ownsV4(CUR)) return "";
   const e = parse(l), text = e ? e.text : l;
+  // A claim or reclaim names its writer; the readers decide whether it is valid (stage 7).
+  const om = OWNER_RE.exec(text);
+  if (om && om[1] === k.me) return "";
   if (OWNER_META_RE.test(text)) return "Only the owner of the journal " + journalName(CUR) + " may write this.";
-  if (k.attr === "edit") return "";
+  // A former owner keeps the rights of an ally with edit while it may reclaim (009, 9b).
+  if (k.attr === "edit" || k.level === "owner") return "";
   if (EDIT_META_RE.test(text)) return "In the journal " + journalName(CUR) + " you may add entries and change your own, not tags, facets or sets.";
   const r = v4Read.get(CUR), x = e && e.id && r && r.entries.get(e.id);
   if (x && x.author && x.author !== k.me && !isProposalEntry(x.entry)) return "In the journal " + journalName(CUR) + " you may change only your own entries.";
@@ -9690,7 +9812,7 @@ const isProposalEntry = e => !!e && has(e, "decision") && /^refer-/.test(get(e, 
 // entry; null if the line is not such a change.
 function v4ProposalOf(l) {
   const k = S.keys;
-  if (!k || k.v !== 4 || k.level === "owner" || k.attr !== "contribute") return null;
+  if (!k || k.v !== 4 || ownsV4(CUR) || k.attr !== "contribute") return null;
   const e = parse(l), r = v4Read.get(CUR), x = e && e.id && r && r.entries.get(e.id);
   if (!x || !x.author || x.author === k.me || isProposalEntry(x.entry) || isMeta(e)) return null;
   const tags = e.tags.filter(t => !["base", "seq", "link", "decision"].includes(t.dim));
@@ -9706,7 +9828,7 @@ function proposalsOn(j, id) {
   const out = [];
   for (const x of r.entries.values()) {
     if (!isProposalEntry(x.entry) || get(x.entry, "link") !== "refer-" + id || get(x.entry, "decision") !== "open" || has(x.entry, "done")) continue;
-    const mine = x.author === k.me, owner = k.level === "owner", author = target && target.author === k.me;
+    const mine = x.author === k.me, owner = ownsV4(j), author = target && target.author === k.me;
     if (mine || owner || author) out.push({ x, mine, decide: owner || author });
   }
   return out;
@@ -9747,7 +9869,7 @@ function proposalsHtml(j, e) {
   const ps = proposalsOn(j, e.id);
   // The owner may take back an acceptance by the author of the entry (009, 5a).
   const r = v4Read.get(j), k = withJ(j, () => S.keys);
-  const undo = r && k && k.v === 4 && k.level === "owner" ? [...r.entries.values()].filter(x => isProposalEntry(x.entry) && get(x.entry, "link") === "refer-" + e.id && get(x.entry, "decision") === "accepted" && x.signer !== k.me) : [];
+  const undo = r && k && k.v === 4 && ownsV4(j) ? [...r.entries.values()].filter(x => isProposalEntry(x.entry) && get(x.entry, "link") === "refer-" + e.id && get(x.entry, "decision") === "accepted" && x.signer !== k.me) : [];
   if (!ps.length && !undo.length) return "";
   const undoHtml = undo.map(x => `<div class="proposal"><span class="ptext"><span class="dl">accepted by ${esc(memberName(j, x.signer))}:</span> ${esc(x.entry.text)}</span><span class="btnrow"><button type="button" class="ghost" data-pundo="${esc(j)}|${esc(x.entry.id)}">Undo</button></span></div>`).join("");
   return `<div class="proposals">` + undoHtml + ps.map(({ x, mine, decide }) => `<div class="proposal"><span class="ptext"><span class="dl">${mine ? "your proposal" : "proposed by " + esc(memberName(j, x.author))}:</span> ${esc(x.entry.text)}</span>${decide ? `<span class="btnrow"><button type="button" class="sec" data-paccept="${esc(j)}|${esc(x.entry.id)}">Accept</button><button type="button" class="ghost" data-preject="${esc(j)}|${esc(x.entry.id)}">Reject</button></span>` : ""}</div>`).join("") + `</div>`;
@@ -9772,7 +9894,7 @@ function changedByV4(j, e) {
 }
 function restoreHtml(j, e) {
   const r = v4Read.get(j), k = withJ(j, () => S.keys), x = r && e && e.id && r.entries.get(e.id);
-  if (!x || !x.changedBy || !k || k.v !== 4 || !(k.level === "owner" || x.author === k.me) || isProposalEntry(x.entry)) return "";
+  if (!x || !x.changedBy || !k || k.v !== 4 || !(ownsV4(j) || x.author === k.me) || isProposalEntry(x.entry)) return "";
   const own = r.lines.filter(L => L.valid && L.entry && L.entry.id === e.id && L.signer === x.author).map(L => L.entry).sort((a, b) => a.rev < b.rev ? 1 : -1)[0];
   if (!own) return "";
   return `<div class="proposals"><div class="proposal"><span class="ptext"><span class="dl">version of ${esc(x.author === k.me ? "you" : memberName(j, x.author))}:</span> ${esc(own.text)}</span><span class="btnrow"><button type="button" class="ghost" data-prestore="${esc(j)}|${esc(e.id)}|${esc(own.rev)}">Restore</button></span></div></div>`;
@@ -9818,7 +9940,7 @@ function proposalNotice(j, r, k) {
   for (const x of r.entries.values()) {
     if (!isProposalEntry(x.entry) || get(x.entry, "decision") !== "open" || has(x.entry, "done")) continue;
     const t = r.entries.get(get(x.entry, "link").replace(/^refer-/, ""));
-    if (k.level === "owner" || (t && t.author === k.me)) n++;
+    if (ownsV4(j) || (t && t.author === k.me)) n++;
   }
   if (n) addNotice(n + (n === 1 ? " proposal awaits" : " proposals await") + " your decision in the journal " + journalName(j) + "; it is shown at its entry.", "prop4:" + j);
   else dropNotice("prop4:" + j);
@@ -9831,13 +9953,17 @@ function proposalNotice(j, r, k) {
 // the read token for a guest.
 async function admitV4(j, joinId) {
   const r = v4Read.get(j), k = withJ(j, () => S.keys), jn = r && r.joins.find(x => x.id === joinId);
-  if (!jn || !k || k.level !== "owner") throw new Error("the request is not there any more");
-  const P = (await deriveKeysV4(withJ(j, () => S.phrase))).P;
+  if (!jn || !k || !ownsV4(j)) throw new Error("the request is not there any more");
+  // The write token of each epoch: the founding owner computes it from P; an owner who took
+  // over has it from its own Key: lines (stage 7).
+  const P = k.level === "owner" ? (await deriveKeysV4(withJ(j, () => S.phrase))).P : null;
+  const wOf = async ep => P ? placeW(P, ep) : unb64u((r.keysFound.find(x => x.member === k.me && x.epoch === ep) || {}).place || "");
   const name = jn.name.replace(/"/g, "");
   const line = jn.role === "guest" ? `Member: guest ${jn.id} x25519:${b64u(jn.box)} "${name}"` : `Member: ally ${jn.id} ${jn.role === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(jn.sign)} x25519:${b64u(jn.box)} "${name}"`;
   const sealed = [];
   for (const [ep, K] of Object.entries(k.ks)) {
-    const W = await placeW(P, Number(ep));
+    const W = await wOf(Number(ep));
+    if (!W.length) throw new Error("the place of epoch " + ep + " is not known on this device");
     const tok = jn.role === "guest" ? unhex((await placeOf(W, k.f)).r) : W;
     sealed.push(await sealV4Line(jn.box, unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${jn.id} ${ep} ${b64u(unb64(K))} ${b64u(tok)}`));
   }
@@ -9862,12 +9988,14 @@ async function placeFetch(pl, path, init = {}) {
 // owner leaves the new Key: lines as a signpost; it deletes the old place ten days later.
 async function removeMemberV4(j, memberId) {
   const k = withJ(j, () => S.keys), phrase = withJ(j, () => S.phrase);
-  if (!k || k.v !== 4 || k.level !== "owner") throw new Error("only the owner removes members");
+  if (!k || k.v !== 4 || !ownsV4(j)) throw new Error("only the owner removes members");
+  if (k.level !== "owner") throw new Error("an owner who took over cannot remove members yet; this follows in a later version");
   if (withJ(j, () => S.outbox.length)) throw new Error("changes of this journal are not sent yet; try again when online");
   if (mirrorServers(j).length) throw new Error("removing members of a journal with further servers follows later");
   await syncJournalNow(j);
   const r = v4Read.get(j);
   if (!r || !r.members.has(memberId) || r.removed.has(memberId)) throw new Error("not a member of this journal");
+  if ((r.formers || []).some(f => f.id === memberId)) throw new Error("a former owner cannot be removed while it may take the journal back");
   const P = (await deriveKeysV4(phrase)).P, e2 = k.epoch + 1, K2 = crypto.getRandomValues(new Uint8Array(32));
   const W2 = await placeW(P, e2), pl2 = await placeOf(W2, k.f);
   const oldText = await withJAsync(j, () => backend().raw());
@@ -9936,14 +10064,15 @@ function refuseV4(j, joinId) {
 async function keyPrint(pub) { return hex((await sha256(pub)).slice(0, 8)).match(/..../g).join(" "); }
 async function renderJoinsV4(j) {
   const box = $("jJoins"), r = v4Read.get(j), k = withJ(j, () => S.keys);
-  if (!r || !k || k.v !== 4 || k.level !== "owner") { box.classList.add("hidden"); return; }
+  if (!r || !k || k.v !== 4 || !ownsV4(j)) { box.classList.add("hidden"); return; }
   const refused = refusedJoins(j);
   const open = r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me);
   const roleName = { "ally-edit": "ally, may edit", "ally-contribute": "ally, may contribute", guest: "guest, may read" };
   const rows = [];
   for (const x of open) rows.push(`<div class="joinreq" data-id="${x.id}"><span>${esc(x.name)} · ${roleName[x.role]} · key ${await keyPrint(x.sign)}</span><span class="btnrow"><button type="button" class="sec" data-admit="${x.id}">Admit</button><button type="button" class="ghost" data-refuse="${x.id}">Refuse</button></span></div>`);
   const members = [...r.members.values()].filter(m => !r.removed.has(m.id));
-  const mrows = members.map(m => `<div class="joinreq"><span>${esc(m.name)} · ${m.role === "ally" ? "ally, may " + m.attr : "guest, may read"}</span><span class="btnrow"><button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button></span></div>`);
+  const canRemove = id => k.level === "owner" && !(r.formers || []).some(f => f.id === id);
+  const mrows = members.map(m => `<div class="joinreq"><span>${esc(m.name)} · ${m.role === "ally" ? "ally, may " + m.attr : "guest, may read"}${r.deputy === m.id ? " · deputy" : ""}</span><span class="btnrow">${canRemove(m.id) ? `<button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button>` : ""}</span></div>`);
   box.innerHTML = (rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "")
     + (mrows.length ? `<label>Members</label>${mrows.join("")}<p class="hint">Removing moves the journal to a new place with a new key; the others follow at their next synchronisation. What the removed member has read stays with it.</p>` : "");
   box.classList.toggle("hidden", !rows.length && !mrows.length);
@@ -9951,9 +10080,146 @@ async function renderJoinsV4(j) {
 function membersTextV4(j) {
   const r = v4Read.get(j);
   if (!r) return "";
-  const names = [...r.members.values()].filter(m => !r.removed.has(m.id)).map(m => m.name + " (" + (m.role === "ally" ? "ally, " + m.attr : "guest") + ")");
-  return names.length ? names.join(", ") : "Only you.";
+  const k = withJ(j, () => S.keys) || {};
+  const names = [...r.members.values()].filter(m => !r.removed.has(m.id)).map(m => (m.id === k.me ? "you" : m.name) + " (" + (r.owner && r.owner.id === m.id ? "owner" : m.role === "ally" ? "ally, " + m.attr : "guest") + (r.deputy === m.id ? ", deputy" : "") + ")");
+  const own = r.owner && r.owner.id !== k.me && !r.members.has(r.owner.id) ? ["owner: " + (r.owner.name || "–")] : [];
+  const formers = (r.formers || []).map(f => (f.id === k.me ? "you" : f.name) + " (former owner, may reclaim until " + new Date(f.until).toISOString().slice(0, 10) + ")");
+  const all = own.concat(names, formers);
+  return all.length ? all.join(", ") : "Only you.";
 }
+// ---------------------------------------------------------------------------
+// Deputy, succession and signs of life (plan 009, 9a, 9b, 10; stage 7; open decisions 21).
+// Owner of a journal is whoever the newest valid Owner: line names; the words make the
+// founding owner, not the present one. The owner names one ally with edit as deputy, who
+// can take over at any time; after 60 days without a sign of life of owner and deputy any
+// ally with edit can. The former owner reclaims within 360 days. Devices of the owner and
+// the deputy write a Seen: line once a day, unless the account has switched it off.
+// ---------------------------------------------------------------------------
+function ownsV4(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!k || k.v !== 4) return false;
+  if (!r || !r.owner) return k.level === "owner";
+  return r.owner.id === k.me;
+}
+// The switch for the whole account (decided 2026-12-18): a line in the account's journal
+// list; without it, Seen: lines are written.
+const SEEN_OFF_RE = /^Account setting:\s+seen off\b/;
+function seenOn() {
+  return !withJ("", () => (S.wc || "").split("\n").some(l => { const e = parse(l); return !!e && !has(e, "done") && SEEN_OFF_RE.test(e.text); }));
+}
+function setSeen(on) {
+  withJ("", () => {
+    const lines = S.wc.split("\n");
+    if (on) S.wc = lines.map(l => { const e = parse(l); if (e && !has(e, "done") && SEEN_OFF_RE.test(e.text)) { addTag(e, "done", today()); return toLine(e); } return l; }).join("\n");
+    else if (seenOn()) S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Account setting: seen off #type-meta" + idRev();
+  });
+  log("seen " + (on ? "on" : "off") + " for the account");
+  scheduleSync();
+}
+// Days on which this device reached the journal (009, 9a, 1): the count of an absence pauses
+// while no target is reachable.
+function reachDaysV4(j) { try { return JSON.parse(withJ(j, () => LS.getItem(K("reach4"))) || "[]"); } catch { return []; } }
+function noteReachV4(j) {
+  const d = reachDaysV4(j), t0 = today();
+  if (d[d.length - 1] === t0) return;
+  d.push(t0);
+  withJ(j, () => LS.setItem(K("reach4"), JSON.stringify(d.slice(-400))));
+}
+// "deputy", "absent" or "" for this device's member.
+function claimableV4(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4 || !r.owner || ownsV4(j) || k.attr !== "edit" || k.level !== "ally") return "";
+  const m = r.members.get(k.me);
+  if (!m || m.role !== "ally" || m.attr !== "edit" || r.removed.has(k.me)) return "";
+  if (r.deputy === k.me) return "deputy";
+  const last = Math.max(r.signOfLife.owner || 0, r.signOfLife.deputy || 0);
+  if (Date.now() - last < ABSENCE_DAYS * DAY_MS) return "";
+  const since = new Date(last).toISOString().slice(0, 10);
+  return reachDaysV4(j).filter(d => d > since).length >= ABSENCE_DAYS ? "absent" : "";
+}
+// One Seen: entry per device and journal, changed at most once a day (open decisions 21).
+async function seenV4(j, r, k) {
+  if (!seenOn() || !(ownsV4(j) || r.deputy === k.me)) return;
+  const t0 = today();
+  if (withJ(j, () => LS.getItem(K("seen4day"))) === t0) return;
+  const h = await stockHash(r.lines.map(L => L.stored));
+  withJ(j, () => {
+    let id = LS.getItem(K("seen4id"));
+    if (!id) { id = snow(); LS.setItem(K("seen4id"), id); }
+    const line = `Seen: ${new Date().toISOString().slice(0, 19)}Z sha256:${h} #type-meta #id-${id} #rev-${snow()}`;
+    S.wc = S.wc.split("\n").filter(l => { const e = parse(l); return !(e && e.id === id); }).concat([line]).filter(l => l.trim()).join("\n");
+    LS.setItem(K("seen4day"), t0);
+  });
+  scheduleSync();
+}
+function addLineV4(j, line) {
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line; });
+  scheduleSync(); render();
+}
+function setDeputyV4(j, id) {
+  const r = v4Read.get(j);
+  if (!r || !ownsV4(j)) throw new Error("only the owner names a deputy");
+  if (id !== "none") { const m = r.members.get(id); if (!m || m.role !== "ally" || m.attr !== "edit" || r.removed.has(id)) throw new Error("only an ally who may edit can be deputy"); }
+  const cur = [...r.entries.values()].find(x => /^Deputy:/.test(x.entry.text));
+  addLineV4(j, `Deputy: ${id} #type-meta` + (cur ? ` #id-${cur.entry.id} #rev-${snow()}` : idRev()));
+  log(jl(j) + ": deputy " + id);
+}
+function resignDeputyV4(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || r.deputy !== k.me) throw new Error("you are not the deputy");
+  addLineV4(j, `Deputy resigned: ${k.me} #type-meta` + idRev());
+  log(jl(j) + ": deputyship given up");
+}
+// A claim, or the reclaim of a former owner: a new Owner: line naming its writer.
+async function claimV4(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4) throw new Error("not a journal of version 4");
+  const former = (r.formers || []).find(f => f.id === k.me);
+  if (!former && !claimableV4(j)) throw new Error("you cannot take this journal over");
+  const sign = await publicOf("Ed25519", unb64(k.sign)), box = await ownerBoxPub(k);
+  const name = (former ? former.name : (r.members.get(k.me) || {}).name || "").replace(/"/g, "");
+  addLineV4(j, `Owner: ${k.me} ed25519:${b64u(sign)} x25519:${b64u(box)} "${name}" #type-meta` + idRev());
+  log(jl(j) + ": " + (former ? "ownership reclaimed" : "ownership claimed"));
+}
+function waiveReclaimV4(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !(r.formers || []).some(f => f.id === k.me)) throw new Error("you have no right to reclaim");
+  addLineV4(j, `Reclaim waived: ${k.me} #type-meta` + idRev());
+  log(jl(j) + ": right to reclaim given up");
+}
+function renderDeputyV4(j) {
+  const box = $("jDeputy"), r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4 || !r.owner) { box.classList.add("hidden"); return; }
+  const day = t => t ? new Date(t).toISOString().slice(0, 10) : "–";
+  const parts = [];
+  const own = ownsV4(j), former = (r.formers || []).find(f => f.id === k.me), claim = claimableV4(j);
+  const life = `<p class="hint">Last sign of life of the owner: ${day(r.signOfLife.owner)}${r.deputy ? ", of the deputy: " + day(r.signOfLife.deputy) : ""}.</p>`;
+  if (own) {
+    const allies = [...r.members.values()].filter(m => m.role === "ally" && m.attr === "edit" && !r.removed.has(m.id));
+    const opts = [`<option value="none"${r.deputy ? "" : " selected"}>none</option>`].concat(allies.map(m => `<option value="${m.id}"${r.deputy === m.id ? " selected" : ""}>${esc(m.name)}</option>`));
+    parts.push(`<label for="jDeputySel">Deputy</label><div class="joinreq"><select id="jDeputySel"${allies.length ? "" : " disabled"}>${opts.join("")}</select><span class="btnrow"><button type="button" class="sec" data-deputy="1">Name</button></span></div><p class="hint">The deputy can take the journal over at any time, also while you are there; you can take it back within 360 days. Only an ally who may edit can be deputy.</p>`);
+  } else if (claim) {
+    parts.push(`<label>Ownership</label><div class="joinreq"><span>${claim === "deputy" ? "You are the deputy and may take the journal over." : "The owner has given no sign of life for 60 days; you may take the journal over."}</span><span class="btnrow"><button type="button" class="sec" data-claim="1">Take over</button>${claim === "deputy" ? `<button type="button" class="ghost" data-resign="1">Give up deputyship</button>` : ""}</span></div><p class="hint">Taking over makes you owner at once. The former owner keeps its access and can take the journal back within 360 days.</p>`);
+  } else if (former) {
+    parts.push(`<label>Ownership</label><div class="joinreq"><span>${esc(memberName(j, r.owner.id))} has taken the journal over. You may take it back until ${day(former.until)}.</span><span class="btnrow"><button type="button" class="sec" data-claim="1">Take back</button><button type="button" class="ghost" data-waive="1">Give up the right</button></span></div>`);
+  }
+  box.innerHTML = parts.join("") + (parts.length || r.deputy ? life : "");
+  box.classList.toggle("hidden", !parts.length && !r.deputy);
+}
+$("jDeputy").addEventListener("click", async ev => {
+  const j = jEditing, b = ev.target.closest("button");
+  if (!b) return;
+  if ((b.dataset.waive || b.dataset.claim) && b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tap again: " + b.textContent.toLowerCase(); return; }
+  try {
+    if (b.dataset.deputy) setDeputyV4(j, $("jDeputySel").value);
+    else if (b.dataset.resign) resignDeputyV4(j);
+    else if (b.dataset.claim) await claimV4(j);
+    else if (b.dataset.waive) waiveReclaimV4(j);
+    $("jMsg").textContent = "Written; it takes effect at the next synchronisation.";
+  } catch (err) { $("jMsg").textContent = err.message; }
+  await sync();
+  renderDeputyV4(j); showMembers(j);
+});
 // Going back from a journal of version 4 to the journal of version 3 it was moved from
 // (plan 009, 13, point 5): the old one is shown again, the new one leaves this account and
 // stays on the server. Returns the texts of entries written only in the new one.

@@ -667,6 +667,20 @@ Only the owner moves, one journal at a time, in the dialog of that journal (Sett
 - **Found on the way:** a revision made from the current entry carried its `#seq` and `#base`; every reader refused the second line with that sequence number. `encryptLineV4` now always gives a line its own. A journal of version 4 no longer gets a second `Journal id:` line from `ensureJournalId`.
 - **Tests:** e2e `53-compact-v4`; `clients/core/test/v4.test.mjs`.
 
+### 8.3g Deputy, succession and signs of life in a journal of version 4 (stage 7a)
+
+Plan 009, 9a, 9b and 10; open decisions 21 (markus, 18 December 2026). Specification: ergonoi-common, `agents/agenda/handover/2026-12-18-acid-009-stage-7.md`.
+
+- **Lines** (journal lines, signed, `#type-meta`): `Deputy: <member-id>` or `Deputy: none` (owner; only an ally with *edit*); `Deputy resigned: <member-id>` (the deputy); `Owner: <id> ed25519:… x25519:… "<name>"` written by its own subject for a claim or a reclaim, each a new entry; `Reclaim waived: <member-id>` (a former owner); `Seen: <time> sha256:<stock hash>`, one entry per device, revised at most once a day.
+- **Owner as a role:** `readV4` replays `Owner:`, `Member:`, `Member removed:`, `Deputy:`, `Deputy resigned:` and `Reclaim waived:` in the order of their revisions. Owner is whoever the newest valid `Owner:` line names; every check that needs the owner asks who was owner at the revision of the line (`ownerAt`). The founding owner's line is signed with the anchor key, as before.
+- **Claim:** by the deputy at any time; by any ally with *edit* if the newest sign of life of the owner and of the deputy lies at least 60 days before the claim. **Sign of life** (decided 18 December 2026): every line the owner or the deputy signed, entries created, changed or removed and `Seen:` lines, by the time of its revision. A claim dated more than a day ahead of the reader's clock is not counted. The client offers the claim only after 60 days on which it reached the journal itself (`reach4`, 9a: the count pauses during an outage).
+- **Former owner:** keeps the rights of an ally with *edit* and its access, cannot be removed, and reclaims with its own `Owner:` line within 360 days unless it waived; the claimant then becomes deputy again.
+- **An owner who took over** hands out codes (they name the founding owner, whose key reads the journal, and the box of the present owner, who opens the request), admits with the write tokens from its own `Key:` lines, decides proposals, writes owner lines and compacts as owner. A future member admitted by it reads the journal once more with the key its `Key:` line brings, and counts that line only if the chain of owners then names its signer. Removing members, which needs a new epoch at a new place, is left to stage 7b.
+- **`Seen:`** only from devices of the owner and the deputy, on by default; one switch for the whole account (Settings → Account, *Be seen*), kept as `Account setting: seen off` in the account's journal list. Switching off writes nothing into the journals; the client says what follows for succession.
+- **Compaction** keeps every line of the chain (`isGovLine`): an older `Deputy:` line can be what made a claim valid.
+- **Not yet:** marking owner lines dated back into a finished tenure (the stock hash of a `Seen:` line confirms a whole state, not single lines; this needs the local history of a device and comes with 7b).
+- **Tests:** `clients/core/test/v4-deputy.test.mjs`; e2e `54-deputy-v4`.
+
 ### 8.4 Service interface
 
 The account is identified by what a request proves; the service stores nothing for this beyond the file. Journals of version 2, 3 and 4 are accepted side by side, so that they can be upgraded (8.11h); they differ only in the label with which the service derives `R` from `W`:
