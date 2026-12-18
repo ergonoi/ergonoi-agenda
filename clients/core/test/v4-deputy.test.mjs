@@ -125,3 +125,22 @@ test("compaction keeps every line of the chain of owners and deputies", async ()
   assert.equal(c.stored.length, lines.length);
   assert.equal(r2.owner.id, EDIT); assert.equal(r2.deputy, EDIT2);
 });
+
+test("an owner line dated back into a finished tenure, after the right to reclaim ended, counts only on a device that did not know the journal before (7b)", async () => {
+  const { p, W, ownerLine, lines, read } = await setup();
+  lines.push(await W("owner", `Deputy: ${EDIT} #type-meta #id-${at(1)} #rev-${at(1)}`));
+  lines.push(await ownerLine("edit", 2));
+  lines.push(await W("owner", `Reclaim waived: ${OWNER} #type-meta #id-${at(3)} #rev-${at(3)}`));
+  const known = new Set(lines.map(C.lineFingerprint));
+  const late = await W("owner", `Member: ally ${CONTRIB} edit ed25519:${b64u(p.contrib.sign.pub)} x25519:${b64u(p.contrib.box.pub)} "Contrib" #type-meta #id-${at(1)} #rev-${at(1)}`);
+  const all = lines.concat([late]);
+  const ctx = { journalId: J, ownerSignPub: p.owner.sign.pub, keys: new Map([[1, K1]]), now: NOW };
+  const fresh = await C.readV4(all, ctx);
+  assert.equal(fresh.members.get(CONTRIB).attr, "edit", "a device that sees the journal for the first time cannot tell");
+  const r = await C.readV4(all, { ...ctx, known });
+  assert.deepEqual(r.datedBack, [late]);
+  assert.equal(r.members.get(CONTRIB).attr, "contribute");
+  assert.equal(reasonOf(r, /"Contrib"/) , "dated back");
+  const r2 = await C.readV4(all, { ...ctx, known: new Set(all.map(C.lineFingerprint)) });
+  assert.equal(r2.datedBack, undefined, "known lines are not marked");
+});

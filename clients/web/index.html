@@ -2864,6 +2864,8 @@ const RECLAIM_WAIVED_RE = /^Reclaim waived:\s+([0-9a-f]{16})\b/;
 const SEEN_RE = /^Seen:\s+(\S+)\s+sha256:([0-9a-f]{64})/;
 const DAY_MS = 86400000, ABSENCE_DAYS = 60, RECLAIM_DAYS = 360;
 const revMs = rev => { try { return Number((BigInt(rev) >> 22n) + EPOCH); } catch { return 0; } };
+// A short fingerprint of a stored line: its last 16 characters, from the authentication tag.
+const lineFingerprint = stored => stored.trim().slice(-16);
 const isGovLine = l => [OWNER_RE, MEMBER_RE, MEMBER_REMOVED_RE, DEPUTY_RE, DEPUTY_RESIGNED_RE, RECLAIM_WAIVED_RE].some(re => re.test(l || ""));
 const REMOVED_LINE_RE = /^#removed-(\d{4}-\d{2}-\d{2})((?:\s+#[a-z]+-[0-9a-z-]+)*)$/;
 
@@ -2963,6 +2965,7 @@ async function readV4(stored, ctx) {
   };
   for (const L of gov) {
     const rv = revOf(L);
+    if (ctx.exclude && ctx.exclude.has(L.stored)) { L.reason = "dated back"; continue; }
     let m;
     if ((m = OWNER_RE.exec(L.line))) {
       if (m[1] !== L.signer) { L.reason = "owner line of another"; continue; }
@@ -3034,7 +3037,7 @@ async function readV4(stored, ctx) {
   out.owner = owner || (ctx.ownerId ? { id: ctx.ownerId, sign: ctx.ownerSignPub, box: null, name: "", rev: "" } : null);
   out.founder = tenures.length ? tenures[0].id : null;
   out.deputy = deputy && isEditAlly(deputy.id) ? deputy.id : null;
-  out.formers = [...formers.values()].map(f => ({ id: f.id, name: f.name, until: revMs(f.claimRev) + RECLAIM_DAYS * DAY_MS, waived: f.waived }))
+  out.formers = [...formers.values()].map(f => ({ id: f.id, name: f.name, sign: f.sign, box: f.box, until: revMs(f.claimRev) + RECLAIM_DAYS * DAY_MS, waived: f.waived }))
     .filter(f => !f.waived && f.until >= now);
   out.signOfLife = {};
   if (out.owner && out.owner.sign) out.signOfLife.owner = await lastSign(out.owner.id, out.owner.sign, "9999999999999999999");
@@ -3050,6 +3053,23 @@ async function readV4(stored, ctx) {
     return m ? (m.role === "ally" ? m.attr : "guest") : "";
   };
   const isOwnerAt = (id, rev) => { const t = ownerAt(rev); return !!t && t.id === id; };
+  // Owner lines dated back (stage 7b): a line of a former owner whose right to reclaim has
+  // ended, dated into its own finished tenure, that this device did not know at its previous
+  // read. Before the end of the right the former owner could simply reclaim; afterwards such a
+  // line would give it back what it has lost. Only a device that knows the journal from
+  // before can tell (ctx.known: fingerprints of the stored lines it had read).
+  if (ctx.known && !ctx.exclude) {
+    const back = new Set();
+    for (const L of gov) {
+      if (!L.valid || !L.entry || ctx.known.has(lineFingerprint(L.stored))) continue;
+      const i = tenures.findIndex((t, n) => t.id === L.signer && t.from <= L.entry.rev && (!tenures[n + 1] || L.entry.rev < tenures[n + 1].from));
+      if (i < 0 || i === tenures.length - 1) continue;
+      if (out.owner && out.owner.id === L.signer) continue;
+      if (liveFormer(L.signer)) continue;
+      back.add(L.stored);
+    }
+    if (back.size) { const again = await readV4(stored, { ...ctx, exclude: back }); again.datedBack = [...back]; return again; }
+  }
   // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change.
   const unconfirmed = new Set();
   for (const { epoch, stock } of out.removed.values()) {
@@ -3560,8 +3580,14 @@ async function encryptLineV4(text) {
 async function decryptFileV4(text) {
   const k = S.keys, j = CUR;
   const keys = new Map(Object.entries(k.ks || {}).map(([ep, K]) => [Number(ep), unb64(K)]));
-  const r = await readV4(text.split("\n"), { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null });
+  // The lines this device had read before (stage 7b): owner lines dated back show up as new.
+  let known = null;
+  try { const kn = LS.getItem(K("known4")); if (kn) known = new Set(JSON.parse(kn)); } catch { known = null; }
+  const stored = text.split("\n");
+  const r = await readV4(stored, { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null, known });
   v4Read.set(j, r);
+  try { LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint))); } catch { /* storage full: no detection next time */ }
+  if (r.datedBack) { log(jl(j) + ": " + r.datedBack.length + " owner line(s) dated back, not counted"); addNotice("The journal " + journalName(j) + " contains " + r.datedBack.length + (r.datedBack.length === 1 ? " line" : " lines") + " of a former owner dated back to before its ownership ended. They are not counted on this device.", "back4:" + j); }
   setTimeout(() => afterV4Read(j).catch(err => log(jl(j) + ": " + err.message)), 0);
   const last = new Map(), plain = [];
   for (const [id, x] of r.entries) { last.set(id, x.entry.rev); if (!x.removed) plain.push(x.line); }
@@ -9635,8 +9661,10 @@ async function adoptV4(id, phrase) {
     if (rr.owner && rr.keysFound.some(x => x.epoch === ep && b64(x.K) === b64(K))) { for (const x of rr.keysFound) ks[x.epoch] = b64(x.K); jid = cand; r = rr; }
   }
   if (!r || !r.owner || !Object.keys(ks).length) throw new Error("its owner lines do not open with these words");
-  const epoch = Math.max(...Object.keys(ks).map(Number));
-  const keys = { ...base, jid, me: r.owner.id, epoch, ks, enc: ks[epoch], w: found.pl.w, r: found.pl.r, rh: found.pl.rh, acct: found.pl.acct };
+  // The epoch of the place found; if an owner who took over has opened later epochs at random
+  // places (stage 7b), the Key: lines there lead on at the first read.
+  const epoch = ks[found.e] ? found.e : Math.max(...Object.keys(ks).map(Number));
+  const keys = { ...base, jid, me: r.founder || r.owner.id, epoch, ks, enc: ks[epoch], w: found.pl.w, r: found.pl.r, rh: found.pl.rh, acct: found.pl.acct };
   saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
   freshJournal(id, keys, normCode(phrase));
   markFollowed(id);
@@ -9989,15 +10017,20 @@ async function placeFetch(pl, path, init = {}) {
 async function removeMemberV4(j, memberId) {
   const k = withJ(j, () => S.keys), phrase = withJ(j, () => S.phrase);
   if (!k || k.v !== 4 || !ownsV4(j)) throw new Error("only the owner removes members");
-  if (k.level !== "owner") throw new Error("an owner who took over cannot remove members yet; this follows in a later version");
   if (withJ(j, () => S.outbox.length)) throw new Error("changes of this journal are not sent yet; try again when online");
   if (mirrorServers(j).length) throw new Error("removing members of a journal with further servers follows later");
   await syncJournalNow(j);
   const r = v4Read.get(j);
   if (!r || !r.members.has(memberId) || r.removed.has(memberId)) throw new Error("not a member of this journal");
   if ((r.formers || []).some(f => f.id === memberId)) throw new Error("a former owner cannot be removed while it may take the journal back");
-  const P = (await deriveKeysV4(phrase)).P, e2 = k.epoch + 1, K2 = crypto.getRandomValues(new Uint8Array(32));
-  const W2 = await placeW(P, e2), pl2 = await placeOf(W2, k.f);
+  // The founding owner computes the place of every epoch from P; an owner who took over has
+  // the write tokens of earlier epochs from its own Key: lines and chooses the one of the new
+  // epoch at random (stage 7b; 009, 9b: every member follows the Key: lines).
+  const P = k.level === "owner" ? (await deriveKeysV4(phrase)).P : null;
+  const tokenOf = ep => (r.keysFound.find(x => x.member === k.me && x.epoch === Number(ep)) || {}).place;
+  const wOf = async ep => { const t = tokenOf(ep); if (t) return unb64u(t); if (P) return placeW(P, Number(ep)); throw new Error("the place of epoch " + ep + " is not known on this device"); };
+  const e2 = k.epoch + 1, K2 = crypto.getRandomValues(new Uint8Array(32));
+  const W2 = P ? await placeW(P, e2) : crypto.getRandomValues(new Uint8Array(32)), pl2 = await placeOf(W2, k.f);
   const oldText = await withJAsync(j, () => backend().raw());
   const stock = oldText.split("\n").filter(l => l.trim()).filter(l => { try { const n = unb64(l.trim()).length; return n >= NONCE + GCM_TAG + PAD && (n - NONCE - GCM_TAG) % PAD === 0; } catch { return false; } });
   const hash = await stockHash(stock);
@@ -10006,12 +10039,14 @@ async function removeMemberV4(j, memberId) {
   const keyLinesFor = async (id, box, guest, epochs) => {
     const out = [];
     for (const ep of epochs) {
-      const W = await placeW(P, Number(ep)), tok = guest ? unhex((await placeOf(W, k.f)).r) : W;
+      const W = Number(ep) === e2 ? W2 : await wOf(ep), tok = guest ? unhex((await placeOf(W, k.f)).r) : W;
       out.push(await sealV4Line(box, unb64(k.sign), k.me, e2, k.jid, `Key: ${id} ${ep} ${b64u(unb64(ks[ep]))} ${b64u(tok)}`));
     }
     return out;
   };
-  const stay = [...r.members.values()].filter(m => m.id !== memberId && !r.removed.has(m.id));
+  // Every remaining member, and a former owner while it may reclaim: it keeps its access (9b).
+  const stay = [...r.members.values()].filter(m => m.id !== memberId && m.id !== k.me && !r.removed.has(m.id));
+  for (const f of r.formers || []) if (f.id !== k.me && !stay.some(m => m.id === f.id)) stay.push({ id: f.id, box: f.box, role: "ally" });
   const all = Object.keys(ks);
   const fresh = [
     await sign(`Member removed: ${memberId} epoch ${e2} stock sha256:${hash} #type-meta` + idRev()),
@@ -10040,17 +10075,39 @@ async function dropOldPlacesV4(j, t0 = today()) {
   if (withJ(j, () => LS.getItem(K("drop4"))) === t0) return;
   withJ(j, () => LS.setItem(K("drop4"), t0));
   const P = (await deriveKeysV4(withJ(j, () => S.phrase))).P, done = [];
+  // The place of an epoch: from the owner's own Key: line, else from P. An epoch created by an
+  // owner who took over has a random place (stage 7b); then the newest place the words compute
+  // stays, so that a new device of the founding owner finds the journal from its words.
+  const tokenOf = e => (r.keysFound.find(x => x.member === k.me && x.epoch === e) || {}).place;
+  const wOf = async e => tokenOf(e) ? unb64u(tokenOf(e)) : placeW(P, e);
+  const fromWords = async e => b64u(await wOf(e)) === b64u(await placeW(P, e));
+  let keep = 0;
+  if (!(await fromWords(k.epoch))) for (let e = k.epoch - 1; e >= 1; e--) if (await fromWords(e)) { keep = e; break; }
+  // That place points straight to the present one, so that deleting the places in between
+  // does not break the way from the words to the journal.
+  if (keep && withJ(j, () => LS.getItem(K("post4"))) !== keep + ">" + k.epoch) {
+    const pk = await placeOf(await wOf(keep), k.f);
+    const line = await sealV4Line(await ownerBoxPub(k), unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${k.me} ${k.epoch} ${b64u(unb64(k.ks[k.epoch]))} ${b64u(await wOf(k.epoch))}`);
+    const res = await placeFetch({ ...pk, f: k.f }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: line + "\n" }).catch(() => null);
+    log(jl(j) + ": signpost from the place of epoch " + keep + " to epoch " + k.epoch + ", " + (res ? res.status : "-"));
+    if (!res || !res.ok) return done;
+    withJ(j, () => LS.setItem(K("post4"), keep + ">" + k.epoch));
+  }
+  const gone = new Set(JSON.parse(withJ(j, () => LS.getItem(K("gone4"))) || "[]"));
   for (const L of r.lines.filter(L => L.valid && L.entry && /^Member removed:/.test(L.entry.text))) {
     const ep = Number((/epoch\s+([0-9]+)/.exec(L.entry.text) || [])[1] || 0);
     if (!ep || dayDiff(snowTime(L.entry.rev).toISOString().slice(0, 10), t0) < 10) continue;
     for (let e = ep - 1; e >= 1; e--) {
-      const pl = await placeOf(await placeW(P, e), k.f);
+      if (e === keep || gone.has(e)) continue;
+      gone.add(e);
+      const pl = await placeOf(await wOf(e), k.f);
       const res = await placeFetch({ ...pl, d: k.d }, "/journal", { method: "DELETE" }).catch(() => null);
       if (res) log(jl(j) + ": place of epoch " + e + " deleted, " + res.status);
       done.push(e + ":" + (res ? res.status : "-"));
-      if (!res || res.status === 404 || res.status === 410) break;
+      if (!res || !(res.ok || res.status === 404 || res.status === 410)) gone.delete(e);
     }
   }
+  withJ(j, () => LS.setItem(K("gone4"), JSON.stringify([...gone])));
   return done;
 }
 function refuseV4(j, joinId) {
@@ -10071,7 +10128,7 @@ async function renderJoinsV4(j) {
   const rows = [];
   for (const x of open) rows.push(`<div class="joinreq" data-id="${x.id}"><span>${esc(x.name)} · ${roleName[x.role]} · key ${await keyPrint(x.sign)}</span><span class="btnrow"><button type="button" class="sec" data-admit="${x.id}">Admit</button><button type="button" class="ghost" data-refuse="${x.id}">Refuse</button></span></div>`);
   const members = [...r.members.values()].filter(m => !r.removed.has(m.id));
-  const canRemove = id => k.level === "owner" && !(r.formers || []).some(f => f.id === id);
+  const canRemove = id => id !== k.me && !(r.formers || []).some(f => f.id === id);
   const mrows = members.map(m => `<div class="joinreq"><span>${esc(m.name)} · ${m.role === "ally" ? "ally, may " + m.attr : "guest, may read"}${r.deputy === m.id ? " · deputy" : ""}</span><span class="btnrow">${canRemove(m.id) ? `<button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button>` : ""}</span></div>`);
   box.innerHTML = (rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "")
     + (mrows.length ? `<label>Members</label>${mrows.join("")}<p class="hint">Removing moves the journal to a new place with a new key; the others follow at their next synchronisation. What the removed member has read stays with it.</p>` : "");

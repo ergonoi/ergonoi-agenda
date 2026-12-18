@@ -1208,6 +1208,8 @@ const RECLAIM_WAIVED_RE = /^Reclaim waived:\s+([0-9a-f]{16})\b/;
 const SEEN_RE = /^Seen:\s+(\S+)\s+sha256:([0-9a-f]{64})/;
 const DAY_MS = 86400000, ABSENCE_DAYS = 60, RECLAIM_DAYS = 360;
 const revMs = rev => { try { return Number((BigInt(rev) >> 22n) + EPOCH); } catch { return 0; } };
+// A short fingerprint of a stored line: its last 16 characters, from the authentication tag.
+const lineFingerprint = stored => stored.trim().slice(-16);
 const isGovLine = l => [OWNER_RE, MEMBER_RE, MEMBER_REMOVED_RE, DEPUTY_RE, DEPUTY_RESIGNED_RE, RECLAIM_WAIVED_RE].some(re => re.test(l || ""));
 const REMOVED_LINE_RE = /^#removed-(\d{4}-\d{2}-\d{2})((?:\s+#[a-z]+-[0-9a-z-]+)*)$/;
 
@@ -1307,6 +1309,7 @@ async function readV4(stored, ctx) {
   };
   for (const L of gov) {
     const rv = revOf(L);
+    if (ctx.exclude && ctx.exclude.has(L.stored)) { L.reason = "dated back"; continue; }
     let m;
     if ((m = OWNER_RE.exec(L.line))) {
       if (m[1] !== L.signer) { L.reason = "owner line of another"; continue; }
@@ -1378,7 +1381,7 @@ async function readV4(stored, ctx) {
   out.owner = owner || (ctx.ownerId ? { id: ctx.ownerId, sign: ctx.ownerSignPub, box: null, name: "", rev: "" } : null);
   out.founder = tenures.length ? tenures[0].id : null;
   out.deputy = deputy && isEditAlly(deputy.id) ? deputy.id : null;
-  out.formers = [...formers.values()].map(f => ({ id: f.id, name: f.name, until: revMs(f.claimRev) + RECLAIM_DAYS * DAY_MS, waived: f.waived }))
+  out.formers = [...formers.values()].map(f => ({ id: f.id, name: f.name, sign: f.sign, box: f.box, until: revMs(f.claimRev) + RECLAIM_DAYS * DAY_MS, waived: f.waived }))
     .filter(f => !f.waived && f.until >= now);
   out.signOfLife = {};
   if (out.owner && out.owner.sign) out.signOfLife.owner = await lastSign(out.owner.id, out.owner.sign, "9999999999999999999");
@@ -1394,6 +1397,23 @@ async function readV4(stored, ctx) {
     return m ? (m.role === "ally" ? m.attr : "guest") : "";
   };
   const isOwnerAt = (id, rev) => { const t = ownerAt(rev); return !!t && t.id === id; };
+  // Owner lines dated back (stage 7b): a line of a former owner whose right to reclaim has
+  // ended, dated into its own finished tenure, that this device did not know at its previous
+  // read. Before the end of the right the former owner could simply reclaim; afterwards such a
+  // line would give it back what it has lost. Only a device that knows the journal from
+  // before can tell (ctx.known: fingerprints of the stored lines it had read).
+  if (ctx.known && !ctx.exclude) {
+    const back = new Set();
+    for (const L of gov) {
+      if (!L.valid || !L.entry || ctx.known.has(lineFingerprint(L.stored))) continue;
+      const i = tenures.findIndex((t, n) => t.id === L.signer && t.from <= L.entry.rev && (!tenures[n + 1] || L.entry.rev < tenures[n + 1].from));
+      if (i < 0 || i === tenures.length - 1) continue;
+      if (out.owner && out.owner.id === L.signer) continue;
+      if (liveFormer(L.signer)) continue;
+      back.add(L.stored);
+    }
+    if (back.size) { const again = await readV4(stored, { ...ctx, exclude: back }); again.datedBack = [...back]; return again; }
+  }
   // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change.
   const unconfirmed = new Set();
   for (const { epoch, stock } of out.removed.values()) {
@@ -1641,7 +1661,7 @@ export {
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,
   addDays, addMonths, nextMonday, firstOfNextMonth, dayDiff, WD, nextOccurrence, shownDate, occurrences, recurrenceMode, recurrenceDoubt,
   journalNameOf, declaredFacetsOf, fixedFacetsOf, learnedRulesOf, sourceOf, botViolation, enforceBotRules,
-  SEEN_RE, revMs, DAY_MS, ABSENCE_DAYS, RECLAIM_DAYS, isGovLine,
+  SEEN_RE, lineFingerprint, revMs, DAY_MS, ABSENCE_DAYS, RECLAIM_DAYS, isGovLine,
   KEY_V4, deriveKeysV4, placeW, placeOf, placeOfR, compactV4, memberCodeOf, parseMemberCode, memberSecretOf, CODE4_ROLES, V4_JOURNAL_VERSION, V4_MIN_BLOCKS, parseV4, stockHash, writeV4Line, sealV4Line, readV4,
   LINE_CONTEXT, SEALED_CONTEXT, HPKE_AES128, HPKE_AES256, cryptoSupport, useCurves, newKeyPair, publicOf, signLine, splitSigned, verifySigned, deriveX25519, hpkeSealWith, hpkeSeal, hpkeOpen, isSealedSize, sealLine, openLine,
   bindingOf, kindOf, isMemo, isMeta, FAR_DATE, migrateLine, passesSilently, tzOffset, icsTime, parseICS, rruleToPattern, calHash, icsEventToLine, entriesToICS, patternToRRule,
