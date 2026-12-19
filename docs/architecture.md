@@ -745,9 +745,17 @@ Every browser keeps the same rotation of its own, once a day for each journal, a
 
 When a journal is deleted, its backups go with it: on the server after the 7 days, in every browser as soon as it learns of the deletion.
 
-### 8.4d Further servers
+### 8.4d Locations: primary and secondary (0.9.79)
 
-The owner can name further servers for a journal, one meta line each: `Server: <https address> #type-meta` (decisions 6.4, stage 1). Adding one in the journal dialog tests it (`GET /health`), copies the whole journal there with `PUT /journal`, and then writes the line, so that every member's device learns of it at its next synchronisation. Every device that may write appends each new line to every further server after the main server took it; lines a server did not take wait in a queue per server, kept in the browser, and are sent at the next synchronisation. After a compaction or a restored backup the owner's device copies the whole file again. Deleting a journal and undoing that reach every server. The servers know nothing of each other; the client alone decides where the data goes. Reading stays with the main server; reading from another one when the main server fails is stage 2. Removing a server closes its line; the copy there stays until its owner deletes it there.
+Plan 009, 6; decision 22 (markus, 19 December 2026). Replaces the further servers per journal of decisions 6.4.
+
+- **Two locations per user:** a primary location (required) and a secondary location (optional), set in Settings → Account. With only the primary location the client synchronises only there. In this release both are servers; folders follow.
+- **Own journals** (the default journal and every journal the account owns) lie in both locations. Every writing device appends each new line to the secondary after the primary took it; lines it did not take wait in a queue per location in the browser. After a compaction or a restored backup the whole file is copied again. A location that does not hold the journal yet gets the whole file first.
+- **Journals of other owners** lie where their owner keeps them: a code of version 4 names the host of the owner's primary location after its fixed part (`memberCodeOf`, `loc`); the account's journal list keeps it per journal (`loc`). A member's change of its own locations does not move them. A member who may write keeps a copy in its own secondary location as well (markus: "das ist legitim"). The owner announces its secondary location to members in an owner line `Location: secondary server <address>` (written when it hands out a code or changes the location) and a new primary location in `Location: primary server <address>`, written in the old location before it switches; members follow it. Lines `Server:` of earlier releases count as secondary locations.
+- **Unavailable primary** (009, 6 and 7.6): a failed connection, a 5xx answer or a missing file makes the client read from the secondary location and write new lines there, each line once. When the primary answers again, the lines of the secondary it lacks are appended to it, only after this device had to turn to the secondary, so that a compaction of the primary is not undone; no replace before that.
+- **Changing the primary location:** the client copies every own journal to the new location (missing lines appended), writes `Location: primary` in shared own journals at the old one, then switches; the old location stays untouched. Journals of other owners keep their location.
+- **Version 4:** the place of an epoch is the same account on both servers; a removal writes the new place and the signpost in both, and the founding owner deletes old places in both.
+- Deleting a journal and undoing that reach both locations. The servers know nothing of each other.
 
 ### 8.4a Members of a journal
 

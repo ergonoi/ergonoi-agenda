@@ -325,3 +325,14 @@ test("compaction after a removal: the owner confirms the shortened stock; an all
   const r3 = await C.readV4(owner.stored.slice(0, -1), ctx(p, keys));
   assert.ok(r3.invalid.some(L => L.reason === "not in the stock of its epoch"));
 });
+
+test("a code of version 4 may name the host of the owner's primary location (decision 22)", async () => {
+  const base = { role: "guest", id: "0102030405aa", f: "00112233445566778899aa", epoch: 3, r: "ab".repeat(32), ownerId: "00000000000000aa", ownerSign: new Uint8Array(32).fill(7), ownerBox: new Uint8Array(32).fill(8), jid: "11111111-2222-3333-4444-555555555555" };
+  const plain = C.parseMemberCode(C.memberCodeOf(base));
+  assert.equal(plain.loc, ""); assert.equal(plain.epoch, 3);
+  const c = C.memberCodeOf({ ...base, loc: "no.shodo.jp" });
+  assert.equal(C.codeKind(c), "member4");
+  const p = C.parseMemberCode(c);
+  assert.equal(p.loc, "no.shodo.jp"); assert.equal(p.jid, base.jid); assert.equal(p.role, "guest");
+  assert.equal(C.parseMemberCode(C.memberCodeOf({ ...base, loc: "evil/path" })), null);
+});

@@ -1056,9 +1056,12 @@
         <div class="btnrow"><button type="button" class="sec" id="btnCopyId">Copy account ID</button></div>
       </div>
       <p class="hint" id="acctHint">Words, codes and account ID of each journal are in its dialog under Journals.</p>
-      <label for="cfgServer">Server URL</label>
+      <label for="cfgServer">Primary location</label>
       <input id="cfgServer" placeholder="https://agenda.example.org" autocomplete="off" autocapitalize="none" spellcheck="false">
       <div class="hint hidden" id="cfgServerMsg"></div>
+      <label for="cfgSecondary">Secondary location <span class="opt">optional</span></label>
+      <input id="cfgSecondary" placeholder="https://another.example.org" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <div class="hint" id="cfgSecondaryMsg">Your journals are kept here as well, and read from here when the primary location cannot be reached. Journals shared with you stay where their owner keeps them; where you may write in them, a copy is kept here too.</div>
       <div class="btnrow"><button type="button" class="sec" id="btnTestConn">Test connection</button></div>
       <ul class="ctest hidden" id="connTest" aria-live="polite"></ul>
       <label for="cfgWords">Words in</label>
@@ -1292,7 +1295,7 @@
         <div class="btnrow"><button type="button" class="sec" id="jCodeScan">Scan QR code</button><button type="button" class="sec" id="jCodeOk">Use this code</button></div>
       </div>
         <div id="jSrvRow">
-          <label>Servers</label>
+          <label>Locations</label>
           <div id="jSrvList" class="srvlist"></div>
           <div id="jSrvAdd">
             <div class="srvadd"><input id="jSrvInput" type="url" placeholder="https://" autocapitalize="none" autocomplete="off" spellcheck="false"><button type="button" class="sec" id="jSrvGo">Add server</button></div>
@@ -1914,7 +1917,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members (plan 009): they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Place|Seq floor|Journal restored):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -2855,7 +2858,7 @@ const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
 const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s+([A-Za-z0-9_-]+)$/;
 const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
 // Meta lines only the owner writes (009, 5b), and those an ally with edit may write too.
-const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor):/;
 // Stage 7 (009, 9a, 9b, 10; open decisions 21).
 const DEPUTY_RE = /^Deputy:\s+([0-9a-f]{16}|none)\b/;
@@ -3222,28 +3225,33 @@ async function deriveKeysV4(phrase) {
 // own secrets follow after a second "." in the key line of its account, never in the code.
 const CODE4_ROLES = ["ally-edit", "ally-contribute", "guest"];
 const CODE4_BYTES = 1 + 6 + 11 + 4 + 32 + 8 + 32 + 32 + 16;
-function memberCodeOf({ role, id, f, epoch, r, ownerId, ownerSign, ownerBox, jid }) {
-  const out = new Uint8Array(CODE4_BYTES), dv = new DataView(out.buffer);
+// After the fixed part, optionally, the host of the owner's primary location (decision 22:
+// a shared journal lies where its owner keeps it), as UTF-8.
+function memberCodeOf({ role, id, f, epoch, r, ownerId, ownerSign, ownerBox, jid, loc }) {
+  const host = new TextEncoder().encode(loc || "");
+  const out = new Uint8Array(CODE4_BYTES + host.length), dv = new DataView(out.buffer);
   let o = 0;
   const put = u => { out.set(u, o); o += u.length; };
   out[o++] = CODE4_ROLES.indexOf(role) + 1;
-  put(unhex(id)); put(unhex(f)); dv.setUint32(o, epoch); o += 4; put(unhex(r)); put(unhex(ownerId)); put(ownerSign); put(ownerBox); put(unhex(jid.replace(/-/g, "")));
+  put(unhex(id)); put(unhex(f)); dv.setUint32(o, epoch); o += 4; put(unhex(r)); put(unhex(ownerId)); put(ownerSign); put(ownerBox); put(unhex(jid.replace(/-/g, ""))); put(host);
   return "m4." + b64u(out);
 }
 function parseMemberCode(text) {
   const parts = (text || "").trim().split(".");
   if (parts[0] !== "m4" || !parts[1]) return null;
   let u; try { u = unb64u(parts[1]); } catch { return null; }
-  if (u.length !== CODE4_BYTES || !u[0] || u[0] > CODE4_ROLES.length) return null;
+  if (u.length < CODE4_BYTES || u.length > CODE4_BYTES + 253 || !u[0] || u[0] > CODE4_ROLES.length) return null;
   const dv = new DataView(u.buffer, u.byteOffset);
   let o = 1;
   const take = n => { const x = u.slice(o, o + n); o += n; return x; };
   const id = hex(take(6)), f = hex(take(11)), epoch = dv.getUint32(o); o += 4;
   const r = hex(take(32)), ownerId = hex(take(8)), ownerSign = take(32), ownerBox = take(32), j = hex(take(16));
   const jid = `${j.slice(0, 8)}-${j.slice(8, 12)}-${j.slice(12, 16)}-${j.slice(16, 20)}-${j.slice(20)}`;
+  let loc = "";
+  if (u.length > CODE4_BYTES) { try { loc = new TextDecoder("utf-8", { fatal: true }).decode(u.slice(CODE4_BYTES)); } catch { return null; } if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(loc)) return null; }
   let secret = null;
   if (parts[2]) { try { const x = unb64u(parts[2]); if (x.length === 72) secret = { sign: x.slice(0, 32), box: x.slice(32, 64), me: hex(x.slice(64)) }; } catch {} }
-  return { role: CODE4_ROLES[u[0] - 1], id, f, epoch, r, ownerId, ownerSign, ownerBox, jid, code: parts[0] + "." + parts[1], secret };
+  return { role: CODE4_ROLES[u[0] - 1], id, f, epoch, r, ownerId, ownerSign, ownerBox, jid, loc, code: parts[0] + "." + parts[1], secret };
 }
 // The code with the member's own secrets, as its account keeps it.
 const memberSecretOf = (code, sign, box, me) => code + "." + b64u(catBytes(sign, box, unhex(me)));
@@ -3679,33 +3687,114 @@ async function netFetch(url, opts = {}) {
   const text = () => body || (body = read());
   return { ok: r.ok, status: r.status, headers: r.headers, text, json: async () => JSON.parse(await text()), body: r.body };
 }
+// Locations (plan 009, 6; decision 22, markus 2026-12-19): a primary and an optional
+// secondary location per user. Own journals lie in both; a journal of another owner lies
+// where that owner keeps it (the code names its host), and a member's change of its own
+// locations does not move it.
+const primaryBase = () => (S.cfg.server || location.origin).replace(/\/$/, "");
+const secondaryBase = () => S.cfg.mode === "local" ? "" : cleanUrl(S.cfg.secondary || "");
+function journalBase(j) {
+  if (!j) return primaryBase();
+  const m = extraJournals().find(x => x.id === j);
+  return m && m.loc ? cleanUrl(m.loc) : primaryBase();
+}
+// Own journal: the default journal, one this account owns, or a journal of version 4 it owns.
+function isOwnJournal(j) {
+  if (!j) return true;
+  const k = withJ(j, () => S.keys), m = extraJournals().find(x => x.id === j);
+  if (k && k.v === 4) return ownsV4(j);
+  return !!k && k.level === "owner" && (!m || m.role !== "joined");
+}
 const serverBackend = {
-  base() { return (S.cfg.server || location.origin).replace(/\/$/, ""); },
+  base() { return journalBase(CUR); },
   // Headers of every request for the current journal; CUR is read before the first await.
   // The token of the level held (architecture 8.4, 8.11e).
   async auth() { const j = CUR, keys = S.keys; return { ...authHeaders(keys), "X-Agenda-Member": await myMemberId(j) }; },
   async get(etag) {
-    const r = await netFetch(this.base() + "/journal", { headers: { ...(await this.auth()), ...(etag ? { "If-None-Match": etag } : {}) }, cache: "no-store" });
+    let r;
+    try { r = await netFetch(this.base() + "/journal", { headers: { ...(await this.auth()), ...(etag ? { "If-None-Match": etag } : {}) }, cache: "no-store" }); }
+    catch (err) { const fb = await this.fallback(); if (fb) return fb; throw err; }
     log(jl(CUR) + ": GET /journal " + r.status);
+    // Primary location unavailable (009, 6 and 7.6): read from the secondary.
+    if (r.status >= 500 || r.status === 404) { const fb = await this.fallback(); if (fb) return fb; }
     if (r.status === 304) return { changed: false, etag };
     // Deleted by its owner (architecture 8.4b): nobody else may read it any more.
     if (r.status === 410) return { deleted: await r.json().catch(() => ({})) };
     if (r.status === 429) noteRetryAfter(r);
     if (!r.ok) throw new Error("fetch failed: " + r.status);
-    const text = await r.text();
+    let text = await r.text(), tag = r.headers.get("ETag") || "";
     log(jl(CUR) + ": received " + text.split("\n").filter(Boolean).length + " lines");
-    return { changed: true, text, etag: r.headers.get("ETag") || "" };
+    // Back from the secondary location: lines written there meanwhile go to the primary.
+    if (LS.getItem(K("fellback"))) { const add = await this.reconcile(text); if (add) { text += (text.endsWith("\n") || !text ? "" : "\n") + add; tag = ""; } }
+    return { changed: true, text, etag: tag };
+  },
+  async fallback() {
+    for (const u of mirrorServers()) {
+      try {
+        const r = await mirrorFetch(u, "/journal", { headers: await this.auth() });
+        log(jl(CUR) + ": GET /journal on the secondary location " + u + " " + r.status);
+        if (!r.ok) continue;
+        LS.setItem(K("fellback"), u);
+        return { changed: true, text: await r.text(), etag: "" };
+      } catch { /* not reached either */ }
+    }
+    return null;
+  },
+  // Lines of the secondary location the primary lacks are appended there (009, 6:
+  // "merges both states when the failed one returns"); only after this device had to read
+  // from the secondary, so that a compaction of the primary is not undone.
+  async reconcile(text) {
+    const u = LS.getItem(K("fellback"));
+    if (!canWrite(S.keys)) { LS.removeItem(K("fellback")); return ""; }
+    try {
+      const r = await mirrorFetch(u, "/journal", { headers: await this.auth() });
+      if (!r.ok) return "";
+      const have = new Set(text.split("\n").map(l => l.trim()).filter(Boolean));
+      const miss = (await r.text()).split("\n").map(l => l.trim()).filter(l => l && !have.has(l) && /^[A-Za-z0-9+/=_-]+$/.test(l));
+      if (miss.length) {
+        const a = await netFetch(this.base() + "/append", { method: "POST", headers: { ...(await this.auth()), "Content-Type": "text/plain" }, body: miss.join("\n") + "\n" });
+        log(jl(CUR) + ": " + miss.length + " lines of the secondary location appended to the primary, " + a.status);
+        if (!a.ok) return "";
+      }
+      LS.removeItem(K("fellback"));
+      return miss.join("\n");
+    } catch { return ""; }
+  },
+  // While the primary location fails, new lines go to the secondary; each line once.
+  async appendFallback(lines) {
+    const urls = mirrorServers();
+    if (!urls.length) return false;
+    let sent; try { sent = new Set(JSON.parse(LS.getItem(K("fbsent")) || "[]")); } catch { sent = new Set(); }
+    const todo = lines.filter(l => !sent.has(l));
+    if (!todo.length) return true;
+    try {
+      const r = await mirrorFetch(urls[0], "/append", { method: "POST", headers: { ...(await this.auth()), "Content-Type": "text/plain" }, body: todo.join("\n") + "\n" });
+      log(jl(CUR) + ": POST /append on the secondary location " + urls[0] + " " + todo.length + " lines, " + r.status);
+      if (!r.ok) return false;
+    } catch { return false; }
+    for (const l of todo) sent.add(l);
+    LS.setItem(K("fbsent"), JSON.stringify([...sent].slice(-4000)));
+    LS.setItem(K("fellback"), urls[0]);
+    return true;
   },
   async append(lines) {
-    const r = await netFetch(this.base() + "/append", { method: "POST", headers: { ...(await this.auth()), "Content-Type": "text/plain" }, body: lines.join("\n") + "\n" });
+    let r;
+    try { r = await netFetch(this.base() + "/append", { method: "POST", headers: { ...(await this.auth()), "Content-Type": "text/plain" }, body: lines.join("\n") + "\n" }); }
+    catch (err) { await this.appendFallback(lines); throw err; }
     log(jl(CUR) + ": POST /append " + lines.length + " lines, " + r.status);
+    if (r.status >= 500) { await this.appendFallback(lines); throw new Error("append failed: " + r.status); }
     if (r.status === 410) { S.gone = true; throw new Error("the journal was deleted by its owner"); }
     if (r.status === 429) noteRetryAfter(r);
     if (!r.ok) throw new Error("append failed: " + r.status);
-    // Every further server gets the same lines (decisions 6.4, stage 1).
-    mirrorQueue(lines);
+    // The secondary location gets the same lines (decision 22), except those it already got
+    // while the primary failed.
+    let sent; try { sent = new Set(JSON.parse(LS.getItem(K("fbsent")) || "[]")); } catch { sent = new Set(); }
+    mirrorQueue(lines.filter(l => !sent.has(l)));
+    if (sent.size) { for (const l of lines) sent.delete(l); LS.setItem(K("fbsent"), JSON.stringify([...sent])); }
   },
   async replace(lines, etag) {
+    // No replace while the states of the two locations are not merged.
+    if (LS.getItem(K("fellback"))) return false;
     const r = await netFetch(this.base() + "/journal", { method: "PUT", headers: { ...replaceHeaders(S.keys), "X-Agenda-Member": await myMemberId(CUR), "Content-Type": "text/plain", "If-Match": etag }, body: lines.join("\n") + "\n" });
     log(jl(CUR) + ": PUT /journal " + lines.length + " lines, " + r.status);
     if (r.status === 412) return false;
@@ -3888,7 +3977,7 @@ async function sync() {
   closeIdenticalDefinitions(); // architecture 3.4: one definition per value and journal
   try {
     for (const j of journals()) {
-      try { await withJAsync(j, async () => { await syncOne(); await mirrorFlush(); }); }
+      try { await withJAsync(j, async () => { await syncOne(); await mirrorFlush(); }); followOwnerLocation(j); }
       catch (err) {
         if (syncCtl.signal.aborted) { log(jl(j) + ": sync cancelled for an operation"); defaultFailed = true; break; }
         errors.push((j ? journalName(j) + ": " : "") + err.message); log(jl(j) + ": sync failed: " + err.message); if (!j) defaultFailed = true; if (isNetError(err)) netFailed = true;
@@ -4596,16 +4685,39 @@ async function restoreMissing(j) {
 // the whole file there. Reading stays with the main server. The servers know nothing of
 // each other: the client alone decides where the data goes.
 const SERVER_RE = /^Server:\s*(\S+)/;
-const cleanUrl = u => String(u || "").trim().replace(/\/+$/, "");
-function mirrorServers(j) {
-  return withJ(j === undefined ? CUR : j, () => {
-    const main = serverBackend.base(), out = [];
+// The owner's locations as its members learn them (decision 22): the newest revision of
+// `Location: primary|secondary server <address>` or `... none`. Lines `Server:` of the
+// further servers before 0.9.79 count as a secondary location.
+const LOCATION_RE = /^Location:\s+(primary|secondary)\s+(?:server\s+(\S+)|(none))/;
+function cleanUrl(u) { return String(u || "").trim().replace(/\/+$/, ""); }
+function ownerLocations(j) {
+  return withJ(j, () => {
+    const out = { primary: "", secondary: "", legacy: [] };
+    let pr = "", sr = "";
     for (const e of parseLines(S.wc)) {
-      const m = !has(e, "done") ? SERVER_RE.exec(e.text) : null, u = m && cleanUrl(m[1]);
-      if (u && u !== main && !out.includes(u)) out.push(u);
+      if (has(e, "done")) continue;
+      const m = LOCATION_RE.exec(e.text), rev = get(e, "rev") || "";
+      if (m && m[1] === "primary" && rev >= pr) { pr = rev; out.primary = m[3] ? "" : cleanUrl(m[2]); }
+      else if (m && m[1] === "secondary" && rev >= sr) { sr = rev; out.secondary = m[3] ? "" : cleanUrl(m[2]); }
+      const s = SERVER_RE.exec(e.text);
+      if (s) out.legacy.push(cleanUrl(s[1]));
     }
     return out;
   });
+}
+function mirrorServers(j) {
+  j = j === undefined ? CUR : j;
+  const main = journalBase(j), out = [], add = u => { if (u && u !== main && !out.includes(u)) out.push(u); };
+  if (isOwnJournal(j)) add(secondaryBase());
+  else {
+    add(ownerLocations(j).secondary);
+    // A member who may write keeps a copy in its own secondary location too, one the owner
+    // need not use (markus 2026-12-19: "das ist legitim").
+    const k = withJ(j, () => S.keys);
+    if (k && canWrite(k)) add(secondaryBase());
+  }
+  for (const u of ownerLocations(j).legacy) add(u);
+  return out;
 }
 const mirrorState = () => { try { return JSON.parse(LS.getItem(K("mirror")) || "{}"); } catch { return {}; } };
 const saveMirrorState = st => LS.setItem(K("mirror"), JSON.stringify(st));
@@ -4613,7 +4725,7 @@ function mirrorQueue(lines) {
   if (S.cfg.mode === "local" && !CUR) return;
   const urls = mirrorServers(), st = mirrorState();
   if (!urls.length) return;
-  for (const u of urls) { const m = st[u] || (st[u] = { q: [] }); m.q = (m.q || []).concat(lines); }
+  for (const u of urls) { const m = st[u] || (st[u] = { q: [], full: true }); m.q = (m.q || []).concat(lines); }
   saveMirrorState(st);
 }
 function mirrorMarkFull() {
@@ -4629,9 +4741,27 @@ async function mirrorCopyFull(u) {
   const text = await serverBackend.raw(), lines = (text || "").split("\n").filter(Boolean);
   const g = await mirrorFetch(u, "/journal", { headers: await serverBackend.auth() });
   if (g.status === 410) throw new Error("the journal was deleted there");
+  if (g.status === 404) {
+    // Not there yet: the first append creates the account (architecture 8.4).
+    await g.text().catch(() => "");
+    if (!lines.length) return;
+    const a = await mirrorFetch(u, "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: lines.join("\n") + "\n" });
+    log(jl(CUR) + ": first copy to " + u + ": " + lines.length + " lines, " + a.status);
+    if (!a.ok) throw new Error("POST " + a.status);
+    return;
+  }
   if (!g.ok) throw new Error("GET " + g.status);
   const etag = g.headers.get("ETag") || "";
-  await g.text();
+  const there = await g.text();
+  // A member who may not replace adds what is missing there.
+  if (!canReplace(S.keys)) {
+    const have = new Set(there.split("\n").map(l => l.trim()).filter(Boolean)), miss = lines.filter(l => !have.has(l.trim()));
+    if (!miss.length) return;
+    const a = await mirrorFetch(u, "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: miss.join("\n") + "\n" });
+    log(jl(CUR) + ": " + miss.length + " missing lines to " + u + ", " + a.status);
+    if (!a.ok) throw new Error("POST " + a.status);
+    return;
+  }
   const r = await mirrorFetch(u, "/journal", { method: "PUT", headers: { ...replaceHeaders(S.keys), "X-Agenda-Member": await myMemberId(CUR), "Content-Type": "text/plain", "If-Match": etag }, body: lines.join("\n") + (lines.length ? "\n" : "") });
   log(jl(CUR) + ": full copy to " + u + ": " + lines.length + " lines, " + r.status);
   if (!r.ok) throw new Error("PUT " + r.status);
@@ -4644,9 +4774,9 @@ async function mirrorFlush() {
   let changed = false;
   for (const u of Object.keys(st)) if (!urls.includes(u)) { delete st[u]; changed = true; }
   for (const u of urls) {
-    const m = st[u] || (st[u] = { q: [] });
+    const m = st[u] || (st[u] = { q: [], full: true });
     try {
-      if (m.full && canReplace(S.keys)) { await mirrorCopyFull(u); m.full = false; m.q = []; }
+      if (m.full) { await mirrorCopyFull(u); m.full = false; m.q = []; }
       else if (m.q && m.q.length) {
         const r = await mirrorFetch(u, "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: m.q.join("\n") + "\n" });
         log(jl(CUR) + ": POST /append on " + u + " " + m.q.length + " lines, " + r.status);
@@ -4677,6 +4807,72 @@ async function addMirror(j, url) {
   log(jl(j) + ": further server added: " + u);
   scheduleSync();
 }
+// Changing the locations of the account (decision 22).
+async function serviceAt(u) {
+  const h = await mirrorFetch(cleanUrl(u), "/health", {}).catch(() => null);
+  const info = h && h.ok ? await h.json().catch(() => ({})) : {};
+  if (info.service !== "ergonoi-agenda") throw new Error("no journal service answers at " + u);
+  return info;
+}
+// The owner tells its members where the journal lies: one entry per kind, changed by
+// revisions; members follow a new primary location of a journal shared with them.
+function writeLocationLine(j, kind, url) {
+  withJ(j, () => {
+    const cur = parseLines(S.wc).filter(e => !has(e, "done") && LOCATION_RE.test(e.text) && LOCATION_RE.exec(e.text)[1] === kind).pop();
+    const text = `Location: ${kind} ${url ? "server " + cleanUrl(url) : "none"} #type-meta`;
+    if (cur && cur.text === text.replace(/ #type-meta$/, "")) return;
+    S.wc = (S.wc.trim() ? S.wc + "\n" : "") + text + (cur && cur.id ? ` #id-${cur.id} #rev-${snow()}` : idRev());
+  });
+}
+const sharedOwnJournals = () => extraJournals().filter(m => m.upgraded === undefined && m.role !== "joined").map(m => m.id).filter(j => isOwnJournal(j));
+async function changeSecondary(server) {
+  if (server) await serviceAt(server);
+  S.cfg = { ...S.cfg, secondary: server ? cleanUrl(server) : "" };
+  for (const j of journals()) if (server && mirrorServers(j).includes(cleanUrl(server))) withJ(j, () => { const st = mirrorState(); st[cleanUrl(server)] = { q: [], full: true }; saveMirrorState(st); });
+  for (const j of sharedOwnJournals()) writeLocationLine(j, "secondary", server);
+  log("secondary location " + (server || "none"));
+  await sync();
+}
+async function changePrimary(server) {
+  const to = cleanUrl(server), from = primaryBase();
+  await serviceAt(to);
+  for (const j of journals()) if (withJ(j, () => S.outbox.length)) throw new Error("changes are not sent yet; try again when online");
+  // Journals of other owners stay where they are.
+  saveExtraJournals(extraJournals().map(m => !m.loc && !isOwnJournal(m.id) ? { ...m, loc: from } : m));
+  // Members learn the new location at the old one (written there before the switch).
+  for (const j of sharedOwnJournals()) { writeLocationLine(j, "primary", to); await syncJournalNow(j); }
+  // Own journals: the whole file to the new location, the old one untouched.
+  for (const j of journals()) {
+    if (!isOwnJournal(j)) continue;
+    await withJAsync(j, async () => {
+      const text = await serverBackend.raw().catch(() => "");
+      const lines = (text || "").split("\n").filter(Boolean);
+      const g = await mirrorFetch(to, "/journal", { headers: await serverBackend.auth() });
+      const there = g.ok ? new Set((await g.text()).split("\n").map(l => l.trim()).filter(Boolean)) : new Set();
+      const miss = lines.filter(l => !there.has(l.trim()));
+      if (miss.length) {
+        const a = await mirrorFetch(to, "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: miss.join("\n") + "\n" });
+        log(jl(j) + ": copied to " + to + ": " + miss.length + " lines, " + a.status);
+        if (!a.ok) throw new Error("the journal " + journalName(j) + " could not be copied (" + a.status + ")");
+      }
+    });
+  }
+  S.cfg = { ...S.cfg, server: to };
+  for (const j of journals()) withJ(j, () => { S.etag = ""; });
+  log("primary location " + from + " → " + to);
+  await sync();
+}
+// A member follows the primary location its owner names (decision 22).
+function followOwnerLocation(j) {
+  if (!j || isOwnJournal(j)) return;
+  const o = ownerLocations(j);
+  if (!o.primary || o.primary === journalBase(j)) return;
+  saveExtraJournals(extraJournals().map(m => m.id === j ? { ...m, loc: o.primary } : m));
+  withJ(j, () => { S.etag = ""; });
+  log(jl(j) + ": follows its owner to " + o.primary);
+  addNotice("The journal " + journalName(j) + " is now kept at " + o.primary.replace(/^https?:\/\//, "") + "; its owner moved it.", "loc:" + j);
+  scheduleSync();
+}
 function removeMirror(j, u) {
   withJ(j, () => {
     S.wc.split("\n").forEach((l, i) => { const e = parse(l), m = e && !has(e, "done") ? SERVER_RE.exec(e.text) : null; if (m && cleanUrl(m[1]) === u) updateLine(j + "|" + i, x => addTag(x, "done", today())); });
@@ -4686,15 +4882,19 @@ function removeMirror(j, u) {
   scheduleSync();
 }
 function renderServers(j) {
-  // No further servers for version 4 yet (stage 8).
-  const keys = withJ(j, () => S.keys), owner = canReplace(keys) && keys.v !== 4, local = S.cfg.mode === "local" && !j;
-  $("jSrvRow").classList.toggle("hidden", local);
-  if (local) return;
-  const urls = mirrorServers(j), st = withJ(j, mirrorState), host = u => u.replace(/^https?:\/\//, "");
+  // Locations (decision 22): own journals lie at the account's locations, set in Settings →
+  // Account; a journal of another owner where that owner keeps it.
+  const keys = withJ(j, () => S.keys), local = S.cfg.mode === "local" && !j, own = isOwnJournal(j);
+  $("jSrvRow").classList.toggle("hidden", local || !keys);
+  if (local || !keys) return;
+  const st = withJ(j, mirrorState), host = u => u.replace(/^https?:\/\//, "");
   const state = u => { const m = st[u] || {}; return m.err ? "not reached: " + m.err : m.full ? "full copy pending" : (m.q || []).length ? m.q.length + " lines waiting" : m.ok ? "up to date" : "not yet written"; };
-  $("jSrvList").innerHTML = `<div class="srv"><span><b>${esc(host(serverBackend.base()))}</b> · main server</span></div>` +
-    urls.map(u => `<div class="srv"><span>${esc(host(u))} · ${esc(state(u))}</span>${owner ? `<button type="button" class="ghost" data-srvrm="${esc(u)}">Remove</button>` : ""}</div>`).join("");
-  $("jSrvAdd").classList.toggle("hidden", !owner);
+  const second = mirrorServers(j), legacy = ownerLocations(j).legacy, owner = canReplace(keys) && own;
+  const fb = withJ(j, () => LS.getItem(K("fellback")));
+  $("jSrvList").innerHTML = `<div class="srv"><span><b>${esc(host(journalBase(j)))}</b> · primary location${fb ? " · not reached, read from the secondary" : ""}</span></div>` +
+    second.map(u => `<div class="srv"><span>${esc(host(u))} · secondary location · ${esc(state(u))}</span>${owner && legacy.includes(u) ? `<button type="button" class="ghost" data-srvrm="${esc(u)}">Remove</button>` : ""}</div>`).join("") +
+    `<p class="hint">${own ? "Set in Settings → Account; the same for all your journals." : "Where the owner of this journal keeps it."}</p>`;
+  $("jSrvAdd").classList.add("hidden");
 }
 $("jSrvGo").addEventListener("click", async () => {
   const j = jEditing, u = $("jSrvInput").value;
@@ -4747,7 +4947,7 @@ const UNDO_KEY = "agenda.undo";
 const undoList = () => { try { return JSON.parse(LS.getItem(UNDO_KEY) || "[]").filter(u => Date.parse(u.until) > Date.now()); } catch { return []; } };
 const saveUndo = l => { if (l.length) LS.setItem(UNDO_KEY, JSON.stringify(l)); else LS.removeItem(UNDO_KEY); };
 async function undoDelete(u) {
-  const r = await netFetch(serverBackend.base() + "/undelete", { method: "POST", headers: { ...u.dh, "X-Agenda-Member": "0".repeat(64) } });
+  const r = await netFetch((u.base || primaryBase()) + "/undelete", { method: "POST", headers: { ...u.dh, "X-Agenda-Member": "0".repeat(64) } });
   log("undo deletion of " + u.name + ": POST /undelete " + r.status);
   if (r.status === 410) throw new Error("too late, the journal is deleted for good");
   if (!r.ok) throw new Error(String(r.status));
@@ -7810,6 +8010,8 @@ function prepSettings() { withJ("", () => {
     : "Server account";
   $("cfgServer").value = c.server || "";
   $("cfgServer").disabled = c.mode === "local";
+  $("cfgSecondary").value = c.secondary || "";
+  $("cfgSecondary").disabled = c.mode === "local";
   $("phraseBox").classList.add("hidden"); $("qrBox").classList.add("hidden"); $("qrBox").innerHTML = "";
   $("connTest").classList.add("hidden");
   fillWordSelects();
@@ -8407,18 +8609,31 @@ twoTap($("btnDeleteAccount"), "Delete account on server", () => "Tap again: dele
     clearThisBrowser(null);
   } catch (err) { addNotice("Deleting the account failed: " + err.message); disarm(); render(); }
 });
-// A changed server URL applies when the field is left (or with Enter).
-$("cfgServer").addEventListener("change", () => {
+// A changed primary location applies when the field is left (or with Enter). Own
+// journals are copied there first; the old location stays as it is. Journals of other
+// owners stay where they are (decision 22).
+$("cfgServer").addEventListener("change", async () => {
   if (S.cfg.mode === "local") return;
   const server = normServer($("cfgServer").value), sp = serverProblem(server);
   if (sp) { $("cfgServerMsg").textContent = sp; $("cfgServerMsg").classList.remove("hidden"); return; }
-  $("cfgServerMsg").classList.add("hidden");
-  if (server === S.cfg.server) return;
-  S.cfg = { ...S.cfg, server };
-  for (const j of journals()) withJ(j, () => { S.etag = ""; });
-  addNotice("Server changed to " + server + ".");
-  sync();
+  const old = primaryBase();
+  if (cleanUrl(server) === old) { $("cfgServerMsg").classList.add("hidden"); return; }
+  $("cfgServerMsg").textContent = "Copying your journals to " + server + " …"; $("cfgServerMsg").classList.remove("hidden");
+  try { await changePrimary(server); $("cfgServerMsg").textContent = "Your journals are now kept at " + server + ". The copies at " + old.replace(/^https?:\/\//, "") + " stay as they are."; }
+  catch (err) { $("cfgServerMsg").textContent = "Not changed: " + err.message; $("cfgServer").value = S.cfg.server || ""; }
 });
+$("cfgSecondary").addEventListener("change", async () => {
+  if (S.cfg.mode === "local") return;
+  const v = $("cfgSecondary").value.trim(), msg = $("cfgSecondaryMsg");
+  const server = v ? normServer(v) : "", sp = server ? serverProblem(server) : "";
+  if (sp) { msg.textContent = sp; return; }
+  if (cleanUrl(server) === primaryBase()) { msg.textContent = "That is the primary location."; return; }
+  if (cleanUrl(server) === secondaryBase()) return;
+  msg.textContent = server ? "Testing " + server + " …" : "";
+  try { await changeSecondary(server); msg.textContent = server ? "Your journals are copied to " + server + " at the next synchronisation and kept there as well." : "No secondary location: your journals are kept only at the primary location."; }
+  catch (err) { msg.textContent = "Not changed: " + err.message; $("cfgSecondary").value = S.cfg.secondary || ""; }
+});
+$("cfgSecondary").addEventListener("keydown", ev => { if (ev.key === "Enter") ev.target.blur(); });
 $("cfgServer").addEventListener("keydown", ev => { if (ev.key === "Enter") ev.target.blur(); });
 
 // ---------------------------------------------------------------------------
@@ -9146,6 +9361,8 @@ $("jJoins").addEventListener("click", async ev => {
 // The owner computes the ally code from the phrase; an ally passes on its own code.
 async function journalCode(j, kind) {
   const keys = withJ(j, () => S.keys), held = withJ(j, () => S.phrase);
+  // Whoever gets a code learns the owner's secondary location from the journal (decision 22).
+  if (isOwnJournal(j) && secondaryBase() && ownerLocations(j).secondary !== secondaryBase()) { writeLocationLine(j, "secondary", secondaryBase()); scheduleSync(); }
   if (keys.v === 4) return memberCodeFor(j, { ally: "ally-edit", "ally-c": "ally-contribute", guest: "guest" }[kind]);
   if (kind === "guest") return guestCodeOf(keys);
   return keys.level === "owner" ? allyCodeOf(held, wordLangPref()) : held;
@@ -9636,7 +9853,7 @@ async function adoptV4(id, phrase) {
   // Asked 16 at a time; the places of one journal follow each other without gaps above the
   // lowest that still exists.
   let found = null;
-  const probe = async e => { const pl = await placeOf(await placeW(k4.P, e), k4.f); const r = await placeFetch({ ...pl, f: k4.f }, "/journal").catch(() => null); const text = r && r.ok ? await r.text() : ""; return { e, pl, text: text.trim() ? text : "" }; };
+  const probe = async e => { const pl = await placeOf(await placeW(k4.P, e), k4.f); const r = await placeFetch({ ...pl, f: k4.f, base: primaryBase() }, "/journal").catch(() => null); const text = r && r.ok ? await r.text() : ""; return { e, pl, text: text.trim() ? text : "" }; };
   search: for (let e = 1; e <= 100000; e += 16) {
     const batch = await Promise.all(Array.from({ length: Math.min(16, 100001 - e) }, (_, i) => probe(e + i)));
     for (const x of batch) { if (x.text) found = x; else if (found) break search; }
@@ -9689,7 +9906,7 @@ async function memberCodeFor(j, role) {
   // The code names the founding owner (its key reads the journal) and the box of the present
   // owner, who opens the request (stage 7).
   const r = v4Read.get(j);
-  return memberCodeOf({ role, id: j, f: k.f, epoch: k.epoch, r: k.r, ownerId: (r && r.founder) || k.ownerId || k.me, ownerSign: unb64(k.owner), ownerBox: await ownerBoxPub(k), jid: k.jid });
+  return memberCodeOf({ role, id: j, f: k.f, epoch: k.epoch, r: k.r, ownerId: (r && r.founder) || k.ownerId || k.me, ownerSign: unb64(k.owner), ownerBox: await ownerBoxPub(k), jid: k.jid, loc: journalBase(j).replace(/^https?:\/\//, "") });
 }
 // The keys of a member from its code with its own secrets; before admission it has no
 // content key and only reads (level "pending").
@@ -9712,14 +9929,15 @@ async function joinV4(code, name) {
   let r;
   const own = withJ("", () => S.keys);
   const mid = own ? await memberId(own.enc, pl.acct, own.v) : "0".repeat(64);
-  try { r = await netFetch(serverBackend.base() + "/append", { method: "POST", headers: { Authorization: "Join " + pl.rh, "X-Agenda-Fingerprint": c.f, "X-Agenda-Member": mid, "Content-Type": "text/plain" }, body: req + "\n" }); }
+  const base = c.loc ? (/^(127\.0\.0\.1|localhost)(:|$)/.test(c.loc) ? "http://" : "https://") + c.loc : primaryBase();
+  try { r = await netFetch(base + "/append", { method: "POST", headers: { Authorization: "Join " + pl.rh, "X-Agenda-Fingerprint": c.f, "X-Agenda-Member": mid, "Content-Type": "text/plain" }, body: req + "\n" }); }
   catch { return "The server cannot be reached; try again when online."; }
   log(jl(c.id) + ": join request sent, " + r.status);
   if (r.status === 404) return "The journal of this code is not on the server (any more); ask its owner for a new code.";
   if (!r.ok) { const t = (await r.text().catch(() => "")).trim().slice(0, 120); log(jl(c.id) + ": join request refused: " + t); return "The request was refused by the server (" + r.status + (t ? ": " + t : "") + ")."; }
   const full = memberSecretOf(c.code, sign.priv, box.priv, me);
   const keys = await memberKeysOf(parseMemberCode(full));
-  saveExtraJournals(extraJournals().concat([{ id: c.id, role: "joined" }]));
+  saveExtraJournals(extraJournals().concat([{ id: c.id, role: "joined", ...(base !== primaryBase() ? { loc: base } : {}) }]));
   writeKeyLine(c.id, "member4", full);
   freshJournal(c.id, keys, full);
   markFollowed(c.id);
@@ -9731,7 +9949,8 @@ async function joinV4(code, name) {
 async function adoptMember4(id, full) {
   const c = parseMemberCode(full);
   if (!c || !c.secret || c.id !== id) { log("key line for " + id.slice(0, 4) + " (member of version 4) does not match; ignored"); return false; }
-  saveExtraJournals(extraJournals().concat([{ id, role: "joined" }]));
+  const base = c.loc ? (/^(127\.0\.0\.1|localhost)(:|$)/.test(c.loc) ? "http://" : "https://") + c.loc : "";
+  saveExtraJournals(extraJournals().concat([{ id, role: "joined", ...(base && base !== primaryBase() ? { loc: base } : {}) }]));
   freshJournal(id, await memberKeysOf(c), full);
   markFollowed(id);
   log(jl(id) + ": journal of version 4 added from the journal list of the account (member)");
@@ -10006,7 +10225,7 @@ async function admitV4(j, joinId) {
 async function placeFetch(pl, path, init = {}) {
   const own = withJ("", () => S.keys);
   const headers = { ...(pl.d ? { Authorization: "Delete " + pl.d, "X-Agenda-Read-Hash": pl.rh } : authHeaders({ v: 4, w: pl.w, r: pl.r, f: pl.f })), "X-Agenda-Member": own ? await memberId(own.enc, pl.acct, own.v) : "0".repeat(64), ...(init.headers || {}) };
-  return netFetch(serverBackend.base() + path, { ...init, headers, cache: "no-store" });
+  return netFetch((pl.base || serverBackend.base()) + path, { ...init, headers, cache: "no-store" });
 }
 // Removing a member (plan 009, 4 and 5a): a new epoch with a new content key at a new place.
 // The stock, every journal line stored so far, is copied there unchanged (decided by
@@ -10018,7 +10237,6 @@ async function removeMemberV4(j, memberId) {
   const k = withJ(j, () => S.keys), phrase = withJ(j, () => S.phrase);
   if (!k || k.v !== 4 || !ownsV4(j)) throw new Error("only the owner removes members");
   if (withJ(j, () => S.outbox.length)) throw new Error("changes of this journal are not sent yet; try again when online");
-  if (mirrorServers(j).length) throw new Error("removing members of a journal with further servers follows later");
   await syncJournalNow(j);
   const r = v4Read.get(j);
   if (!r || !r.members.has(memberId) || r.removed.has(memberId)) throw new Error("not a member of this journal");
@@ -10054,14 +10272,23 @@ async function removeMemberV4(j, memberId) {
     ...await keyLinesFor(k.me, await ownerBoxPub(k), false, all),
   ];
   for (const m of stay) fresh.push(...await keyLinesFor(m.id, m.box, m.role === "guest", all));
-  const put = await placeFetch({ ...pl2, f: k.f }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: stock.concat(fresh).join("\n") + "\n" });
+  // The new place on every location of the journal (decision 22): the same place, account,
+  // W and R, on the secondary server too.
+  const bases = [journalBase(j), ...mirrorServers(j)];
+  const put = await placeFetch({ ...pl2, f: k.f, base: bases[0] }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: stock.concat(fresh).join("\n") + "\n" });
   log(jl(j) + ": new place of epoch " + e2 + ", " + put.status);
   if (!put.ok) throw new Error("the new place could not be written (" + put.status + ")");
+  for (const b of bases.slice(1)) {
+    const m = await placeFetch({ ...pl2, f: k.f, base: b }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: stock.concat(fresh).join("\n") + "\n" }).catch(() => null);
+    log(jl(j) + ": new place of epoch " + e2 + " on " + b + ", " + (m ? m.status : "not reached"));
+  }
   // The signpost at the old place: the Key: lines of the new epoch.
   const post = [...await keyLinesFor(k.me, await ownerBoxPub(k), false, [String(e2)])];
   for (const m of stay) post.push(...await keyLinesFor(m.id, m.box, m.role === "guest", [String(e2)]));
-  const sp = await placeFetch({ w: k.w, r: k.r, rh: k.rh, acct: k.acct, f: k.f }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: post.join("\n") + "\n" });
-  log(jl(j) + ": signpost at the place of epoch " + k.epoch + ", " + sp.status);
+  for (const b of bases) {
+    const sp = await placeFetch({ w: k.w, r: k.r, rh: k.rh, acct: k.acct, f: k.f, base: b }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: post.join("\n") + "\n" }).catch(() => null);
+    log(jl(j) + ": signpost at the place of epoch " + k.epoch + " on " + b + ", " + (sp ? sp.status : "not reached"));
+  }
   withJ(j, () => { S.keys = { ...k, epoch: e2, ks, enc: b64(K2), w: pl2.w, r: pl2.r, rh: pl2.rh, acct: pl2.acct }; LS.setItem(K("acct"), pl2.acct); S.etag = ""; });
   memberIds.delete(j); aesKeys.delete(j);
   log(jl(j) + ": member " + memberId + " removed; epoch " + e2);
@@ -10088,7 +10315,8 @@ async function dropOldPlacesV4(j, t0 = today()) {
   if (keep && withJ(j, () => LS.getItem(K("post4"))) !== keep + ">" + k.epoch) {
     const pk = await placeOf(await wOf(keep), k.f);
     const line = await sealV4Line(await ownerBoxPub(k), unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${k.me} ${k.epoch} ${b64u(unb64(k.ks[k.epoch]))} ${b64u(await wOf(k.epoch))}`);
-    const res = await placeFetch({ ...pk, f: k.f }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: line + "\n" }).catch(() => null);
+    let res = null;
+    for (const b of [journalBase(j), ...mirrorServers(j)]) { const x = await placeFetch({ ...pk, f: k.f, base: b }, "/append", { method: "POST", headers: { "Content-Type": "text/plain" }, body: line + "\n" }).catch(() => null); if (b === journalBase(j)) res = x; }
     log(jl(j) + ": signpost from the place of epoch " + keep + " to epoch " + k.epoch + ", " + (res ? res.status : "-"));
     if (!res || !res.ok) return done;
     withJ(j, () => LS.setItem(K("post4"), keep + ">" + k.epoch));
@@ -10101,7 +10329,8 @@ async function dropOldPlacesV4(j, t0 = today()) {
       if (e === keep || gone.has(e)) continue;
       gone.add(e);
       const pl = await placeOf(await wOf(e), k.f);
-      const res = await placeFetch({ ...pl, d: k.d }, "/journal", { method: "DELETE" }).catch(() => null);
+      let res = null;
+      for (const b of [journalBase(j), ...mirrorServers(j)]) { const x = await placeFetch({ ...pl, d: k.d, base: b }, "/journal", { method: "DELETE" }).catch(() => null); if (b === journalBase(j)) res = x; }
       if (res) log(jl(j) + ": place of epoch " + e + " deleted, " + res.status);
       done.push(e + ":" + (res ? res.status : "-"));
       if (!res || !(res.ok || res.status === 404 || res.status === 410)) gone.delete(e);
@@ -10422,7 +10651,7 @@ function clipSet(blob, meta, etag) {
 async function clipCheck() {
   if (!clipUsable()) { clipShow(); return; }
   try {
-    const r = await netFetch(serverBackend.base() + "/clip", { method: "HEAD", headers: { ...(await clipHeaders()), ...(CLIP.etag ? { "If-None-Match": CLIP.etag } : {}) }, cache: "no-store" });
+    const r = await netFetch(primaryBase() + "/clip", { method: "HEAD", headers: { ...(await clipHeaders()), ...(CLIP.etag ? { "If-None-Match": CLIP.etag } : {}) }, cache: "no-store" });
     if (r.status === 304) return;
     if (r.status === 404) { if (CLIP.filled) clipSet(null, null, ""); return; }
     if (r.ok) { const e = r.headers.get("ETag") || ""; if (e !== CLIP.etag) { clipSet(null, null, e); } }
@@ -10439,7 +10668,7 @@ async function clipLoad() {
 }
 async function clipFetch() {
   const t0 = Date.now();
-  const r = await fetch(serverBackend.base() + "/clip", { headers: await clipHeaders(), cache: "no-store" });
+  const r = await fetch(primaryBase() + "/clip", { headers: await clipHeaders(), cache: "no-store" });
   if (r.status === 404) { clipSet(null, null, ""); return null; }
   if (!r.ok) throw new Error("server " + r.status);
   const total = +r.headers.get("Content-Length") || 0, parts = [];
@@ -10468,7 +10697,7 @@ function clipProgress(f) {
 function clipSend(body, headers) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest();
-    x.open("PUT", serverBackend.base() + "/clip");
+    x.open("PUT", primaryBase() + "/clip");
     for (const [k, v] of Object.entries(headers)) x.setRequestHeader(k, v);
     x.upload.onprogress = ev => { if (ev.lengthComputable) { clipProgress(ev.loaded / ev.total); clipMsg("Sending " + Math.round(100 * ev.loaded / ev.total) + " %"); } };
     x.onload = () => res({ status: x.status, ok: x.status >= 200 && x.status < 300, etag: x.getResponseHeader("ETag") || "", text: x.responseText || "" });
@@ -10651,7 +10880,7 @@ $("clipShare").onclick = async () => {
 };
 twoTap($("clipClear"), "Clear", () => "Tap again to clear", async () => {
   try {
-    const r = await netFetch(serverBackend.base() + "/clip", { method: "DELETE", headers: await clipHeaders() });
+    const r = await netFetch(primaryBase() + "/clip", { method: "DELETE", headers: await clipHeaders() });
     if (!r.ok) throw new Error(String(r.status));
     clipSet(null, null, ""); clipMsg("Cleared.");
   } catch (err) { clipMsg("Not cleared: " + err.message); }

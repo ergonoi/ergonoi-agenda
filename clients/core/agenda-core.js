@@ -258,7 +258,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members (plan 009): they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Place|Seq floor|Journal restored):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -1199,7 +1199,7 @@ const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
 const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s+([A-Za-z0-9_-]+)$/;
 const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
 // Meta lines only the owner writes (009, 5b), and those an ally with edit may write too.
-const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor):/;
 // Stage 7 (009, 9a, 9b, 10; open decisions 21).
 const DEPUTY_RE = /^Deputy:\s+([0-9a-f]{16}|none)\b/;
@@ -1566,28 +1566,33 @@ async function deriveKeysV4(phrase) {
 // own secrets follow after a second "." in the key line of its account, never in the code.
 const CODE4_ROLES = ["ally-edit", "ally-contribute", "guest"];
 const CODE4_BYTES = 1 + 6 + 11 + 4 + 32 + 8 + 32 + 32 + 16;
-function memberCodeOf({ role, id, f, epoch, r, ownerId, ownerSign, ownerBox, jid }) {
-  const out = new Uint8Array(CODE4_BYTES), dv = new DataView(out.buffer);
+// After the fixed part, optionally, the host of the owner's primary location (decision 22:
+// a shared journal lies where its owner keeps it), as UTF-8.
+function memberCodeOf({ role, id, f, epoch, r, ownerId, ownerSign, ownerBox, jid, loc }) {
+  const host = new TextEncoder().encode(loc || "");
+  const out = new Uint8Array(CODE4_BYTES + host.length), dv = new DataView(out.buffer);
   let o = 0;
   const put = u => { out.set(u, o); o += u.length; };
   out[o++] = CODE4_ROLES.indexOf(role) + 1;
-  put(unhex(id)); put(unhex(f)); dv.setUint32(o, epoch); o += 4; put(unhex(r)); put(unhex(ownerId)); put(ownerSign); put(ownerBox); put(unhex(jid.replace(/-/g, "")));
+  put(unhex(id)); put(unhex(f)); dv.setUint32(o, epoch); o += 4; put(unhex(r)); put(unhex(ownerId)); put(ownerSign); put(ownerBox); put(unhex(jid.replace(/-/g, ""))); put(host);
   return "m4." + b64u(out);
 }
 function parseMemberCode(text) {
   const parts = (text || "").trim().split(".");
   if (parts[0] !== "m4" || !parts[1]) return null;
   let u; try { u = unb64u(parts[1]); } catch { return null; }
-  if (u.length !== CODE4_BYTES || !u[0] || u[0] > CODE4_ROLES.length) return null;
+  if (u.length < CODE4_BYTES || u.length > CODE4_BYTES + 253 || !u[0] || u[0] > CODE4_ROLES.length) return null;
   const dv = new DataView(u.buffer, u.byteOffset);
   let o = 1;
   const take = n => { const x = u.slice(o, o + n); o += n; return x; };
   const id = hex(take(6)), f = hex(take(11)), epoch = dv.getUint32(o); o += 4;
   const r = hex(take(32)), ownerId = hex(take(8)), ownerSign = take(32), ownerBox = take(32), j = hex(take(16));
   const jid = `${j.slice(0, 8)}-${j.slice(8, 12)}-${j.slice(12, 16)}-${j.slice(16, 20)}-${j.slice(20)}`;
+  let loc = "";
+  if (u.length > CODE4_BYTES) { try { loc = new TextDecoder("utf-8", { fatal: true }).decode(u.slice(CODE4_BYTES)); } catch { return null; } if (!/^[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(loc)) return null; }
   let secret = null;
   if (parts[2]) { try { const x = unb64u(parts[2]); if (x.length === 72) secret = { sign: x.slice(0, 32), box: x.slice(32, 64), me: hex(x.slice(64)) }; } catch {} }
-  return { role: CODE4_ROLES[u[0] - 1], id, f, epoch, r, ownerId, ownerSign, ownerBox, jid, code: parts[0] + "." + parts[1], secret };
+  return { role: CODE4_ROLES[u[0] - 1], id, f, epoch, r, ownerId, ownerSign, ownerBox, jid, loc, code: parts[0] + "." + parts[1], secret };
 }
 // The code with the member's own secrets, as its account keeps it.
 const memberSecretOf = (code, sign, box, me) => code + "." + b64u(catBytes(sign, box, unhex(me)));
