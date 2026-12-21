@@ -1,10 +1,8 @@
 # ergonoi Techō
 
-*Techō* (手帳) is the Japanese word for a personal planner: *te*, hand, and *chō*, book. In Japan the small notebook that holds appointments, tasks and notes, from a plain pocket calendar to a detailed diary, is part of everyday life. ergonoi Techo takes up that idea; its first part, the *Agenda*, holds appointments, tasks, notes and memos.
+*Techō* (手帳), from *te*, hand, and *chō*, book, is the Japanese personal planner: from a plain pocket calendar to a detailed diary, part of everyday life in Japan. ergonoi Techo keeps appointments, tasks and notes in one place, as such a notebook does, but moves them to another day with a swipe. It runs in any browser, on phone, tablet and computer at once, and only you and those you share it with can read it.
 
-Appointments, tasks and notes in one place, just like in a paper notebook – but rearranged and moved to another day with a simple swipe. On your phone, tablet and computer at once, always in sync, in any browser – readable only by you and by those you share it with.
-
-**ergonoi Techo is a planning journal that is light enough to understand completely: one encrypted text file per journal, a small server that cannot read it, and an app that runs in the browser.**
+**One encrypted text file per journal, a zero-knowledge server and an open app in the browser: light enough to understand completely.**
 
 ---
 
