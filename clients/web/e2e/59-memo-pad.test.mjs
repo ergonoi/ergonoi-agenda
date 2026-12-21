@@ -5,8 +5,8 @@
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 
 export default async function ({ svc, b }) {
-  for (const opts of [{ width: 1280, height: 900 }, { phone: true }]) {
-    const tag = opts.phone ? "phone" : "desktop";
+  for (const opts of [{ width: 1280, height: 900 }, { phone: true }, { width: 1600, height: 900 }]) {
+    const tag = opts.phone ? "phone" : opts.width > 1500 ? "wide" : "desktop";
     const A = await device(b, opts);
     await newAccount(A, svc.url);
     await A.evaluate(() => { withJ("", () => { S.wc += "\nOld memo #facet-work #type-memo"; }); render(); });
@@ -43,11 +43,16 @@ export default async function ({ svc, b }) {
     const moved = await A.evaluate(() => document.querySelector(".memotop .item .text").textContent);
     check(moved === "Old memo changed", `${tag}: after the pause the memo changed last comes on top (${moved})`);
 
-    // The note button of a memo in the list brings it to the top, with the caret in the field.
-    await A.evaluate(() => document.querySelector('section[data-g="memo"] .item [data-note]').click()); await sleep(300);
+    // A click anywhere on a memo of the list brings it to the top, with the caret in the field.
+    await A.evaluate(() => document.querySelector('section[data-g="memo"] .item .text').click()); await sleep(300);
     const chosen = await A.evaluate(() => ({ top: document.querySelector(".memotop .item .text").textContent, focus: document.activeElement === $("memoNote") }));
     check(chosen.top === "New memo" && chosen.focus, `${tag}: a memo chosen in the list comes to the top ` + JSON.stringify(chosen));
     await A.evaluate(() => $("memoNote").blur());
+
+    if (tag === "wide") {
+      const col = await A.evaluate(() => ({ note: !!$("dNote"), text: (document.querySelector("#detail .item .text") || {}).textContent, done: !!document.querySelector('#detail [data-dact="done"]') }));
+      check(!col.note && col.text === "New memo" && col.done, `${tag}: the right column shows the open memo with its status, without a second note field ` + JSON.stringify(col));
+    }
 
     // + makes a new memo: the add sheet with the memo preset, the date as its text.
     await A.evaluate(() => document.querySelector("[data-memonew]").click()); await sleep(300);

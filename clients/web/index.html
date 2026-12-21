@@ -380,7 +380,8 @@
   #btnMemo[aria-pressed="true"] svg { stroke-width:2; fill:#FFB400; }
   #agenda .memotop h2 { display:flex; align-items:center; justify-content:space-between; }
   #agenda .memotop .memonew { border:0; background:transparent; color:var(--fg2); min-width:44px; min-height:32px; margin:-8px -6px -8px 0; padding:0; display:inline-flex; align-items:center; justify-content:center; }
-  #agenda .memotop .notebtn { display:none; }
+  #agenda .memotop .notebtn, #agenda .memolist .notebtn { display:none; }
+  #agenda .memolist .item { cursor:pointer; }
   #memoNote { display:block; width:calc(100% - 32px); box-sizing:border-box; margin:10px 16px 0; min-height:max(240px, 45vh); padding:12px 14px; border:.5px solid var(--line); border-radius:0; background:var(--bg); color:var(--fg); font:15px/1.5 "Inter", var(--font, sans-serif); white-space:pre-wrap; overflow-wrap:anywhere; resize:vertical; }
   #memoNote:focus { outline:none; border-color:var(--fg2); }
   #agenda .memotop .mcount { margin:4px 16px 0; text-align:right; font-size:12px; color:var(--muted); }
@@ -6758,7 +6759,7 @@ function renderMemoPad(list, flt) {
       + `<textarea id="memoNote" data-ref="${top.idx}" data-nid="${esc(top.e.id || "")}" maxlength="${NOTE_MAX}" aria-label="Note of the memo" placeholder="Write or paste here"${ro ? " readonly" : ""}>${esc(top.e.note || "")}</textarea>`
       + `<div class="mcount" id="memoCount">${(top.e.note || "").length} / ${NOTE_MAX}</div></section>`;
     const rest = items.filter(it => it !== top);
-    if (rest.length) { html += `<section data-g="memo"><h2>Other memos</h2>`; for (const it of rest) html += itemHtml(it, "memo"); html += `</section>`; }
+    if (rest.length) { html += `<section data-g="memo" class="memolist"><h2>Other memos</h2>`; for (const it of rest) html += itemHtml(it, "memo"); html += `</section>`; }
   } else {
     html = `<section data-g="memotop" class="memotop"><h2><span>Memos</span>${newBtn}</h2></section><p class="hint">No open memos${flt.facet.length || otherActive(flt) ? " match the filter" : ""}. + makes one; a memo is an entry without a date: the bookmark when adding, or <code>#type-memo</code>.</p>`;
   }
@@ -6766,6 +6767,10 @@ function renderMemoPad(list, flt) {
   const ta = $("memoNote");
   if (ta && was) { ta.value = was.v; ta.focus(); ta.setSelectionRange(was.a, was.b); $("memoCount").textContent = ta.value.length + " / " + NOTE_MAX; }
   if (ta && memoPick && memoPick.focus) { memoPick.focus = false; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  // Wide screens: the column on the right shows the open memo, its tags and status; its note
+  // is written in the field above, not there.
+  const topEl = document.querySelector("#agenda .memotop .item");
+  selKey = topEl ? topEl.dataset.key : null;
 }
 function memoHold() {
   memoHoldUntil = Date.now() + MEMO_HOLD_MS;
@@ -6902,11 +6907,12 @@ function renderDetail() {
   box.dataset.key = selKey;
   let act = "";
   if (idx && !el.dataset.ro) {
+    const noteHere = !memoMode;
     // The note and the actions of the sheet, in the column itself (contract 20).
     const rec = has(e, "recurring");
     const steps = [["tomorrow", "Next day"], ["nextweek", "Next week"], ["months1", "1 month"], ["days2", "2 days"], ["weeks1", "1 week"], ["months3", "3 months"], ["days3", "3 days"], ["weeks2", "2 weeks"]];
-    act = `<div class="dnote"><div class="dlbl"><label for="dNote">Note</label><button type="button" class="dexp" data-dnotebig="1" title="Larger field" aria-label="Larger field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></div>`
-      + `<textarea id="dNote" maxlength="${NOTE_MAX}" rows="3" placeholder="Add a note" data-ref="${esc(idx)}">${esc(e.note || "")}</textarea><div class="dcount" id="dNoteCount">${(e.note || "").length} / ${NOTE_MAX}</div></div>`
+    act = (noteHere ? `<div class="dnote"><div class="dlbl"><label for="dNote">Note</label><button type="button" class="dexp" data-dnotebig="1" title="Larger field" aria-label="Larger field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button></div>`
+      + `<textarea id="dNote" maxlength="${NOTE_MAX}" rows="3" placeholder="Add a note" data-ref="${esc(idx)}">${esc(e.note || "")}</textarea><div class="dcount" id="dNoteCount">${(e.note || "").length} / ${NOTE_MAX}</div></div>` : "")
       // Status apart from the note, the same order for every kind of entry (contract 20):
       // nothing stands out, so that a click after writing does not close the entry by mistake.
       // A memo has no date, so it is not rescheduled.
@@ -7634,6 +7640,18 @@ window.addEventListener("pointerup", ev => { if (swipe && ev.pointerId === swipe
 window.addEventListener("pointercancel", ev => { if (swipe && ev.pointerId === swipe.id) endSwipe(false); });
 
 function agendaClick(ev) {
+  // Memos: a click anywhere on a memo of the list opens it on top; the open memo behaves as
+  // every entry (text, tags, fold).
+  if (memoMode) {
+    const li = ev.target.closest("#agenda .memolist .item");
+    if (li) {
+      ev.stopPropagation();
+      if (lastDrag >= 6) return;
+      const got = drawnItems.get(li.dataset.key);
+      if (got) memoChoose(memoKeyOf(got[0]), true);
+      return;
+    }
+  }
   // Wide screens (contract 20): a tap on an entry chooses it for the detail column;
   // its text and tags are changed there.
   if (wide3() && !ev.target.closest("#detail")) {
@@ -7689,12 +7707,9 @@ function agendaClick(ev) {
   if (memoMode && ev.target.closest("[data-memonew]")) { ev.stopPropagation(); memoMake(); return; }
   const noteBtn = ev.target.closest("[data-note]");
   // Memos: the note button of a memo in the list brings it to the top, open; on top it is the field.
-  if (memoMode && noteBtn) {
+  if (memoMode && noteBtn && noteBtn.closest(".memotop")) {
     ev.stopPropagation();
-    const it = noteBtn.closest(".item"), top = noteBtn.closest(".memotop");
-    if (top) { const ta = $("memoNote"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
-    const ref = noteBtn.dataset.note, { j } = lineRef(ref), e = entryAt(ref);
-    if (e) memoChoose((j || "") + ":" + (e.id || "t:" + e.text), true);
+    const ta = $("memoNote"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     return;
   }
   if (noteBtn && wide3()) {
