@@ -1,4 +1,4 @@
-# ergonoi Techo
+# ergonoi Techō
 
 *Techō* (手帳) is the Japanese word for a personal planner: *te*, hand, and *chō*, book. In Japan the small notebook that holds appointments, tasks and notes, from a plain pocket calendar to a detailed diary, is part of everyday life. ergonoi Techo takes up that idea; its first part, the *Agenda*, holds appointments, tasks, notes and memos.
 

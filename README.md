@@ -1,4 +1,4 @@
-# ergonoi Techo
+# ergonoi Techō
 
 An open and lightweight planning journal, cross-device and confidential by design.
 

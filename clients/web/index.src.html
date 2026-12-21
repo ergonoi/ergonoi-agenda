@@ -6783,10 +6783,10 @@ $("dateFmt").addEventListener("click", ev => {
   LOCALE = null; log("date format " + b.dataset.v);
   renderDateFmt(); render();
 });
-// The name ergonoi Techo as wordmark (design contract 34).
-const brandName = () => "ergonoi Techo";
+// The wordmark ergonoi Techō (design contract 34); running text writes Techo.
+const brandName = () => "ergonoi Techō";
 function applyBrand() {
-  for (const el of document.querySelectorAll(".brand, #aboutName")) el.innerHTML = '<span class="bw">ergonoi</span> Techo';
+  for (const el of document.querySelectorAll(".brand, #aboutName")) el.innerHTML = '<span class="bw">ergonoi</span> Techō';
 }
 applyBrand();
 // The log cannot be switched off while the experiment is on: it records the experiment.
