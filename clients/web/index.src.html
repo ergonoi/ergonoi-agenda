@@ -34,7 +34,7 @@
   @font-face { font-family:"Mona Sans Mono"; font-weight:700; font-display:swap; src:url(data:font/woff2;base64,@@FONT:mona-sans-mono-bold-latin@@) format("woff2"); }
   :root {
     --bg:#FFFFFF; --hover:#F4F3F3;
-    --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676;
+    --fg:#1A1A1A; --fg2:#4A4646; --muted:#767272;
     --line:#B8B4B4; --rule:#1A1A1A;
     --teal:#218380; --amber:#FFB400; --scarlet:#FF2E00; --wisteria:#C490D1; --aqua:#97EAD2; --amethyst:#460A46;
     /* Not a journal colour: only marks a filled clipboard (contract 32). */
@@ -403,6 +403,7 @@
   .proposal { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .proposal .dl { color:var(--fg2); }
   .proposal .btnrow { margin:0; flex:none; display:flex; gap:8px; }
+  .srvlist > p.hint, label .opt { font-size:12px; }
   .srvlist .srv { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .srvadd { display:flex; gap:8px; align-items:center; margin-top:8px; }
   .srvadd input { flex:1; min-width:0; }
