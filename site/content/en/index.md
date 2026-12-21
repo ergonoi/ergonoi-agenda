@@ -2,7 +2,7 @@
 
 *Techō* (手帳), from *te*, hand, and *chō*, book, is the Japanese personal planner: from a plain pocket calendar to a detailed diary, part of everyday life in Japan. ergonoi Techo keeps appointments, tasks and notes in one place, as such a notebook does, but moves them to another day with a swipe. It runs in any browser, on phone, tablet and computer at once, and only you and those you share it with can read it.
 
-**One encrypted plaintext file per journal, a zero-knowledge server and an open browser-based app: light enough to understand completely.**
+**A single encrypted plaintext file per journal, a zero-knowledge server and an open browser-based app: light enough to understand completely.**
 
 ---
 
