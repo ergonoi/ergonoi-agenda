@@ -3611,6 +3611,7 @@ async function decryptFileV4(text) {
   try { LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint))); } catch { /* storage full: no detection next time */ }
   if (r.datedBack) { log(jl(j) + ": " + r.datedBack.length + " owner line(s) dated back, not counted"); addNotice("The journal " + journalName(j) + " contains " + r.datedBack.length + (r.datedBack.length === 1 ? " line" : " lines") + " of a former owner dated back to before its ownership ended. They are not counted on this device.", "back4:" + j); }
   setTimeout(() => afterV4Read(j).catch(err => log(jl(j) + ": " + err.message)), 0);
+  folderKeep(j, stored, r).catch(err => log(jl(j) + ": folder copy not checked: " + err.message));
   const last = new Map(), plain = [];
   for (const [id, x] of r.entries) { last.set(id, x.entry.rev); if (!x.removed) plain.push(x.line); }
   for (const L of r.lines) if (L.kind === "journal" && L.valid && !(L.entry && L.entry.id)) plain.push(L.line);
@@ -3760,6 +3761,17 @@ async function folderAccount(headers) {
   const r = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(label)));
   return hex(await sha(unhex(fp), await sha(r)));
 }
+// The fingerprint F of the journal a request names (22 hex digits).
+async function folderFingerprint(headers) {
+  const [scheme, val] = String((headers || {}).Authorization || "").split(" ");
+  if (scheme === "Delete" && /^[0-9a-f]{64}$/.test(val || "")) return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", unhex(val)))).slice(0, 22);
+  const fp = (headers || {})["X-Agenda-Fingerprint"];
+  return /^[0-9a-f]{22}$/.test(fp || "") ? fp : "";
+}
+function folderMarkValid(text, fpr) {
+  const proof = String(text || "").split("\n").map(l => l.trim()).find(l => /^[0-9a-f]{64}$/.test(l));
+  return !!(proof && fpr && proof.slice(0, 22) === fpr);
+}
 const fres = (status, body = "", etag = "") => { const headers = new Headers(etag ? { ETag: etag } : {}); return { ok: status >= 200 && status < 300, status, headers, text: async () => body, json: async () => JSON.parse(body || "null"), body: null }; };
 async function fileText(dir, name) {
   try { const f = await (await dir.getFileHandle(name)).getFile(); return { text: await f.text(), size: f.size, mtime: f.lastModified }; }
@@ -3791,7 +3803,7 @@ async function folderFetch(url, opts = {}) {
   const m = /^folder:([^/]+)(\/.*)$/.exec(url);
   if (!m) return fres(404);
   const slot = m[1], path = m[2], method = (opts.method || "GET").toUpperCase(), headers = opts.headers || {};
-  if (path === "/health") return fres(200, JSON.stringify({ service: "ergonoi-agenda", version: APP_VERSION, folder: true }));
+  if (path === "/health") return fres(200, JSON.stringify({ service: "ergonoi-agenda", version: APP_VERSION, folder: true, sealed: true, v4: true }));
   const dir = await folderAccess(slot, false).catch(() => null);
   if (!dir) {
     if (/^(primary|secondary)$/.test(slot)) addNotice("The folder of your " + slot + " location needs your permission again: Settings → Account, tap the folder.", "folder:" + slot);
@@ -3800,6 +3812,7 @@ async function folderFetch(url, opts = {}) {
   }
   const acct = await folderAccount(headers);
   if (!acct) return fres(401);
+  const fpr = await folderFingerprint(headers);
   // One request per file at a time within this page; other devices are covered by the
   // conditions below.
   const prev = FOLDER_LOCKS.get(acct) || Promise.resolve();
@@ -3807,7 +3820,16 @@ async function folderFetch(url, opts = {}) {
   FOLDER_LOCKS.set(acct, prev.then(() => mine));
   await prev;
   try {
-    const gone = await fileText(dir, acct + ".deleted");
+    let gone = await fileText(dir, acct + ".deleted");
+    // A deletion mark counts only with the proof of the owner's D: SHA-256 of D, whose first
+    // 11 bytes are the fingerprint every member knows and whose rest only D yields. Any other
+    // mark was written by someone who can reach the folder; it is removed.
+    if (gone && !folderMarkValid(gone.text, fpr)) {
+      try { await dir.removeEntry(acct + ".deleted"); } catch { /* read-only: ignored all the same */ }
+      log("folder " + slot + ": a deletion mark without the owner's proof removed");
+      addNotice("A deletion mark in a folder was not made by the owner of the journal; it was ignored and removed.", "folder-mark:" + slot);
+      gone = null;
+    }
     if (path === "/undelete" && method === "POST") { if (gone) await dir.removeEntry(acct + ".deleted"); return fres(gone ? 200 : 404); }
     if (gone) return fres(410);
     const st = await folderState(dir, acct);
@@ -3841,13 +3863,17 @@ async function folderFetch(url, opts = {}) {
     }
     if (path === "/journal" && method === "DELETE") {
       if (!st.exists) return fres(404);
-      await writeFile(dir, acct + ".deleted", new Date().toISOString() + "\n");
+      const d = String(headers.Authorization || "").split(" ")[1] || "";
+      if (!/^Delete$/.test(String(headers.Authorization || "").split(" ")[0]) || !/^[0-9a-f]{64}$/.test(d)) return fres(403);
+      await writeFile(dir, acct + ".deleted", new Date().toISOString() + "\n" + hex(new Uint8Array(await crypto.subtle.digest("SHA-256", unhex(d)))) + "\n");
       return fres(200);
     }
     return fres(404);
   } catch (err) {
     log("folder " + slot + ": " + (err && err.message || err));
-    return fres(err && err.name === "NotAllowedError" ? 403 : 503, String(err && err.message || err));
+    const refused = err && /^(NotAllowedError|NoModificationAllowedError|InvalidModificationError)$/.test(err.name);
+    if (refused && method !== "GET") addNotice((/^(primary|secondary)$/.test(slot) ? "Read-only access to the folder of your " + slot + " location" : "Read-only access to the folder of a shared journal") + ": you can read the journal there, but neither write nor tidy it.", "folder-ro:" + slot);
+    return fres(refused ? 403 : 503, String(err && err.message || err));
   } finally { release(); }
 }
 // Locations: a primary and an optional
@@ -3868,6 +3894,61 @@ function isOwnJournal(j) {
   if (k && k.v === 4) return ownsV4(j);
   return !!k && k.level === "owner" && (!m || m.role !== "joined");
 }
+// Journals in a folder: whoever can reach the folder can delete or empty the file there.
+// The devices of the owner, and of a deputy, keep the lines of the current state of each
+// journal of version 4 they read from a folder (in IndexedDB, as stored: encrypted and
+// signed), and write back what a later read lacks: the whole file when it is missing or
+// empty, otherwise the current line of every open entry that is gone. Done and removed
+// entries are left out, since compaction removes them on purpose.
+const KEEP = {
+  db: null,
+  open() {
+    if (!this.db) this.db = new Promise((res, rej) => { const q = indexedDB.open("agenda-keep", 1); q.onupgradeneeded = () => q.result.createObjectStore("k"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    return this.db;
+  },
+  async run(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction("k", mode), q = fn(t.objectStore("k")); t.oncomplete = () => res(q && "result" in q ? q.result : undefined); t.onerror = () => rej(t.error); }); },
+  get(acct) { return this.run("readonly", st => st.get(acct)); },
+  put(acct, rec) { return this.run("readwrite", st => st.put(rec, acct)); },
+};
+function keepsFolder(j) {
+  if (!isFolderLoc(withJ(j, () => journalBase(j))) || typeof indexedDB === "undefined") return false;
+  const k = withJ(j, () => S.keys), r = v4Read.get(j);
+  return !!k && k.v === 4 && (ownsV4(j) || !!(r && r.deputy && r.deputy === k.me));
+}
+async function folderKeep(j, stored, r) {
+  if (!keepsFolder(j)) return;
+  const acct = withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
+  const now = new Set(stored.map(l => l.trim()).filter(Boolean));
+  const prev = await KEEP.get(acct);
+  if (prev && prev.lines && prev.lines.length) {
+    const ids = new Set(r.entries.keys()), empty = !(r.lines || []).some(L => L.valid);
+    const miss = prev.lines.filter(x => !now.has(x.s) && (empty || (x.id && x.open && !ids.has(x.id)))).map(x => x.s);
+    if (miss.length) {
+      const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: miss.join("\n") + "\n" }));
+      log(jl(j) + ": " + miss.length + " lines written back into the folder, " + res.status);
+      if (res.ok) { addNotice(`${journalName(j)}: ${miss.length} ${miss.length === 1 ? "line was" : "lines were"} missing in the folder and ${miss.length === 1 ? "was" : "were"} written back from this device.`, "folder-back:" + j); scheduleSync(); }
+      return;
+    }
+  }
+  // The current line of every entry, and every other valid line.
+  const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !x.removed }]));
+  const lines = (r.lines || []).filter(L => L.valid).map(L => {
+    if (!L.entry || !L.entry.id) return { s: L.stored, id: "", open: false };
+    const c = cur.get(L.entry.id + "|" + L.entry.rev);
+    return c ? { s: L.stored, id: c.id, open: c.open } : null;
+  }).filter(Boolean);
+  await KEEP.put(acct, { time: new Date().toISOString(), lines });
+}
+async function folderRestoreAll(j) {
+  if (!keepsFolder(j)) return false;
+  const acct = withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
+  const prev = await KEEP.get(acct).catch(() => null);
+  if (!prev || !prev.lines || !prev.lines.length) return false;
+  const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: prev.lines.map(x => x.s).join("\n") + "\n" }));
+  log(jl(j) + ": the file was missing in the folder; " + prev.lines.length + " lines written back, " + res.status);
+  if (res.ok) addNotice(`${journalName(j)}: the file was missing in the folder and was written back from this device.`, "folder-back:" + j);
+  return res.ok;
+}
 const FILL_TEXT = new Map(); // journal → text just read from the primary location
 const serverBackend = {
   base() { return journalBase(CUR); },
@@ -3879,14 +3960,21 @@ const serverBackend = {
     try { r = await netFetch(this.base() + "/journal", { headers: { ...(await this.auth()), ...(etag ? { "If-None-Match": etag } : {}) }, cache: "no-store" }); }
     catch (err) { const fb = await this.fallback(); if (fb) return fb; throw err; }
     log(jl(CUR) + ": GET /journal " + r.status);
+    // A folder without the file: the owner's devices write it back from their copy.
+    if (r.status === 404 && isFolderLoc(this.base()) && await folderRestoreAll(CUR)) return this.get("");
     // Primary location unavailable: read from the secondary.
     if (r.status >= 500 || r.status === 404) { const fb = await this.fallback(); if (fb) return fb; }
+    // A folder holds no file for a journal nobody has written yet; the service answers such a
+    // journal as empty, and so does the folder.
+    if (r.status === 404 && isFolderLoc(this.base())) return { changed: true, text: "", etag: "" };
     if (r.status === 304) return { changed: false, etag };
     // Deleted by its owner (architecture 8.4b): nobody else may read it any more.
     if (r.status === 410) return { deleted: await r.json().catch(() => ({})) };
     if (r.status === 429) noteRetryAfter(r);
     if (!r.ok) throw new Error("fetch failed: " + r.status);
     let text = await r.text(), tag = r.headers.get("ETag") || "";
+    // An emptied file in a folder: the owner's devices write it back from their copy.
+    if (!text.trim() && isFolderLoc(this.base()) && await folderRestoreAll(CUR)) return this.get("");
     log(jl(CUR) + ": received " + text.split("\n").filter(Boolean).length + " lines");
     // The secondary location gets the lines of the primary it lacks, also those written by
     // devices that cannot reach it (a phone, where the secondary is a folder).
@@ -10705,6 +10793,12 @@ async function removeMemberV4(j, memberId) {
   withJ(j, () => { S.keys = { ...k, epoch: e2, ks, enc: b64(K2), w: pl2.w, r: pl2.r, rh: pl2.rh, acct: pl2.acct }; LS.setItem(K("acct"), pl2.acct); S.etag = ""; });
   memberIds.delete(j); aesKeys.delete(j);
   log(jl(j) + ": member " + memberId + " removed; epoch " + e2);
+  // A folder is shared by its provider, not by the journal: the removed person may still
+  // reach it.
+  if (isFolderLoc(journalBase(j)) || (isOwnJournal(j) && mirrorServers().some(isFolderLoc))) {
+    const m = r.members.get(memberId);
+    addNotice((m && m.name ? m.name : "The removed member") + " may still reach the folder that holds " + journalName(j) + ". Take the person's access away with the provider of the folder: until then the file there can be deleted or replaced; your devices write it back from their copy.", "folder-removed:" + j);
+  }
   await syncJournalNow(j);
 }
 // Places of earlier epochs are deleted ten days after the removal that left them; every device of the owner checks once a day, from the Member removed: lines.
