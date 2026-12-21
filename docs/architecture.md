@@ -158,6 +158,20 @@ Facet and topic values are not configured anywhere. The vocabulary of a dimensio
 - **Journal examples.** `Journal examples: kept #type-meta` (or `deleted`, when starter definitions were kept for the user's own entries) records that choice in the default journal, so that it is not asked again on any device.
 - **Facet colours** come from `#color` on the facet's Tag definition, or a private `Facet colour` line; without either, from the facet's place among its journal's facets in alphabetical order, cycling through the palette, so that every device shows the same (design contract 3, 30).
 
+### 3.6 Tags of maps
+
+These tags come from the map (ergonoi Map, and the part Map of Techo, which writes a map as a journal of kind `map`, 8.11f). The agenda keeps them unchanged on lines it reads; it does not use them yet.
+
+| Dimension | Form | Meaning | Max per line |
+|---|---|---|---|
+| `link` | `#link-with\|to\|from\|both-<id>` | a link to the entry `<id>`, written on both entries (`to` on one, `from` on the other) | any |
+| `edge` | `#edge-dashed-<id>`, `#edge-label-<id>-"<text>"` | how the link to `<id>` is drawn; the label is quoted and may hold spaces (no `"` inside), so a reader takes a quoted value whole | any |
+| `set` | `#set-<id>` | member of the set defined by the line `Set: <name> #set-<id> [#color-<rrggbb>] [#role-property] #type-meta` | any |
+| `role` | `#role-property` | on a `Set:` line: its entries act as properties of the entries they are linked to | 1 |
+| `at` | `#at-<x>,<y>[,pinned]` | position on the canvas; `,pinned` when placed by hand | 1 |
+
+A map keeps its history as every journal does (6): changes are revisions, deletions close with `#done`. ergonoi Map writes the current state and the history; the oldest version of ergonoi Map that reads the form is its `Journal version:`.
+
 ### 3.7 Journal version
 
 The version of the app and of the service binary is the content of `VERSION` (0.2.0 since the note of 2.4, 0.3.0 since several facets, 3.3, 0.4.0 since date binding and exceptions of series, 4.4b and 5.5; 0.5.0 since `#anchor` and the kinds `event`, `task`, `memo`, 5.5 and 5.6; 0.6.0 since journals of version 2, 8.11e; 0.9.55 since journals of version 3, 8.11h; 0.9.60 since `#focus` and `#link-refer` in journals of version 3, 4.5, 4.10b). A journal records the format it needs with a line `Journal version: <x.y.z>`:
