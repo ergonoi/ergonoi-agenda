@@ -26,6 +26,14 @@ The circular arrows turn while a sync runs and turn red when it failed. Below th
 
 If lines of a journal disappear from the server, the app says so and offers to restore them from its copy. If a journal was deleted on the server, the app keeps its last state and offers to restore it to those who may write it.
 
+## Lost words
+
+Your words open your journals; nobody can recover them, the operator of the server neither.
+If a device still holds the journal, export it there. Otherwise, with a plain-text export:
+create a new account, then *Import entries* with the file. The entries, facets and colours
+are back at once. Journals you shared get new codes; the others join again with them. If
+you had named a deputy, the deputy can take the shared journal over and keep it running.
+
 ## Technical documentation
 
 For those who want to know how it works, or run a server themselves:

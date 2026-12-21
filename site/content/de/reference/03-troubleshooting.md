@@ -26,6 +26,15 @@ Die kreisförmigen Pfeile drehen sich, solange eine Synchronisation läuft, und 
 
 Verschwinden Zeilen eines Journals vom Server, sagt die App das und bietet an, sie aus ihrer Kopie wiederherzustellen. Wurde ein Journal auf dem Server gelöscht, behält die App seinen letzten Stand und bietet denen, die es schreiben dürfen, die Wiederherstellung an.
 
+## Wörter verloren
+
+Deine Wörter öffnen deine Journale; niemand kann sie wiederherstellen, auch der Betreiber
+des Servers nicht. Liegt das Journal noch auf einem Gerät, exportiere es dort. Sonst, mit
+einem Klartext-Export: Lege ein neues Konto an und hole die Datei mit *Import entries*
+herein. Einträge, Facetten und Farben sind sofort wieder da. Geteilte Journale bekommen
+neue Codes; die anderen treten damit wieder bei. Hast du eine Stellvertretung benannt, kann
+sie das geteilte Journal übernehmen und weiterführen.
+
 ## Technische Dokumentation
 
 Für alle, die wissen wollen, wie es funktioniert, oder selbst einen Server betreiben (auf Englisch):
