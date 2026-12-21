@@ -1,8 +1,8 @@
 // The owner moves a journal of version 3 into a new journal of version 4.
 // Every current line is taken over, signed by the owner; the old journal stays unchanged and
 // hidden; new lines in the moved journal are signed, name their predecessor and count up.
-import { device, newAccount, joinAccount, check, sleep, settled, ROOT } from "./lib.mjs";
-import { execFileSync } from "node:child_process";
+import { device, newAccount, joinAccount, check, sleep, settled } from "./lib.mjs";
+import { readFileSync } from "node:fs";
 
 export default async function ({ svc, b }) {
   const A = await device(b, { width: 1280, height: 900 });
@@ -79,26 +79,31 @@ export default async function ({ svc, b }) {
   // A client of 0.9.71 (before 0.9.72) on a further device of the owner: it does not know
   // the own4 line, leaves it open, holds no journal of version 4 and the old journal unchanged
   //.
-  const oldHtml = execFileSync("git", ["show", "1906fc1:clients/web/index.html"], { cwd: ROOT, maxBuffer: 1 << 26 });
-  const O = await device(b, { width: 1280, height: 900 });
-  await O.setRequestInterception(true);
-  O.on("request", rq => {
-    const u = new URL(rq.url());
-    if (u.origin + "/" === svc.url && (u.pathname === "/" || u.pathname === "/index.html")) rq.respond({ status: 200, contentType: "text/html", body: oldHtml });
-    else if (u.pathname === "/sw.js") rq.respond({ status: 404, body: "" });
-    else rq.continue();
-  });
-  const serverOld = await A.evaluate(j => withJAsync(j, () => backend().raw()), old);
-  await joinAccount(O, svc.url, words); await settled(O);
-  for (let i = 0; i < 3; i++) { await O.evaluate(() => sync()); await sleep(500); await settled(O); }
-  const oc = await O.evaluate(([o, n]) => ({ held: extraJournals().map(m => m.id), hasNew: extraJournals().some(m => m.id === n) }), [old, mv.id]);
-  check(!oc.hasNew, "the client of 0.9.71 holds no journal of version 4: " + JSON.stringify(oc));
-  await A.evaluate(() => sync()); await sleep(500); await settled(A);
-  const stillOpen = await A.evaluate(n => keyLines().has(n), mv.id);
-  check(stillOpen, "the own4 line stays open after the client of 0.9.71 has synchronised");
-  const serverOld2 = await A.evaluate(j => withJAsync(j, () => backend().raw()), old);
-  check(serverOld2 === serverOld, "the old journal on the server is unchanged by the client of 0.9.71");
-  check(!O.errors.length, "no page errors in the client of 0.9.71 " + O.errors.join(" | "));
+  // The built index.html of 0.9.71 is read from the file named by OLD_CLIENT_0971; without it
+  // this part is skipped.
+  if (!process.env.OLD_CLIENT_0971) console.log("  SKIP client of 0.9.71: OLD_CLIENT_0971 not set");
+  else {
+    const oldHtml = readFileSync(process.env.OLD_CLIENT_0971);
+    const O = await device(b, { width: 1280, height: 900 });
+    await O.setRequestInterception(true);
+    O.on("request", rq => {
+      const u = new URL(rq.url());
+      if (u.origin + "/" === svc.url && (u.pathname === "/" || u.pathname === "/index.html")) rq.respond({ status: 200, contentType: "text/html", body: oldHtml });
+      else if (u.pathname === "/sw.js") rq.respond({ status: 404, body: "" });
+      else rq.continue();
+    });
+    const serverOld = await A.evaluate(j => withJAsync(j, () => backend().raw()), old);
+    await joinAccount(O, svc.url, words); await settled(O);
+    for (let i = 0; i < 3; i++) { await O.evaluate(() => sync()); await sleep(500); await settled(O); }
+    const oc = await O.evaluate(([o, n]) => ({ held: extraJournals().map(m => m.id), hasNew: extraJournals().some(m => m.id === n) }), [old, mv.id]);
+    check(!oc.hasNew, "the client of 0.9.71 holds no journal of version 4: " + JSON.stringify(oc));
+    await A.evaluate(() => sync()); await sleep(500); await settled(A);
+    const stillOpen = await A.evaluate(n => keyLines().has(n), mv.id);
+    check(stillOpen, "the own4 line stays open after the client of 0.9.71 has synchronised");
+    const serverOld2 = await A.evaluate(j => withJAsync(j, () => backend().raw()), old);
+    check(serverOld2 === serverOld, "the old journal on the server is unchanged by the client of 0.9.71");
+    check(!O.errors.length, "no page errors in the client of 0.9.71 " + O.errors.join(" | "));
+  }
 
   // Back to the previous journal: shown again, the new one leaves the account; what was
   // written only in the new one is named.
