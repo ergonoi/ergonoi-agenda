@@ -375,9 +375,15 @@
   /* All symbols of the header on one centre line, that of the view tabs (contract 16). */
   header .hbtns > button { display:inline-flex; align-items:center; justify-content:center; height:var(--tap); }
   header .hbtns > button > svg { display:block; }
-  /* Shown memos: the bookmark in Amethyst, not filled (Teal is too weak on Pearl Aqua). */
-  #btnMemo[aria-pressed="true"] { color:var(--amethyst); }
-  #btnMemo[aria-pressed="true"] svg { stroke-width:2; }
+  /* Shown memos: the bookmark filled with Amber, outline in the ink colour. */
+  #btnMemo[aria-pressed="true"] { color:var(--fg); }
+  #btnMemo[aria-pressed="true"] svg { stroke-width:2; fill:#FFB400; }
+  #agenda .memotop h2 { display:flex; align-items:center; justify-content:space-between; }
+  #agenda .memotop .memonew { border:0; background:transparent; color:var(--fg2); min-width:44px; min-height:32px; margin:-8px -6px -8px 0; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+  #agenda .memotop .notebtn { display:none; }
+  #memoNote { display:block; width:calc(100% - 32px); box-sizing:border-box; margin:10px 16px 0; min-height:max(240px, 45vh); padding:12px 14px; border:.5px solid var(--line); border-radius:0; background:var(--bg); color:var(--fg); font:15px/1.5 "Inter", var(--font, sans-serif); white-space:pre-wrap; overflow-wrap:anywhere; resize:vertical; }
+  #memoNote:focus { outline:none; border-color:var(--fg2); }
+  #agenda .memotop .mcount { margin:4px 16px 0; text-align:right; font-size:12px; color:var(--muted); }
   /* The clipboard has no symbol of its own (0.9.15): a ring around the sync dot shows that it holds something. */
   header #btnClip { display:none !important; }
   #status .dot[data-clip] { cursor:pointer; }
@@ -6660,6 +6666,7 @@ function renderAgenda() {
   let html = "";
   const closedGroups = [{ key: "done", title: "Done", limit: Infinity }, { key: "archive", title: "Archived", limit: Infinity }];
   const groupList = memos ? [{ key: "memo", title: "Memos", limit: Infinity }] : searching ? GROUPS.concat([{ key: "memo", title: "Memos", limit: Infinity }], closedGroups) : GROUPS.concat(closedGroups.filter(g => CLOSED[g.key]));
+  if (memos) { renderMemoPad(groups.memo, flt); return; }
   for (const { key: g, title, limit } of groupList) {
     if (g === "beyond" && !showBeyond && !searching) continue;
     // By day first (groups over several days run by date, as on paper); within a day the
@@ -6702,6 +6709,93 @@ function renderAgenda() {
   $("agenda").innerHTML = /class="item|data-beyond/.test(html) ? html : filtered
     ? `<p class="hint">No items match the filter.</p>`
     : `<p class="hint">No open items in the next 30 days. Add a line above or edit the working copy in the Text tab.</p>`;
+}
+
+// Memos as a scratchpad: the memo changed last stands on top, open, with its note in a
+// large field; the other memos follow, the latest change first, under the same filters.
+// A memo chosen in the list, or made with +, comes to the top until another memo changes
+// after that. While its field has focus, and for a few seconds after the last key, the
+// memo on top stays, so that a change from another device never takes the field away.
+let memoTopKey = "", memoPick = null, memoHoldUntil = 0, memoNew = "", memoHoldTimer = null;
+const MEMO_HOLD_MS = 4000;
+// A memo is known by its #id; a new one, before its first sync, by its text, so that it is
+// found again once the sync has given it an #id.
+const memoKeyOf = it => (it.j || "") + ":" + (it.e.id || "t:" + it.e.text);
+function memoChange(it) {
+  // Unsynced changes are the newest; otherwise the revision, a time stamp (architecture 4.11).
+  if (it.local || !it.e.rev || it.e.rev === "pending") return 1n << 80n;
+  try { return BigInt(it.e.rev); } catch { return 0n; }
+}
+function memoHeld() {
+  const ta = $("memoNote");
+  return (ta && document.activeElement === ta) || Date.now() < memoHoldUntil;
+}
+function renderMemoPad(list, flt) {
+  $("sline").classList.add("hidden");
+  const items = list.slice().sort((a, b) => { const x = memoChange(a), y = memoChange(b); return x < y ? 1 : x > y ? -1 : 0; });
+  const find = k => k && (items.find(it => memoKeyOf(it) === k) || (k.includes(":t:") && items.find(it => (it.j || "") + ":t:" + it.e.text === k)));
+  const keyNow = k => { const it = find(k); return it ? memoKeyOf(it) : k; };
+  if (memoPick) memoPick.key = keyNow(memoPick.key);
+  memoTopKey = keyNow(memoTopKey);
+  let top = items[0] || null;
+  if (memoNew) { const n = items.find(it => it.local && it.e.text === memoNew); if (n) { memoPick = { key: memoKeyOf(n), at: Date.now(), focus: true }; memoNew = ""; memoHoldUntil = 0; } }
+  if (memoPick && find(memoPick.key)) {
+    const newest = items.find(it => memoKeyOf(it) !== memoPick.key);
+    const t = newest && !newest.local && newest.e.rev ? (snowTime(newest.e.rev) || new Date(0)).getTime() : 0;
+    if (t <= memoPick.at) top = find(memoPick.key); else memoPick = null;
+  } else memoPick = null;
+  if (memoHeld() && find(memoTopKey) && !(memoPick && memoPick.focus)) top = find(memoTopKey);
+  // The field being written keeps its text and caret through the redraw.
+  const ta0 = $("memoNote");
+  const was = ta0 && document.activeElement === ta0 && memoTopKey === (top ? memoKeyOf(top) : "") ? { v: ta0.value, a: ta0.selectionStart, b: ta0.selectionEnd } : null;
+  memoTopKey = top ? memoKeyOf(top) : "";
+  const newBtn = `<button type="button" class="memonew" data-memonew="1" title="New memo" aria-label="New memo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
+  let html = "";
+  if (top) {
+    const ro = !!(top.j && readOnly(top.j));
+    html += `<section data-g="memotop" class="memotop"><h2><span>Memos</span>${newBtn}</h2>${itemHtml(top, "memo")}`
+      + `<textarea id="memoNote" data-ref="${top.idx}" data-nid="${esc(top.e.id || "")}" maxlength="${NOTE_MAX}" aria-label="Note of the memo" placeholder="Write or paste here"${ro ? " readonly" : ""}>${esc(top.e.note || "")}</textarea>`
+      + `<div class="mcount" id="memoCount">${(top.e.note || "").length} / ${NOTE_MAX}</div></section>`;
+    const rest = items.filter(it => it !== top);
+    if (rest.length) { html += `<section data-g="memo"><h2>Other memos</h2>`; for (const it of rest) html += itemHtml(it, "memo"); html += `</section>`; }
+  } else {
+    html = `<section data-g="memotop" class="memotop"><h2><span>Memos</span>${newBtn}</h2></section><p class="hint">No open memos${flt.facet.length || otherActive(flt) ? " match the filter" : ""}. + makes one; a memo is an entry without a date: the bookmark when adding, or <code>#type-memo</code>.</p>`;
+  }
+  $("agenda").innerHTML = html;
+  const ta = $("memoNote");
+  if (ta && was) { ta.value = was.v; ta.focus(); ta.setSelectionRange(was.a, was.b); $("memoCount").textContent = ta.value.length + " / " + NOTE_MAX; }
+  if (ta && memoPick && memoPick.focus) { memoPick.focus = false; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+function memoHold() {
+  memoHoldUntil = Date.now() + MEMO_HOLD_MS;
+  clearTimeout(memoHoldTimer);
+  memoHoldTimer = setTimeout(() => { if (memoMode && !memoHeld()) render(); }, MEMO_HOLD_MS + 50);
+}
+function saveMemoNote(kept) {
+  const ta = $("memoNote"); if (!ta) return;
+  const ref = ta.dataset.ref, e = entryAt(ref), v = noteValue(ta.value);
+  if (!e || v === (e.note || "")) { if (kept) scheduleSync(); return; }
+  updateLine(ref, x => { x.note = fitNoteTo(x, v); });
+  scheduleSync();
+}
+$("agenda").addEventListener("input", ev => {
+  if (ev.target.id !== "memoNote") return;
+  const ta = ev.target;
+  $("memoCount").textContent = ta.value.length + " / " + NOTE_MAX;
+  memoHold();
+  noteSoon(() => { const t = $("memoNote"); if (!t) return; t.dataset.ref = noteNow(t.dataset.ref, t.dataset.nid, noteValue(t.value)); noteDirty = true; scheduleSync(); });
+});
+$("agenda").addEventListener("focusout", ev => {
+  if (ev.target.id !== "memoNote") return;
+  flushNote(); const kept = noteDirty; noteDirty = false; saveMemoNote(kept);
+});
+function memoChoose(key, focus) { memoPick = { key, at: Date.now(), focus: !!focus }; memoHoldUntil = 0; render(); window.scrollTo(0, 0); }
+function memoMake() {
+  const stamp = fmtDT(new Date(), { dateStyle: "medium", timeStyle: "short" });
+  memoNew = stamp;
+  $("addLine").value = stamp;
+  openFacetSheet(stamp);
+  sheetMemo = true; renderSheetWhen();
 }
 
 // The month view (contract 26): a grid of six weeks with the facet colours of each day, and
@@ -7591,7 +7685,17 @@ function agendaClick(ev) {
     if (target) target.click();
     return;
   }
+  if (memoMode && ev.target.closest("[data-memonew]")) { ev.stopPropagation(); memoMake(); return; }
   const noteBtn = ev.target.closest("[data-note]");
+  // Memos: the note button of a memo in the list brings it to the top, open; on top it is the field.
+  if (memoMode && noteBtn) {
+    ev.stopPropagation();
+    const it = noteBtn.closest(".item"), top = noteBtn.closest(".memotop");
+    if (top) { const ta = $("memoNote"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
+    const ref = noteBtn.dataset.note, { j } = lineRef(ref), e = entryAt(ref);
+    if (e) memoChoose((j || "") + ":" + (e.id || "t:" + e.text), true);
+    return;
+  }
   if (noteBtn && wide3()) {
     // Wide screens: the note is written in the detail column.
     const it = noteBtn.closest(".item");
@@ -8106,6 +8210,8 @@ function openFacetSheet(v, only) {
   sheetWhen = { date: "", until: "", from: "", to: "" }; sheetMemo = false; sheetAnchor = false;
   // In the month view a new entry takes the chosen day, unless the line has a date of its own.
   if (monthMode && view === "agenda" && calDay && calDay !== today() && !/#date-/.test(v)) sheetWhen.date = calDay;
+  // Under the memos a new line is a memo.
+  if (memoMode && view === "agenda") sheetMemo = true;
   renderSheetWhen();
   // With `only` (a typed name that several journals have, or only another one): those
   // journals, and the default journal, where the name becomes a facet of its own.
