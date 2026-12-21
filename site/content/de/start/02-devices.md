@@ -4,7 +4,7 @@
 
 ## Als App ablegen
 
-Auf dem Telefon arbeitet die Agenda am besten vom Startbildschirm aus. In Safari auf dem iPhone: Teilen-Symbol → *Zum Home-Bildschirm*. In Chrome auf Android: Menü → *App installieren*. Auf dem Rechner bieten Chrome und Edge *Installieren* in der Adressleiste an. Die App öffnet sich dann in einem eigenen Fenster, ohne die Leisten des Browsers.
+Auf dem Telefon arbeitet Techo am besten vom Startbildschirm aus. In Safari auf dem iPhone: Teilen-Symbol → *Zum Home-Bildschirm*. In Chrome auf Android: Menü → *App installieren*. Auf dem Rechner bieten Chrome und Edge *Installieren* in der Adressleiste an. Die App öffnet sich dann in einem eigenen Fenster, ohne die Leisten des Browsers.
 
 ## Ein zweites Gerät
 

@@ -1,4 +1,4 @@
-// Package journal reads and appends to an ergonoi Agenda journal from the command line
+// Package journal reads and appends to an ergonoi Techo journal from the command line
 // (docs/architecture.md, 8.2–8.4): key derivation, encryption of lines, the relay's
 // interface. It has no state and keeps no key beyond the running process.
 package journal

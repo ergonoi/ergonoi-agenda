@@ -1,6 +1,6 @@
 # Tags
 
-*Every tag the agenda reads or writes.*
+*Every tag Techo reads or writes.*
 
 ## Tags you set
 

@@ -1,4 +1,4 @@
-// agenda-core.js — the logic shared by all clients of ergonoi Agenda:
+// agenda-core.js — the logic shared by all clients of ergonoi Techo:
 // grammar, validation, dates and recurrence, keys and encryption, merging,
 // journals and the rules for bots (docs/architecture.md).
 //
@@ -970,7 +970,7 @@ function patternToRRule(p) {
 // Entries -> one calendar. Whole-day events for entries without a clock time.
 function entriesToICS(entries, name, now = new Date()) {
   const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ergonoi//ergonoi-agenda//EN", "CALSCALE:GREGORIAN"];
+  const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ergonoi//ergonoi-techo//EN", "CALSCALE:GREGORIAN"];
   if (name) out.push("X-WR-CALNAME:" + icsEsc(name));
   for (const e of entries) {
     const dates = e.tags.filter(t => t.dim === "date").map(t => t.val).sort();

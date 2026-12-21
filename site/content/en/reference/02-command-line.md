@@ -11,10 +11,10 @@
 The first argument is the source: a server address or a journal file.
 
 ```
-agenda-cli https://agenda.example.org                 # asks for the words, prints the journal
+agenda-cli https://techo.example.org                 # asks for the words, prints the journal
 agenda-cli backup/4f3a….enc -o journal.txt             # a stored file, into a text file
-agenda-cli https://agenda.example.org -open            # only open entries
-agenda-cli https://agenda.example.org add "Call Anna #facet-work"
+agenda-cli https://techo.example.org -open            # only open entries
+agenda-cli https://techo.example.org add "Call Anna #facet-work"
 ```
 
 `add` appends lines exactly as given. A line that is already there is skipped; a line that would change an existing entry is refused unless `-strip-ids` removes its identity.
@@ -22,7 +22,7 @@ agenda-cli https://agenda.example.org add "Call Anna #facet-work"
 ## Editing
 
 ```
-agenda-cli https://agenda.example.org edit
+agenda-cli https://techo.example.org edit
 ```
 
 opens the journal in your editor, in the manner of `visudo`: the text lies in memory while you edit it, is checked when you save, and only what changed is appended. Removed lines are not deleted; an entry is closed with `#done`.

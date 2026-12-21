@@ -17,7 +17,7 @@
   // The click dummy alone runs without a PIN (architecture 8.13).
   if (!ls.getItem("agenda.pin")) ls.setItem("agenda.pin", JSON.stringify({ v: 1, mode: "off", demo: true }));
   if (!ls.getItem("agenda.keys")) {
-    ls.setItem("agenda.cfg", JSON.stringify({ mode: "server", server: "https://agenda.example.org" }));
+    ls.setItem("agenda.cfg", JSON.stringify({ mode: "server", server: "https://techo.example.org" }));
     ls.setItem("agenda.phrase", "garden window river cable orbit maple quote harbor");
     ls.setItem("agenda.keys", JSON.stringify({"v":3,"level":"owner","enc":"pVJwKQJsXa3dsRGgw4ahaYQYd860bky/3cVWgAteta8=","r":"fa878dfee7060ecdb92ae657b9e9337732854dd7713306af9080a5d30e641c19","f":"7f5e7811d007e5b3d5476d","rh":"f1dc28f4e4dc63f3f96f39517dddfdd0e4f71758418f33ceb37867e6fc0f1cb0","w":"4da9ed4c11ef04cb793508bb33de6478174d2f8938daf10cc4eb6fe05d09fc62","d":"b31903e74378a70ff3a6ce12ef6c02c8709a322c881c61893a0f968029c324cd","priv":"Dr3aq/E8Pbeggu0DHq+YdH6Bi2XLpYZJ/mJ3Lnxn+wU=","acct":"773afe9bfb8aeb34d6a072f425e5f874f5d3d4d674dd09a83c885f2cb556ce22"}));
     ls.setItem("agenda.acct", "773afe9bfb8aeb34d6a072f425e5f874f5d3d4d674dd09a83c885f2cb556ce22");

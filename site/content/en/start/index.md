@@ -24,4 +24,4 @@ Entries live in journals. You have one of your own; more can be added: a journal
 
 ## What it is not
 
-The agenda does not send reminders, does not invite people by e-mail and does not analyse what you write. It is a journal: it shows what you put in, in the order of time, and keeps it confidential.
+Techo does not send reminders, does not invite people by e-mail and does not analyse what you write. It is a journal: it shows what you put in, in the order of time, and keeps it confidential.

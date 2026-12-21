@@ -1,6 +1,6 @@
 # Tags
 
-*Jedes Tag, das die Agenda liest oder schreibt.*
+*Jedes Tag, das Techo liest oder schreibt.*
 
 ## Tags, die du setzt
 

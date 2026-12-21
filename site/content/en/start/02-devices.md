@@ -4,7 +4,7 @@
 
 ## Install it as an app
 
-On a phone, the agenda works best from the home screen. In Safari on an iPhone: share button → *Add to Home Screen*. In Chrome on Android: menu → *Install app*. On a computer, Chrome and Edge offer *Install* in the address bar. The app then opens in its own window, without the browser's toolbars.
+On a phone, Techo works best from the home screen. In Safari on an iPhone: share button → *Add to Home Screen*. In Chrome on Android: menu → *Install app*. On a computer, Chrome and Edge offer *Install* in the address bar. The app then opens in its own window, without the browser's toolbars.
 
 ## A second device
 

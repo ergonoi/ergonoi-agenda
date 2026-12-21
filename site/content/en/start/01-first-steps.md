@@ -4,7 +4,7 @@
 
 ## Open the app
 
-Open the address of an agenda server in your browser. If you do not run one yourself, the person who gave you the address runs it. The first page asks how to begin; if you are new, choose *New account*.
+Open the address of a Techo server in your browser. If you do not run one yourself, the person who gave you the address runs it. The first page asks how to begin; if you are new, choose *New account*.
 
 ## Your eight words
 

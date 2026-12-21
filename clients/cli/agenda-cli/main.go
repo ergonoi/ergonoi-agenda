@@ -1,4 +1,4 @@
-// agenda-cli prints or extends an ergonoi Agenda journal of version 3, or of version 2
+// agenda-cli prints or extends an ergonoi Techo journal of version 3, or of version 2
 // when the code opens none of version 3 (architecture 8.11h).
 package main
 
@@ -8,7 +8,7 @@ import (
 	"github.com/ergonoi/ergonoi-agenda/clients/cli/journal"
 )
 
-const usage = `agenda-cli: print or extend an ergonoi Agenda journal
+const usage = `agenda-cli: print or extend an ergonoi Techo journal
 
 usage:
   agenda-cli SOURCE [flags]               print the journal, decrypted

@@ -816,7 +816,7 @@ The iPhone is not a target for local file use; browsers there offer no writable 
 | Item | Value |
 |---|---|
 | Host | any Linux server |
-| Domain | a domain or subdomain of the operator, here `agenda.example.org` |
+| Domain | a domain or subdomain of the operator, here `techo.example.org` |
 | TLS | nginx as reverse proxy, certificate by certbot (Let's Encrypt); the service listens on `127.0.0.1:41380` only; step-by-step setup in `deploy/DEPLOY.md` |
 | Process | systemd unit `agenda-service`, dedicated system user `agenda` |
 | Data | `/var/lib/agenda/accounts/<account>.enc`, one file per account, and `<account>.seen` with the date of last access; nothing else |
@@ -826,8 +826,8 @@ Client endpoints:
 
 | Client | Address |
 |---|---|
-| Web application | `https://agenda.example.org/` |
-| iOS Shortcut | `https://agenda.example.org/#add=<text>` (opens the web application) |
+| Web application | `https://techo.example.org/` |
+| iOS Shortcut | `https://techo.example.org/#add=<text>` (opens the web application) |
 | Model clients | local MCP module, configured with server URL and phrase |
 
 Prerequisites: DNS record pointing to the server; ports 80 and 443 open.
@@ -851,7 +851,7 @@ Location: flag `-human`, else environment variable `AGENDA_HUMAN_DIR`, else `./h
 
 ```json
 {
-  "server": "https://agenda.example.org",
+  "server": "https://techo.example.org",
   "retention_days": 90,
   "compact_at": "04:30"
 }

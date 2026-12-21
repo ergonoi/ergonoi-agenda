@@ -4,7 +4,7 @@
 
 ## Die App öffnen
 
-Öffne die Adresse eines Agenda-Servers im Browser. Wenn du keinen eigenen betreibst, betreibt ihn derjenige, der dir die Adresse gegeben hat. Die erste Seite fragt, wie du beginnen willst; wer neu ist, wählt *New account*.
+Öffne die Adresse eines Techo-Servers im Browser. Wenn du keinen eigenen betreibst, betreibt ihn derjenige, der dir die Adresse gegeben hat. Die erste Seite fragt, wie du beginnen willst; wer neu ist, wählt *New account*.
 
 ## Deine acht Wörter
 

@@ -11,10 +11,10 @@
 Das erste Argument ist die Quelle: eine Serveradresse oder eine Journaldatei.
 
 ```
-agenda-cli https://agenda.example.org                 # fragt nach den Wörtern, gibt das Journal aus
+agenda-cli https://techo.example.org                 # fragt nach den Wörtern, gibt das Journal aus
 agenda-cli backup/4f3a….enc -o journal.txt             # eine gespeicherte Datei, in eine Textdatei
-agenda-cli https://agenda.example.org -open            # nur offene Einträge
-agenda-cli https://agenda.example.org add "Anna anrufen #facet-work"
+agenda-cli https://techo.example.org -open            # nur offene Einträge
+agenda-cli https://techo.example.org add "Anna anrufen #facet-work"
 ```
 
 `add` hängt Zeilen genau so an, wie sie angegeben sind. Eine Zeile, die schon vorhanden ist, wird übersprungen; eine Zeile, die einen vorhandenen Eintrag ändern würde, wird abgewiesen, außer `-strip-ids` nimmt ihr die Identität.
@@ -22,7 +22,7 @@ agenda-cli https://agenda.example.org add "Anna anrufen #facet-work"
 ## Bearbeiten
 
 ```
-agenda-cli https://agenda.example.org edit
+agenda-cli https://techo.example.org edit
 ```
 
 öffnet das Journal im Editor, nach Art von `visudo`: Der Text liegt während der Bearbeitung im Arbeitsspeicher, wird beim Speichern geprüft, und nur was sich geändert hat, wird angehängt. Entfernte Zeilen werden nicht gelöscht; ein Eintrag wird mit `#done` abgeschlossen.

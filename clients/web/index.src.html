@@ -1062,7 +1062,7 @@
       </div>
       <p class="hint" id="acctHint">Words, codes and account ID of each journal are in its dialog under Journals.</p>
       <label for="cfgServer">Primary location</label>
-      <div class="locrow"><select class="wsel" id="cfgServerKind" aria-label="Kind of the primary location"><option value="server">Server</option><option value="folder">Folder</option></select><input id="cfgServer" placeholder="https://agenda.example.org" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="sec hidden" id="cfgServerPick">Choose folder</button></div>
+      <div class="locrow"><select class="wsel" id="cfgServerKind" aria-label="Kind of the primary location"><option value="server">Server</option><option value="folder">Folder</option></select><input id="cfgServer" placeholder="https://techo.example.org" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="sec hidden" id="cfgServerPick">Choose folder</button></div>
       <div class="hint hidden" id="cfgServerMsg"></div>
       <label for="cfgSecondary">Secondary location <span class="opt">optional</span></label>
       <div class="locrow"><select class="wsel" id="cfgSecondaryKind" aria-label="Kind of the secondary location"><option value="server">Server</option><option value="folder">Folder</option></select><input id="cfgSecondary" placeholder="https://another.example.org" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="sec hidden" id="cfgSecondaryPick">Choose folder</button></div>
@@ -1467,7 +1467,7 @@
       <div class="srvrow"><span class="k">Server</span><span class="v" id="srvShown"></span><span class="st" id="srvState" aria-live="polite"></span><button type="button" class="ghost" id="srvChange">Change</button></div>
       <div id="srvEdit" class="hidden">
         <label for="setupServer">Server address</label>
-        <input id="setupServer" placeholder="https://agenda.example.org">
+        <input id="setupServer" placeholder="https://techo.example.org">
         <div class="btnrow"><button type="button" class="ghost" id="btnSetupTest">Test connection</button></div>
         <ul class="ctest hidden" id="setupTest" aria-live="polite"></ul>
       </div>
@@ -6661,10 +6661,10 @@ $("dateFmt").addEventListener("click", ev => {
   LOCALE = null; log("date format " + b.dataset.v);
   renderDateFmt(); render();
 });
-// The name ergonoi Agenda as wordmark (design contract 34).
-const brandName = () => "ergonoi Agenda";
+// The name ergonoi Techo as wordmark (design contract 34).
+const brandName = () => "ergonoi Techo";
 function applyBrand() {
-  for (const el of document.querySelectorAll(".brand, #aboutName")) el.innerHTML = '<span class="bw">ergonoi</span> Agenda';
+  for (const el of document.querySelectorAll(".brand, #aboutName")) el.innerHTML = '<span class="bw">ergonoi</span> Techo';
 }
 applyBrand();
 // The log cannot be switched off while the experiment is on: it records the experiment.
@@ -6697,7 +6697,7 @@ $("btnLogSave").onclick = () => {
   const text = diagnosticLog();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  a.download = "agenda-log-" + stamp + ".txt";
+  a.download = "techo-log-" + stamp + ".txt";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
@@ -7063,7 +7063,7 @@ $("exportDownload").onclick = async () => {
 };
 // Export of the current journal from the local copy, so it also works when the server is unreachable or gone.
 async function exportJournal(asPlain) {
-  const base = "agenda-" + (CUR ? journalName(CUR).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-") : "journal");
+  const base = "techo-" + (CUR ? journalName(CUR).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-") : "journal");
   try {
     // Built from the local copy, so it also works when the server is unreachable or gone.
     if (asPlain) {
@@ -8793,7 +8793,7 @@ function rawLinesV4(j) {
 }
 function adoptRawV4(j, line) {
   const e = parse(line.trim());
-  if (!e) throw new Error("not a line of the agenda format");
+  if (!e) throw new Error("not a line of the journal format");
   withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + toLine(e.id ? { ...e, rev: snow() } : e); });
   discardRawV4(j, line);
   log(jl(j) + ": raw line adopted");
@@ -9974,7 +9974,7 @@ function normServer(v) {
   return m ? m[1] + "[" + m[2] + "]" : v;
 }
 function serverProblem(v) {
-  let u; try { u = new URL(v); } catch { return "Not a valid address, e.g. https://agenda.example.org or https://192.0.2.10"; }
+  let u; try { u = new URL(v); } catch { return "Not a valid address, e.g. https://techo.example.org or https://192.0.2.10"; }
   if (u.protocol !== "https:" && !(u.protocol === "http:" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)))
     return "The service is only reached over https (http is accepted for localhost only).";
   if (u.pathname !== "/" || u.search || u.hash) return "Enter the address of the server only, without a path.";
@@ -9999,10 +9999,10 @@ async function testConnection(base, out, withAccount) {
       : "No answer: the name is unknown, the certificate is not trusted, or nothing listens there.");
   } finally { clearTimeout(timer); }
   done("ok", "HTTP " + r.status);
-  done = step("Agenda service");
+  done = step("Techo service");
   let info = null; try { info = await r.json(); } catch {}
   if (!info || info.service !== "ergonoi-agenda")
-    return done("bad", r.status === 404 ? "Something answers, but not an agenda service (or one older than 0.9.1)." : "Something answers, but not an agenda service.");
+    return done("bad", r.status === 404 ? "Something answers, but not a Techo service (or one older than 0.9.1)." : "Something answers, but not a Techo service.");
   const cmp = cmpVersion(info.version || "0.0.0", APP_VERSION);
   done("ok", "version " + info.version + (cmp < 0 ? "; older than this app (" + APP_VERSION + ")" : cmp > 0 ? "; newer than this app (" + APP_VERSION + "), reload to update" : ""));
   if (!withAccount) return;
@@ -10539,7 +10539,7 @@ $("icsGo").onclick = () => {
   const blob = new Blob([entriesToICS(out, brandName())], { type: "text/calendar;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "agenda-" + t0 + ".ics";
+  a.download = "techo-" + t0 + ".ics";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   addNotice(out.length + " item(s) exported as calendar file.");

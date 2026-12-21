@@ -24,4 +24,4 @@ Einträge liegen in Journalen. Du hast ein eigenes; weitere kommen hinzu: eines 
 
 ## Was es nicht ist
 
-Die Agenda verschickt keine Erinnerungen, lädt niemanden per E-Mail ein und wertet nicht aus, was du schreibst. Sie ist ein Journal: Sie zeigt, was du einträgst, in zeitlicher Ordnung, und hält es vertraulich.
+Techo verschickt keine Erinnerungen, lädt niemanden per E-Mail ein und wertet nicht aus, was du schreibst. Sie ist ein Journal: Sie zeigt, was du einträgst, in zeitlicher Ordnung, und hält es vertraulich.

@@ -2,7 +2,7 @@
 
 This guide reproduces the reference setup exactly: Debian 12 or Ubuntu 24.04, x86_64, nginx as reverse proxy with a certificate from Let's Encrypt (certbot), the service as a systemd unit under its own system user.
 
-Replace `agenda.example.org` everywhere with your domain. All commands run as root on the server unless stated otherwise.
+Replace `techo.example.org` everywhere with your domain. All commands run as root on the server unless stated otherwise.
 
 **What runs on the server.** One program, `agenda-service`, a single Go binary with the web application embedded. It is a relay (architecture, 8.1): it stores one file of encrypted lines per account in `/var/lib/agenda/accounts/` and hands it back. It holds no key, cannot read any journal, and needs no database, no Go installation and no repository checkout on the server. nginx terminates TLS and forwards requests to it.
 
@@ -10,8 +10,8 @@ Replace `agenda.example.org` everywhere with your domain. All commands run as ro
 
 | Item | Value |
 |---|---|
-| Domain | `agenda.example.org`, DNS A (and AAAA, if IPv6) record pointing to the server |
-| Reverse proxy | nginx, TLS by certbot, site file `/etc/nginx/sites-available/agenda.example.org` |
+| Domain | `techo.example.org`, DNS A (and AAAA, if IPv6) record pointing to the server |
+| Reverse proxy | nginx, TLS by certbot, site file `/etc/nginx/sites-available/techo.example.org` |
 | Service | `/usr/local/bin/agenda-service`, systemd unit `agenda-service`, listens on `127.0.0.1:41380` only |
 | System user | `agenda`, no login shell, home `/var/lib/agenda` |
 | Data | `/var/lib/agenda/accounts/`: `<account>.enc` (encrypted lines), `<account>.enc.prev` (state before the last compaction), `<account>.seen` (day of last access) |
@@ -22,7 +22,7 @@ Replace `agenda.example.org` everywhere with your domain. All commands run as ro
 Create an A record (and AAAA for IPv6) for the domain pointing to the server. Check from any computer:
 
 ```
-dig +short agenda.example.org
+dig +short techo.example.org
 ```
 
 The answer must be the server's address.
@@ -58,9 +58,9 @@ If the server is behind the Hetzner Cloud Firewall (or another provider firewall
 Install the placeholder site (file in this repository: `deploy/nginx/agenda-placeholder.conf`):
 
 ```
-cp agenda-placeholder.conf /etc/nginx/sites-available/agenda.example.org
-sed -i 's/agenda.example.org/<your domain>/' /etc/nginx/sites-available/agenda.example.org
-ln -s /etc/nginx/sites-available/agenda.example.org /etc/nginx/sites-enabled/
+cp agenda-placeholder.conf /etc/nginx/sites-available/techo.example.org
+sed -i 's/techo.example.org/<your domain>/' /etc/nginx/sites-available/techo.example.org
+ln -s /etc/nginx/sites-available/techo.example.org /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
 ```
 
@@ -68,13 +68,13 @@ Certificate (certbot adds a `listen 443` block and a redirect from HTTP to HTTPS
 
 ```
 certbot --version || apt install -y certbot python3-certbot-nginx
-certbot --nginx -d agenda.example.org
+certbot --nginx -d techo.example.org
 ```
 
 Check:
 
 ```
-curl -I https://agenda.example.org/
+curl -I https://techo.example.org/
 ```
 
 Expected: `HTTP/1.1 503` with a valid certificate. DNS, firewall, nginx and TLS are then in place.
@@ -126,7 +126,7 @@ systemctl status agenda-service --no-pager
 curl -sI http://127.0.0.1:41380/        # expected: 200
 ```
 
-Then edit `/etc/nginx/sites-available/agenda.example.org`: in the `server` block with `listen 443`, replace
+Then edit `/etc/nginx/sites-available/techo.example.org`: in the `server` block with `listen 443`, replace
 
 ```
     location / {
@@ -138,10 +138,10 @@ by the content of `/tmp/agenda-proxy.conf`. Leave the lines certbot added (`ssl_
 
 ```
 nginx -t && systemctl reload nginx
-curl -I https://agenda.example.org/    # expected: 200
+curl -I https://techo.example.org/    # expected: 200
 ```
 
-Open `https://agenda.example.org/` in a browser: the setup dialog asks for the server URL (prefilled) and offers *New account*. The service logs its start, storage errors and deleted inactive accounts:
+Open `https://techo.example.org/` in a browser: the setup dialog asks for the server URL (prefilled) and offers *New account*. The service logs its start, storage errors and deleted inactive accounts:
 
 ```
 journalctl -u agenda-service -n 20
@@ -193,6 +193,6 @@ certbot renew --dry-run                  # certificate renewal
 
 | Client | Setup |
 |---|---|
-| Web application (Mac, iPhone, any browser) | open `https://agenda.example.org/`; on iPhone *Share → Add to Home Screen*; *New account* or *I have an account phrase* |
-| iOS Shortcut (dictation) | last action *Open URLs* with `https://agenda.example.org/#add=` followed by the URL-encoded text; the web application encrypts and sends it |
+| Web application (Mac, iPhone, any browser) | open `https://techo.example.org/`; on iPhone *Share → Add to Home Screen*; *New account* or *I have an account phrase* |
+| iOS Shortcut (dictation) | last action *Open URLs* with `https://techo.example.org/#add=` followed by the URL-encoded text; the web application encrypts and sends it |
 | Local use without the server | in the web application *Open a local journal file*, with the phrase; the file is exported from *Settings → Export journal file* |

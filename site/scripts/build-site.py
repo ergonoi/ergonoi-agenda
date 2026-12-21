@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Builds the user documentation of ergonoi Agenda from site/content/ into site/html/.
+Builds the user documentation of ergonoi Techo from site/content/ into site/html/.
 
 Directories are sections, numbered files are pages, index.md of a section comes
 first, every H2 is a section of the page. English is the base (html/), German is
@@ -23,7 +23,7 @@ OUT = SITE / "html"
 VERSION = (SITE.parent / "VERSION").read_text(encoding="utf-8").strip()
 
 LANGS = ["en", "de"]
-SITE_TITLE = "ergonoi Agenda"
+SITE_TITLE = "ergonoi Techo"
 BASE_URL = "https://ergonoi.github.io/ergonoi-agenda/"
 
 # Section order and labels; the pages come from the file tree.
@@ -36,13 +36,13 @@ SECTIONS = [
 
 TEXT = {
     "en": {"contents": "Contents", "prev": "Previous", "next": "Next",
-           "footer": "ergonoi Agenda " + VERSION,
+           "footer": "ergonoi Techo " + VERSION,
            "hero_subtitle": "An open and lightweight planning journal",
            "untranslated": "",
            "description": "Appointments, tasks and notes in one place. Encrypted on your device, shared by codes, in any browser.",
            "locale": "en_US"},
     "de": {"contents": "Inhalt", "prev": "Zurück", "next": "Weiter",
-           "footer": "ergonoi Agenda " + VERSION,
+           "footer": "ergonoi Techo " + VERSION,
            "hero_subtitle": "Ein offenes und leichtgewichtiges Planungsjournal",
            "untranslated": "<p class=\"subtitle\">Diese Seite ist noch nicht übersetzt; es folgt der englische Text.</p>",
            "description": "Termine, Aufgaben und Notizen an einem Ort. Auf dem Gerät verschlüsselt, mit Codes geteilt, in jedem Browser.",

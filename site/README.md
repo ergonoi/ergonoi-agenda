@@ -1,6 +1,6 @@
 # User documentation
 
-The documentation site of ergonoi Agenda.
+The documentation site of ergonoi Techo.
 
 ```
 site/

@@ -1,8 +1,8 @@
-# ergonoi Agenda
+# ergonoi Techo
 
 An open and lightweight planning journal, cross-device and confidential by design.
 
-![ergonoi Agenda in the browser](docs/screenshot.png)
+![ergonoi Techo in the browser](docs/screenshot.png)
 
 Appointments, tasks and notes in one journal, just like in a paper notebook, but rearranged and moved with a tap. It runs in any browser and can be installed as an app. Journals are encrypted in the browser: the server stores and relays lines it cannot read.
 

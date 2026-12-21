@@ -1,8 +1,10 @@
-# ergonoi Agenda
+# ergonoi Techo
+
+*Techō* (手帳) ist das japanische Wort für einen persönlichen Planer: *te*, Hand, und *chō*, Buch. In Japan gehört das kleine Heft für Termine, Aufgaben und Notizen, vom einfachen Taschenkalender bis zum ausführlichen Tagebuch, zum Alltag. ergonoi Techo greift diese Idee auf; sein erster Teil, die *Agenda*, hält Termine, Aufgaben, Notizen und Memos.
 
 Termine, Aufgaben und Notizen an einem Ort, wie in einem Notizbuch aus Papier – mit der Möglichkeit, sie mit einfachen Gesten neu zu sortieren oder zu verschieben. Auf Telefon, Tablet und Rechner zugleich, immer synchron, in jedem Browser – lesbar nur für dich und für die, mit denen du sie teilst.
 
-**ergonoi Agenda ist ein Planungsjournal, das so einfach konzipiert ist, dass seine Funktion transparent bleibt: eine verschlüsselte Textdatei je Journal, ein kleiner Server, der sie nicht lesen kann, und eine App, die im Browser läuft.**
+**ergonoi Techo ist ein Planungsjournal, das so einfach konzipiert ist, dass seine Funktion transparent bleibt: eine verschlüsselte Textdatei je Journal, ein kleiner Server, der sie nicht lesen kann, und eine App, die im Browser läuft.**
 
 ---
 
@@ -20,7 +22,7 @@ Jede Zeile wird auf deinem Gerät verschlüsselt, bevor sie es verlässt. Der Sc
 
 ## Überall erreichbar
 
-Die Agenda läuft in jedem aktuellen Browser, auf Telefon, Tablet und Rechner, und lässt sich wie eine App auf dem Startbildschirm ablegen. Du richtest sie auf jedem Gerät einmal mit deiner persönlichen Zugangswortliste ein. Danach zeigen alle dasselbe Journal, und was du auf einem änderst, erscheint auf den anderen.
+Techo läuft in jedem aktuellen Browser, auf Telefon, Tablet und Rechner, und lässt sich wie eine App auf dem Startbildschirm ablegen. Du richtest sie auf jedem Gerät einmal mit deiner persönlichen Zugangswortliste ein. Danach zeigen alle dasselbe Journal, und was du auf einem änderst, erscheint auf den anderen.
 
 ## Teilen nach eigenen Bedingungen
 
@@ -28,7 +30,7 @@ Ein Journal lässt sich mit jedem teilen, gleich welches Gerät oder System er v
 
 ## Offen
 
-ergonoi Agenda ist freie Software: der Code unter der [GNU AGPL 3.0](https://github.com/ergonoi/ergonoi-agenda/blob/main/LICENSE), die Dokumentation und die Beschreibung des Dateiformats unter [CC BY-SA 4.0](https://github.com/ergonoi/ergonoi-agenda/blob/main/site/LICENSE). Jeder kann [einen eigenen Server betreiben](reference/04-own-server.html).
+ergonoi Techo ist freie Software: der Code unter der [GNU AGPL 3.0](https://github.com/ergonoi/ergonoi-agenda/blob/main/LICENSE), die Dokumentation und die Beschreibung des Dateiformats unter [CC BY-SA 4.0](https://github.com/ergonoi/ergonoi-agenda/blob/main/site/LICENSE). Jeder kann [einen eigenen Server betreiben](reference/04-own-server.html).
 
 ## Weiterlesen
 
