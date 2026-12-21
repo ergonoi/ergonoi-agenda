@@ -1,0 +1,11 @@
+{
+  "default": "ergonoi",
+  "docs": "https://ergonoi.github.io/ergonoi-agenda/",
+  "repo": "https://github.com/ergonoi/ergonoi-agenda",
+  "themes": {
+    "ergonoi": {
+      "name": "ergonoi Agenda",
+      "color": "#E2C8E8"
+    }
+  }
+}
