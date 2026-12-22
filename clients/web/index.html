@@ -1431,6 +1431,18 @@
   </form>
 </dialog>
 
+<dialog id="dlgOutside">
+  <form method="dialog">
+    <strong>Changed outside the app</strong>
+    <p id="ouText"></p>
+    <p class="hint">As owner you may change the journal with any tool. Yes signs the new state, and the other members take it over without notice. No restores the state this device knows and removes the added lines.</p>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px; flex-wrap:wrap">
+      <button type="button" class="sec" id="ouNo">No, restore</button>
+      <button type="button" class="primary" id="ouYes">Yes, as owner</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgBridge">
   <form method="dialog">
     <strong>Links of this entry</strong>
@@ -1961,7 +1973,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members: they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored|Journal state):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -2898,7 +2910,7 @@ const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
 const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s+([A-Za-z0-9_-]+)$/;
 const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
 // Meta lines only the owner writes, and those an ally with edit may write too.
-const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime):/;
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor):/;
 // Deputy, claim, reclaim and signs of life.
 const DEPUTY_RE = /^Deputy:\s+([0-9a-f]{16}|none)\b/;
@@ -3667,14 +3679,19 @@ async function decryptFileV4(text) {
   // The lines this device had read before: owner lines dated back show up as new.
   let known = null;
   try { const kn = LS.getItem(K("known4")); if (kn) known = new Set(JSON.parse(kn)); } catch { known = null; }
-  const stored = text.split("\n");
-  const r = await readV4(stored, { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null, known });
+  const stored = text.split("\n"), readAt = Date.now();
+  const ctx = { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null, known };
+  let r = await readV4(stored, ctx);
+  // Lines this device kept that the file lacks and the owner did not vouch for are read
+  // with it (decision 25): a claim refuted by them does not count here.
+  const cut = await keptCut(j, stored, r).catch(err => { log(jl(j) + ": kept lines not checked: " + err.message); return null; });
+  if (cut && cut.missing.length) r = await readV4(stored.concat(cut.missing.map(x => x.s)), ctx);
   v4Read.set(j, r);
   try { revisionNoticesV4(j, r, k); } catch (err) { log(jl(j) + ": revision notices: " + err.message); }
   try { LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint))); } catch { /* storage full: no detection next time */ }
   if (r.datedBack) { log(jl(j) + ": " + r.datedBack.length + " owner line(s) dated back, not counted"); addNotice("The journal " + journalName(j) + " contains " + r.datedBack.length + (r.datedBack.length === 1 ? " line" : " lines") + " of a former owner dated back to before its ownership ended. They are not counted on this device.", "back4:" + j); }
   setTimeout(() => afterV4Read(j).catch(err => log(jl(j) + ": " + err.message)), 0);
-  folderKeep(j, stored, r).catch(err => log(jl(j) + ": folder copy not checked: " + err.message));
+  afterCut(j, stored, r, cut, readAt).catch(err => log(jl(j) + ": kept lines: " + err.message));
   const last = new Map(), plain = [];
   for (const [id, x] of r.entries) { last.set(id, x.entry.rev); if (!x.removed) plain.push(x.line); }
   for (const L of r.lines) if (L.kind === "journal" && L.valid && !(L.entry && L.entry.id)) plain.push(L.line);
@@ -4045,29 +4062,116 @@ function keepsFolder(j) {
   const k = withJ(j, () => S.keys), r = v4Read.get(j);
   return !!k && k.v === 4 && (ownsV4(j) || !!(r && r.deputy && r.deputy === k.me));
 }
-async function folderKeep(j, stored, r) {
-  if (!keepsFolder(j)) return;
-  const acct = withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
-  const now = new Set(stored.map(l => l.trim()).filter(Boolean));
-  const prev = await KEEP.get(acct);
-  if (prev && prev.lines && prev.lines.length) {
-    const ids = new Set(r.entries.keys()), empty = !(r.lines || []).some(L => L.valid);
-    const miss = prev.lines.filter(x => !now.has(x.s) && (empty || (x.id && x.open && !ids.has(x.id)))).map(x => x.s);
-    if (miss.length) {
-      const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: miss.join("\n") + "\n" }));
-      log(jl(j) + ": " + miss.length + " lines written back into the folder, " + res.status);
-      if (res.ok) { addNotice(`${journalName(j)}: ${miss.length} ${miss.length === 1 ? "line was" : "lines were"} missing in the folder and ${miss.length === 1 ? "was" : "were"} written back from this device.`, "folder-back:" + j); scheduleSync(); }
-      return;
-    }
-  }
-  // The current line of every entry, and every other valid line.
+// Lines cut off or added outside the app (decision 25). Every device keeps, per journal of
+// version 4, the current revision of each open entry and each valid line without #id (the
+// chain of owners and members): compaction never removes them, so their absence is a cut.
+// The owner vouches for a cut with a state line, `Journal state: sha256:<h>`, h the
+// stockHash of all lines before it in the file; a kept line older than that line and absent from it was
+// removed by the owner. For the other members all of this is silent: what is cut off is
+// written back from their kept state. The owner is asked before anything is sent.
+const OUTSIDE_HOLD = new Set(); // journals whose owner decides about a change outside the app
+const SETTLED = new Map(); // journal -> time of the owner's last decision
+const STATE_RE = /^Journal state:\s+sha256:([0-9a-f]{64})\b/;
+const keepAcct = async j => withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
+const keptOf = r => {
   const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !x.removed }]));
-  const lines = (r.lines || []).filter(L => L.valid).map(L => {
-    if (!L.entry || !L.entry.id) return { s: L.stored, id: "", open: false };
+  return (r.lines || []).filter(L => L.valid).map(L => {
+    if (!L.entry || !L.entry.id) return { s: L.stored.trim(), id: "", open: false, rev: L.entry ? L.entry.rev : "" };
     const c = cur.get(L.entry.id + "|" + L.entry.rev);
-    return c ? { s: L.stored, id: c.id, open: c.open } : null;
+    return c && c.open ? { s: L.stored.trim(), id: c.id, open: true, rev: L.entry.rev } : null;
   }).filter(Boolean);
-  await KEEP.put(acct, { time: new Date().toISOString(), lines });
+};
+// The newest valid state line of the owner and whether the lines before it still hash to it.
+async function vouched(stored, r) {
+  const S0 = (r.lines || []).filter(L => L.valid && L.line && STATE_RE.test(L.line) && r.owner && L.signer === r.owner.id).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0];
+  if (!S0) return null;
+  const at = stored.findIndex(l => l.trim() === S0.stored.trim());
+  const before = stored.slice(0, at < 0 ? 0 : at).map(l => l.trim()).filter(Boolean);
+  return (await stockHash(before)) === STATE_RE.exec(S0.line)[1] ? S0.entry.rev : null;
+}
+async function keptCut(j, stored, r) {
+  const k = withJ(j, () => S.keys);
+  if (!k || k.v !== 4 || typeof indexedDB === "undefined") return null;
+  const prev = await KEEP.get(await keepAcct(j)).catch(() => null);
+  if (!prev || !prev.lines || !prev.lines.length) return { missing: [], raw: [] };
+  const now = new Set(stored.map(l => l.trim()).filter(Boolean)), ids = new Set(r.entries.keys());
+  let missing = prev.lines.filter(x => x.id ? (x.open && !ids.has(x.id)) : !now.has(x.s));
+  if (missing.length) {
+    const upTo = await vouched(stored, r);
+    if (upTo) missing = missing.filter(x => !(x.rev && x.rev < upTo));
+  }
+  const gone = discardedRaw(j);
+  // Added lines: lines that are no lines of the journal format, and, for the owner, who holds
+  // every key, also lines that decrypt with none of them.
+  const raw = (r.raw || []).concat(ownsV4(j) ? (r.foreign || []) : []).map(L => L.stored.trim()).filter(l => l && !gone.has(l));
+  return { missing, raw };
+}
+async function afterCut(j, stored, r, cut, readAt) {
+  if (!cut) return;
+  const acct = await keepAcct(j), owner = ownsV4(j);
+  // A read that began before the owner's last decision says nothing about it.
+  if (owner && (SETTLED.get(j) || 0) > (readAt || 0)) return;
+  if (owner && (cut.missing.length || cut.raw.length)) {
+    OUTSIDE_HOLD.add(j);
+    log(jl(j) + ": changed outside the app: " + cut.missing.length + " missing (" + cut.missing.map(x => (x.id || "chain") + "@" + x.rev).join(", ") + "), " + cut.raw.length + " added; the owner is asked");
+    askOutside(j, stored, cut);
+    return;
+  }
+  if (!owner && cut.missing.length) {
+    const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: cut.missing.map(x => x.s).join("\n") + "\n" }));
+    log(jl(j) + ": " + cut.missing.length + " kept line(s) missing at the location, written back: " + res.status);
+  }
+  await KEEP.put(acct, { time: new Date().toISOString(), lines: keptOf(r) });
+}
+// The owner's choice after a change outside the app.
+function askOutside(j, stored, cut) {
+  const d = $("dlgOutside");
+  if (d.open) return;
+  const n = cut.missing.length, m = cut.raw.length;
+  $("ouText").textContent = "The journal " + journalName(j) + " was changed outside this app: " + [n ? n + (n === 1 ? " line is" : " lines are") + " missing" : "", m ? m + (m === 1 ? " line was" : " lines were") + " added without signature" : ""].filter(Boolean).join(", ") + ". Nothing is sent until you decide.";
+  const go = async yes => {
+    d.close();
+    try { await settleOutside(j, stored, cut, yes); }
+    catch (err) { log(jl(j) + ": change outside the app not settled: " + err.message); showInfo("Not settled: " + err.message); }
+    SETTLED.set(j, Date.now()); OUTSIDE_HOLD.delete(j); withJ(j, () => { S.etag = ""; });
+    scheduleSync();
+  };
+  $("ouYes").onclick = () => go(true);
+  $("ouNo").onclick = () => go(false);
+  d.showModal();
+}
+// The owner's state line for the given stored lines (in journal CUR = j).
+async function stateLineFor(j, lines) {
+  const r = v4Read.get(j), old = r && r.lines.find(L => L.valid && L.line && STATE_RE.test(L.line));
+  const id = old && old.entry && old.entry.id ? old.entry.id : snow();
+  const line = await encryptLine(`Journal state: sha256:${await stockHash(lines)} #type-meta #id-${id} #rev-${snow()}`);
+  if (!line) throw new Error("the state line could not be written");
+  return line;
+}
+// Runs under the lock of the app (only); the journal is made current inside, since the lock
+// may start it after the caller's journal context has ended.
+async function settleOutside(j, stored, cut, yes) {
+  return withJAsync(j, async () => {
+    const cur = await serverBackend.get("");
+    if (cur.deleted) throw new Error("the journal is deleted");
+    const raw = new Set(cut.raw), lines = (cur.text || "").split("\n").map(l => l.trim()).filter(l => l && !raw.has(l));
+    const r = v4Read.get(j);
+    const isState = l => !!(r && r.lines.find(L => L.stored.trim() === l && L.line && STATE_RE.test(L.line)));
+    let out;
+    if (yes) {
+      const keep = lines.filter(l => !isState(l));
+      out = keep.concat([await stateLineFor(j, keep)]);
+    } else out = lines.concat(cut.missing.map(x => x.s).filter(l => !lines.includes(l)));
+    if (!(await serverBackend.replace(out, cur.etag))) throw new Error("the journal changed meanwhile; asked again at the next read");
+    // Added lines of the journal format become the owner's own entries; the rest goes.
+    // This device follows the file at once; the working copy would otherwise send the cut
+    // lines again as changes of its own.
+    S.snap = ""; S.etag = ""; v4Read.delete(j);
+    await fetchJournal();
+    rebuildWorkingCopy();
+    for (const l of cut.raw) { if (yes && parse(l)) adoptRawV4(j, l); else discardRawV4(j, l); }
+    log(jl(j) + ": change outside the app " + (yes ? "taken over by the owner, state signed" : "undone") + "; " + out.length + " lines");
+  });
 }
 async function folderRestoreAll(j) {
   if (!keepsFolder(j)) return false;
@@ -4076,7 +4180,8 @@ async function folderRestoreAll(j) {
   if (!prev || !prev.lines || !prev.lines.length) return false;
   const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: prev.lines.map(x => x.s).join("\n") + "\n" }));
   log(jl(j) + ": the file was missing in the folder; " + prev.lines.length + " lines written back, " + res.status);
-  if (res.ok) addNotice(`${journalName(j)}: the file was missing in the folder and was written back from this device.`, "folder-back:" + j);
+  // Only the owner is told (decision 25); for a deputy it happens without notice.
+  if (res.ok && ownsV4(j)) addNotice(`${journalName(j)}: the file was missing in the folder and was written back from this device.`, "folder-back:" + j);
   return res.ok;
 }
 const FILL_TEXT = new Map(); // journal → text just read from the primary location
@@ -4298,7 +4403,7 @@ async function fetchJournal() {
   // only the owner may replace it, by the owner's client or the administrator; audit S2):
   // what vanished is kept here and can be restored (Settings → Journals). Lines this
   // browser cannot read are not compared: compaction encrypts them anew.
-  if (S.snap.trim() && S.etag) {
+  if (S.snap.trim() && S.etag && S.keys.v !== 4) {
     const now = new Set(checked.lines.map(l => (parse(l) || {}).id).filter(Boolean));
     const lost = [...currentOf(parseLines(S.snap)).values()].filter(e => e.id && !has(e, "done") && !now.has(e.id)).map(toLine);
     if (lost.length) {
@@ -4463,6 +4568,8 @@ function storedRevs() {
 }
 async function syncOne() {
   if (!S.keys) return;
+  // The owner decides first about a change made outside the app (decision 25).
+  if (OUTSIDE_HOLD.has(CUR)) return;
   // Deleted on the server: only look whether someone has restored it.
   if (S.gone) { await fetchJournal(); if (S.gone) return; rebuildWorkingCopy(); }
   // A journal written by a newer version is only read here (architecture 3.7).
@@ -4714,6 +4821,9 @@ async function compactV4Now(force) {
     if (toldOnce("r" + x.id)) addNotice(m, "ret:" + x.id);
   }
   if (!out.dropped && !out.restocked) return false;
+  // The owner signs the compacted state (decision 25), so that a device that still keeps a
+  // line cut earlier by the owner sees it covered.
+  if (ownsV4(CUR)) out.stored = out.stored.concat([await stateLineFor(CUR, out.stored)]);
   if (!(await serverBackend.replace(out.stored, cur.etag))) return false; // changed meanwhile: next sync
   log(jl(CUR) + ": compacted (version 4) " + stored.length + " → " + out.stored.length + " lines, " + out.dropped + " dropped" + (out.restocked ? ", stock of " + out.restocked + " removal(s) confirmed anew" : ""));
   S.etag = ""; v4Read.delete(CUR);
@@ -5481,7 +5591,10 @@ async function backupText(j, b) {
 // add them again (audit S2).
 async function restoreBackup(j, text) {
   await withJAsync(j, async () => {
-    const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+    let lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+    // The owner vouches for the restored state (decision 25): the other members take it
+    // over instead of writing back what it lacks.
+    if (S.keys && S.keys.v === 4 && ownsV4(j)) lines = lines.concat([await stateLineFor(j, lines)]);
     if (backend() === localBackend) await localBackend.save(lines.join("\n") + "\n");
     else {
       const cur = await serverBackend.get("");
@@ -10990,9 +11103,8 @@ function proposalNotice(j, r, k) {
   }
   if (n) addNotice(n + (n === 1 ? " proposal awaits" : " proposals await") + " your decision in the journal " + journalName(j) + "; it is shown at its entry.", "prop4:" + j);
   else dropNotice("prop4:" + j);
-  const raw = rawLinesV4(j).length;
-  if (raw) addNotice(raw + (raw === 1 ? " unconfirmed line" : " unconfirmed lines") + " in the journal " + journalName(j) + ": see Settings → Journals.", "raw4:" + j);
-  else dropNotice("raw4:" + j);
+  // Lines without signature: the owner is asked (askOutside); other members are not told.
+  dropNotice("raw4:" + j);
 }
 // Admitting a join request: the Member: line (signed by the owner, sent with the next sync)
 // and one sealed Key: line per epoch held, with the write token of its place for an ally,
@@ -12930,6 +13042,7 @@ stopSharing = only(stopSharing);
 takeOver = only(takeOver);
 restoreJournal = only(restoreJournal);
 restoreMissing = only(restoreMissing);
+settleOutside = only(settleOutside);
 applyCode = only(applyCode);
 migrateFacets = only(migrateFacets);
 makeDefault = only(makeDefault);

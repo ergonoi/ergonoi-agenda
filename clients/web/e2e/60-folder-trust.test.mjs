@@ -38,12 +38,16 @@ export default async function ({ svc, b }) {
   check(!m.gone && !m.mark && m.notice, "a deletion mark of someone else is ignored and removed " + JSON.stringify(m));
   check((await texts()).includes("Oil the table"), "the journal is read as before");
 
-  // One open entry taken out of the file: its line is written back.
+  // One open entry taken out of the file: the owner is asked before anything is sent
+  // (decision 25); No restores the line.
   const before = await file();
   const lines = before.split("\n").filter(Boolean);
   const target = await A.evaluate(([j, ls]) => { const r = v4Read.get(j); const id = [...r.entries].find(([, x]) => x.entry.text === "Sharpen the irons")[0]; return r.lines.filter(L => L.entry && L.entry.id === id).map(L => L.stored); }, [j, lines]);
   await setFile(info.acct + ".enc", lines.filter(l => !target.includes(l)).join("\n") + "\n");
-  await syncJ(3);
+  await syncJ(1); await sleep(500);
+  check(await A.evaluate(() => $("dlgOutside").open && /1 line is missing/.test($("ouText").textContent)), "the owner is asked about the line taken out");
+  await A.evaluate(() => $("ouNo").click()); await sleep(1500);
+  await syncJ(2);
   const back1 = await file();
   check(target.some(l => back1.includes(l)), "the line of the entry taken out is written back into the folder");
   check((await texts()).includes("Sharpen the irons"), "the entry is there again");
