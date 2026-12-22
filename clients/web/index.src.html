@@ -1140,6 +1140,7 @@
   <div id="viewText" class="hidden">
     <div class="jtabs" id="textJ"></div>
     <div class="jtabs mtitle hidden" id="mTitle"></div>
+    <p class="hint hidden" id="wcKind"></p>
     <p class="hint" id="wcHint">Working copy: one item per line. <i>Manual edit</i> lets you change, add and delete lines; nothing is written until you save.</p>
     <div class="btnrow" id="wcTools" style="margin:0 0 12px">
       <button type="button" class="sec" id="btnImportText">Import entries</button>
@@ -3861,7 +3862,7 @@ function facetOwners(f, res = reservations()) {
 // ("name@journal") wherever there are several journals (contract 30).
 function facetChoices() {
   const multi = journals().length > 1, res = reservations(), out = [];
-  for (const f of facetValues()) for (const j of facetOwners(f, res)) if (!readOnly(j)) out.push({ f, j, k: multi ? f + "@" + j : f, label: multi ? journalName(j) : "" });
+  for (const f of facetValues()) for (const j of facetOwners(f, res)) if (!readOnly(j) && shownKind(j)) out.push({ f, j, k: multi ? f + "@" + j : f, label: multi ? journalName(j) : "" });
   // Own facets first (contract 17): the default journal, then the other own journals, then
   // shared ones; within each group the order stays.
   const rank = j => j === "" ? 0 : isOwner(j) ? 1 : 2;
@@ -4888,8 +4889,25 @@ function heldProjections() {
 // once, from the source (architecture 8.11j).
 function viewJournals() {
   const hidden = new Set(heldProjections().map(x => x.p));
-  return journals().filter(j => !hidden.has(j));
+  return journals().filter(j => !hidden.has(j) && journalKind(j) === "agenda");
 }
+// The kind of a journal (plan 001): the tag #journal-<kind> on the identity line of a journal
+// of version 4; journals of version 3, and of version 4 without the tag, are agenda journals.
+// This app shows agenda journals in List and Month; every other kind in Text only.
+const SHOWN_KINDS = ["agenda"];
+function journalKind(j) {
+  const k = withJ(j, () => S.keys);
+  if (!k || k.v !== 4) return "agenda";
+  const r = v4Read.get(j);
+  if (!r) return "agenda";
+  if (!kindMemo.has(r)) {
+    const L = r.lines.find(L => L.kind === "journal" && L.valid && L.entry && /^Journal id:/.test(L.entry.text) && get(L.entry, "journal"));
+    kindMemo.set(r, L ? get(L.entry, "journal") : "agenda");
+  }
+  return kindMemo.get(r);
+}
+const kindMemo = new WeakMap(); // result of readV4 -> kind
+const shownKind = j => SHOWN_KINDS.includes(journalKind(j));
 // Whether entry e of journal src meets a rule (jFixed, fFixed: of the source).
 function meetsRule(e, rule, jFixed, fFixed) {
   if (!e.id || has(e, "done") || has(e, "moved") || isMeta(e)) return false;
@@ -5678,7 +5696,7 @@ function writeDefinition(j, dim, v) {
 // With several journals, asks below `after` which journal gets a new facet, or in
 // which journals a new topic is kept; with one journal, writes without asking.
 function askDefinition(after, dim, v, entryJ, done) {
-  const js = journals();
+  const js = journals().filter(shownKind);
   if (js.length < 2) { writeDefinition("", dim, v); done(""); return; }
   const old = after.parentNode.querySelector(".jchoice"); if (old) old.remove();
   const box = document.createElement("div"); box.className = "jchoice";
@@ -6316,6 +6334,10 @@ function renderTextJ() {
   const js = journals();
   $("textJ").classList.toggle("hidden", js.length < 2);
   $("textJ").innerHTML = js.map(j => `<button type="button" data-j="${esc(j)}" aria-pressed="${j === textJ}">${esc(journalName(j))}</button>`).join("");
+  const kind = journalKind(textJ), other = !shownKind(textJ);
+  $("wcKind").classList.toggle("hidden", !other);
+  $("wcKind").textContent = other ? "This journal is of kind " + kind + ". This version of the app shows it as text." : "";
+  $("btnImportText").classList.toggle("hidden", other);
 }
 $("textJ").addEventListener("click", ev => {
   const b = ev.target.closest("[data-j]");
@@ -7535,7 +7557,7 @@ function renderJournalList() {
     // The version of the journal (8.11e) and the level of access (audit U2): owner, ally
     // or guest.
     const k = withJ(j, () => S.keys) || {};
-    const level = " · version " + k.v + " · " + ({ owner: "owner", ally: "ally", guest: "guest, read only" })[k.level];
+    const level = (journalKind(j) !== "agenda" ? " · kind " + journalKind(j) : "") + " · version " + k.v + " · " + ({ owner: "owner", ally: "ally", guest: "guest, read only" })[k.level];
     const state = withJ(j, () => S.gone) ? ` · <span style="color:var(--scarlet)">deleted on the server</span>` : withJ(j, () => S.missing.length) ? ` · <span style="color:var(--scarlet)">lines vanished</span>` : j && handedOverTo(j) ? " · taken over by its new owner" : j && handoverLines().has(j) ? " · handover pending" : "";
     const role = level + state;
     // A journal just added has not been read yet: say so instead of describing it as empty.

@@ -992,6 +992,7 @@ Journal id: <uuid> #type-meta
 - Carried along by every conversion and *Stop sharing*: the journal keeps its identity when it moves to a new account.
 - Not secret: knowing it gives no access.
 - References to a journal (overlays 8.11c, tombstones 8.11d, `name@journal`) use it instead of the account ID once it exists.
+- **Kind.** In a journal of version 4 the identity line names the journal's kind: `Journal id: <uuid> #journal-<kind> #type-meta`, with `agenda`, `map`, `files` or `chat`. The kind is set when the journal is created and is carried by every move. A journal of version 3, or of version 4 without the tag, is an agenda journal. The app shows agenda journals in List and Month and offers them for new entries; a journal of a kind it does not show appears in Text only, with the notice *This journal is of kind … This version of the app shows it as text.*, and is listed with its kind in the journal list.
 
 ### 8.11b Stop sharing
 
