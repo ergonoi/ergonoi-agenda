@@ -314,8 +314,8 @@ test("compaction after a removal: the owner, or an ally with edit, confirms the 
   const r = await C.readV4(lines, ctx(p, keys));
   // An ally with edit (decision 26): the middle revision of epoch 1 goes, and its own new
   // revision of Member removed: confirms the rest.
-  const ally = await C.compactV4(r, { owner: false, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async (text, id) => W2("edit", EDIT, `${text} #id-${id} #rev-${rev()}`) });
-  assert.equal(ally.dropped, 1); assert.equal(ally.restocked, 1);
+  const ally = await C.compactV4(r, { owner: false, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async (text, id) => { const rv = rev(); return W2("edit", EDIT, `${text} #id-${id || rv} #rev-${rv}`); } });
+  assert.equal(ally.dropped, 1); assert.equal(ally.restocked, 2); // the removal's new revision and one list part
   const ra = await C.readV4(ally.stored, ctx(p, keys));
   assert.equal(ra.invalid.length, 0, ra.invalid.map(L => L.reason).join(", "));
   assert.equal(ra.entries.get(e).entry.text, "Old 3");
@@ -324,14 +324,41 @@ test("compaction after a removal: the owner, or an ally with edit, confirms the 
   const rf = await C.readV4(lines.concat([await W2("edit", EDIT, `Member removed: ${OWNER} epoch 2 stock sha256:${stock} #type-meta #id-${forged} #rev-${forged}`)]), ctx(p, keys));
   assert.ok(!rf.removed.has(OWNER));
   // The owner: the middle revision of epoch 1 goes; a new revision of Member removed: confirms the rest.
-  const owner = await C.compactV4(r, { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async (text, id) => W2("owner", OWNER, `${text} #id-${id} #rev-${rev()}`) });
-  assert.equal(owner.dropped, 1); assert.equal(owner.restocked, 1);
+  const owner = await C.compactV4(r, { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async (text, id) => { const rv = rev(); return W2("owner", OWNER, `${text} #id-${id || rv} #rev-${rv}`); } });
+  assert.equal(owner.dropped, 1); assert.equal(owner.restocked, 2);
   const r2 = await C.readV4(owner.stored, ctx(p, keys));
   assert.equal(r2.invalid.length, 0, r2.invalid.map(L => L.reason).join(", "));
   assert.equal(r2.entries.get(e).entry.text, "Old 3");
   // Without the new revision the older lines would not be confirmed.
-  const r3 = await C.readV4(owner.stored.slice(0, -1), ctx(p, keys));
+  const r3 = await C.readV4(owner.stored.slice(0, -2), ctx(p, keys));
   assert.ok(r3.invalid.some(L => L.reason === "not in the stock of its epoch"));
+});
+
+test("the stock line by line: one line too many under an old key costs only itself, chain lines included", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const e = rev(); lines.push(await W("edit", EDIT, `Kept #facet-x #id-${e} #rev-${e}`));
+  const stock = await C.stockHash(lines);
+  const W2 = (who, id, line) => C.writeV4Line(K2, 2, p[who].sign.priv, id, J, line);
+  const rmId = rev();
+  lines.push(await W2("owner", OWNER, `Member removed: ${CONTRIB} epoch 2 stock sha256:${stock} #type-meta #id-${rmId} #rev-${rmId}`));
+  for (const t of await C.stockParts(2, stock, lines.slice(0, -1))) { const r = rev(); lines.push(await W2("owner", OWNER, `${t} #id-${r} #rev-${r}`)); }
+  const keys = new Map([[1, K1], [2, K2]]);
+  // The removed member writes, under the old key, an entry and a line of the chain.
+  const f1 = rev(), f2 = rev();
+  const forged = lines.concat([
+    await W("contrib", CONTRIB, `Forged #facet-x #id-${f1} #rev-${f1}`),
+    await W("contrib", CONTRIB, `Member: ally ${CONTRIB} edit ${b64u(p.contrib.sign.pub)} ${b64u(p.contrib.box.pub)} Conrad #type-meta #id-${f2} #rev-${f2}`),
+  ]);
+  const r = await C.readV4(forged, ctx(p, keys));
+  assert.equal(r.entries.get(e).entry.text, "Kept", "a listed line counts");
+  assert.ok(!r.entries.has(f1), "the forged entry does not count");
+  assert.ok(r.owner && r.owner.id === OWNER, "the owner stays");
+  assert.ok(r.removed.has(CONTRIB), "the removal stays");
+  assert.ok(r.invalid.some(L => L.reason === "not in the stock of its epoch"));
+  // Without the list, the same forged line would take every line of the old key with it.
+  const noList = forged.filter(l => !lines.slice(-1).includes(l));
+  const r0 = await C.readV4(noList, ctx(p, keys));
+  assert.ok(!r0.entries.has(e));
 });
 
 test("a code of version 4 may name the host of the owner's primary location", async () => {

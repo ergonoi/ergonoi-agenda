@@ -274,7 +274,7 @@ function validate(e) {
 }
 
 // Version 4 adds the lines of owner and members: they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored|Journal state):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored|Journal state|Epoch stock):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -1212,7 +1212,19 @@ const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43}
 const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
 // Meta lines only the owner writes, and those an ally with edit may write too.
 const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state):/;
-const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor):/;
+const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock):/;
+// The stock of an earlier epoch line by line: the fingerprints of the stored lines a stock
+// hash covers, in parts of at most STOCK_PART, so that one line too many costs only itself.
+const EPOCH_STOCK_RE = /^Epoch stock:\s+([1-9][0-9]*)\s+sha256:([0-9a-f]{64})\s+([1-9][0-9]*)\/([1-9][0-9]*)\s+([A-Za-z0-9_-]*)/;
+const STOCK_PART = 500, FP_LEN = 16;
+const stockFingerprint = async s => b64u(await sha256(TE.encode(s.trim()))).slice(0, FP_LEN);
+// The texts of the parts for an epoch and the stored lines its hash covers (sorted, unique).
+async function stockParts(epoch, hash, stored) {
+  const fps = [...new Set(await Promise.all([...new Set(stored.map(l => l.trim()).filter(Boolean))].map(stockFingerprint)))].sort();
+  const n = Math.max(1, Math.ceil(fps.length / STOCK_PART)), out = [];
+  for (let k = 1; k <= n; k++) out.push(`Epoch stock: ${epoch} sha256:${hash} ${k}/${n} ${fps.slice((k - 1) * STOCK_PART, k * STOCK_PART).join("")} #type-meta`);
+  return out;
+}
 // Deputy, claim, reclaim and signs of life.
 const DEPUTY_RE = /^Deputy:\s+([0-9a-f]{16}|none)\b/;
 const DEPUTY_RESIGNED_RE = /^Deputy resigned:\s+([0-9a-f]{16})\b/;
@@ -1326,6 +1338,7 @@ async function readV4(stored, ctx) {
   };
   for (const L of gov) {
     const rv = revOf(L);
+    if (ctx.unstocked && ctx.unstocked.has(L.stored.trim())) { L.reason = "not in the stock of its epoch"; continue; }
     if (ctx.exclude && ctx.exclude.has(L.stored)) { L.reason = "dated back"; continue; }
     let m;
     if ((m = OWNER_RE.exec(L.line))) {
@@ -1441,12 +1454,40 @@ async function readV4(stored, ctx) {
     }
     if (back.size) { const again = await readV4(stored, { ...ctx, exclude: back }); again.datedBack = [...back]; return again; }
   }
-  // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change.
-  const unconfirmed = new Set();
+  // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change. If
+  // the lines under the old keys do not give its hash, the fingerprints signed with it decide
+  // line by line; without them, none of those lines counts.
+  const unconfirmed = new Set(), unstock = [];
+  // The complete newest list for an epoch and hash: its parts signed by the owner or an ally
+  // with edit at their revision, the newest revision of each part, all parts present.
+  async function stockListOf(epoch, hash) {
+    const parts = new Map();
+    for (const L of journal) {
+      const m = L.line && EPOCH_STOCK_RE.exec(L.entry ? L.entry.text : L.line);
+      if (!m || Number(m[1]) !== epoch || m[2] !== hash) continue;
+      const role = roleOf(L.signer, revOf(L)), pub = signKeyOf(L.signer);
+      if ((role !== "owner" && role !== "edit") || !pub || !(await verify(L, pub))) continue;
+      const k = Number(m[3]), n = Number(m[4]), had = parts.get(k);
+      if (!had || revOf(L) > had.rev) parts.set(k, { rev: revOf(L), n, fps: m[5] });
+    }
+    const n = parts.size && parts.get(1) ? parts.get(1).n : 0;
+    if (!n || parts.size !== n || [...parts.values()].some(p => p.n !== n)) return null;
+    const fps = new Set();
+    for (const p of parts.values()) for (let i = 0; i + FP_LEN <= p.fps.length; i += FP_LEN) fps.add(p.fps.slice(i, i + FP_LEN));
+    return fps;
+  }
   for (const { epoch, stock } of out.removed.values()) {
     const older = journal.filter(L => L.keyEpoch < epoch);
-    if (older.length && (await stockHash(older.map(L => L.stored))) !== stock) for (const L of older) unconfirmed.add(L);
+    if (!older.length || (await stockHash(older.map(L => L.stored))) === stock) continue;
+    const fps = await stockListOf(epoch, stock);
+    if (!fps) { for (const L of older) if (!L.valid) unconfirmed.add(L); continue; }
+    for (const L of older) {
+      if (fps.has(await stockFingerprint(L.stored))) continue;
+      if (L.valid) unstock.push(L.stored.trim()); else unconfirmed.add(L);
+    }
   }
+  // A chain line of an earlier epoch that the list does not name: read again without it.
+  if (unstock.length && !ctx.unstocked) return readV4(stored, { ...ctx, unstocked: new Set(unstock) });
   // 5. Every other journal line: signature, membership, epoch, role.
   for (const L of journal) {
     if (L.valid || L.reason) continue;
@@ -1686,10 +1727,25 @@ async function compactV4(r, opt) {
       const older = out.filter(L => L.kind === "journal" && L.keyEpoch < rm.epoch).map(L => L.stored);
       const h = await stockHash(older);
       if (opt.trace) opt.trace("stock of " + member + ": " + older.length + " lines, " + h.slice(0, 12) + " (was " + rm.stock.slice(0, 12) + ")");
-      if (h === rm.stock) continue;
-      const line = await opt.write(`Member removed: ${member} epoch ${rm.epoch} stock sha256:${h} #type-meta`, rm.id);
-      if (!line) throw new Error("the confirmation of the stock could not be written");
-      added.push(line);
+      // The list of fingerprints for this hash, written anew when the hash changes or the
+      // list is missing (journals stocked before lists existed).
+      const have = out.filter(L => L.line && (m => m && Number(m[1]) === rm.epoch && m[2] === h)(EPOCH_STOCK_RE.exec(L.entry ? L.entry.text : L.line)));
+      const prior = out.filter(L => L.line && (m => m && Number(m[1]) === rm.epoch)(EPOCH_STOCK_RE.exec(L.entry ? L.entry.text : L.line)));
+      const texts = await stockParts(rm.epoch, h, older);
+      if (h === rm.stock && have.length >= texts.length) continue;
+      if (h !== rm.stock) {
+        const line = await opt.write(`Member removed: ${member} epoch ${rm.epoch} stock sha256:${h} #type-meta`, rm.id);
+        if (!line) throw new Error("the confirmation of the stock could not be written");
+        added.push(line);
+      }
+      // Each part as a new revision of the part of the same number, so that compaction drops
+      // the earlier issue as superseded.
+      const idOf = k => { const L = prior.find(L => Number(EPOCH_STOCK_RE.exec(L.entry ? L.entry.text : L.line)[3]) === k && L.entry && L.entry.id); return L ? L.entry.id : ""; };
+      for (let k = 1; k <= texts.length; k++) {
+        const line = await opt.write(texts[k - 1], idOf(k));
+        if (!line) throw new Error("the list of the stock could not be written");
+        added.push(line);
+      }
     }
   }
   return { stored: out.map(L => L.stored).concat(added), dropped: r.lines.length - out.length, restocked: added.length, retained };
@@ -1704,7 +1760,7 @@ async function placeOf(W, f) {
 export {
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, changeKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
-  isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, validFacetName, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
+  isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, validFacetName, stockParts, stockFingerprint, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
   TE, TD, b64, unb64, hex, PHRASE_WORDS, PAD, MAX_LINE, NONCE, GCM_TAG, LINE_TEXT_MAX, lineFits,
   normPhrase, phraseProblem, newPhrase, memberId,
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,

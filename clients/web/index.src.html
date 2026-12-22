@@ -3161,7 +3161,7 @@ async function compactV4Now(force) {
   const cutoff = addDays(t0, -(Number(S.cfg.retention) || 90)), movedCut = addDays(t0, -MOVED_KEEP_DAYS);
   const out = await compactV4(r, {
     owner: ownsV4(CUR), cutoff, movedCut, epoch: k.epoch, discardRaw: discardedRaw(CUR), trace: m => log(jl(CUR) + ": " + m),
-    write: async (text, id) => encryptLine(text + " #id-" + id + " #rev-" + snow()),
+    write: async (text, id) => { const rv = snow(); return encryptLine(text + " #id-" + (id || rv) + " #rev-" + rv); },
   });
   S.lastCompact = t0;
   for (const x of out.retained) {
@@ -9533,6 +9533,8 @@ async function removeMemberV4(j, memberId) {
   const all = Object.keys(ks);
   const fresh = [
     await sign(`Member removed: ${memberId} epoch ${e2} stock sha256:${hash} #type-meta` + idRev()),
+    // The same stock line by line, so that one line too many under the old keys costs only itself.
+    ...await Promise.all((await stockParts(e2, hash, stock)).map(t => sign(t + idRev()))),
     await sign(`Place: ${k.jid} ${e2} ${pl2.acct} #type-meta` + idRev()),
     ...await keyLinesFor(k.me, await ownerBoxPub(k), false, all),
   ];

@@ -51,7 +51,7 @@ export default async function ({ svc, b }) {
   const eDid = await E.evaluate(j => withJAsync(j, () => compactV4Now(true)), j);
   await settled(E); await pull(E, 1);
   const afterE = await E.evaluate(async j => withJAsync(j, async () => ({ n: (await serverBackend.get("")).text.trim().split("\n").length, invalid: v4Read.get(j).invalid.map(L => L.reason) })), j);
-  check(afterE.n <= before && afterE.invalid.length === 0, "the ally's compaction keeps every line valid: " + JSON.stringify({ before, eDid, afterE }));
+  check(afterE.invalid.length === 0, "the ally's compaction keeps every line valid: " + JSON.stringify({ before, eDid, afterE }));
 
   // The owner compacts: what the ally left (nothing of epoch 1 any more) stays valid.
   const aDid = await A.evaluate(j => withJAsync(j, () => compactV4Now(true)), j);
