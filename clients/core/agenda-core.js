@@ -1503,7 +1503,10 @@ async function readV4(stored, ctx) {
       memo.set(L, v);
       return v;
     };
-    const rank = L => isOwnerAt(L.signer, L.entry.rev) ? 0 : L.signer === author ? 1 : 2;
+    // A decision on a proposal ranks before every open revision made at the same time: it
+    // closes the proposal, whatever its author changed meanwhile.
+    const decided = L => { const d = get(L.entry, "decision"); return !!d && d !== "open"; };
+    const rank = L => decided(L) ? -1 : isOwnerAt(L.signer, L.entry.rev) ? 0 : L.signer === author ? 1 : 2;
     // A revision counts unless another names it as predecessor (it was seen and replaced).
     const replaced = new Set(ok.map(L => get(L.entry, "base")).filter(Boolean));
     const heads = ok.filter(L => !replaced.has(L.entry.rev));
@@ -1514,8 +1517,13 @@ async function readV4(stored, ctx) {
       return va === vb ? (a.entry.rev < b.entry.rev ? 1 : -1) : (va > vb ? -1 : 1);
     });
     const win = heads[0];
+    // A version whose content the counting one already has (restored, or written twice) is
+    // no alternative.
+    const SYS = ["id", "rev", "base", "seq"];
+    const content = e => e.text + "\u0000" + e.tags.filter(t => !SYS.includes(t.dim)).map(t => t.dim + "-" + t.val).sort().join(" ");
+    const sameContent = (a, b) => content(a) === content(b);
     const removedAt = has(win.entry, "removed") ? get(win.entry, "removed") : "";
-    out.entries.set(id, { entry: win.entry, line: win.line, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
+    out.entries.set(id, { entry: win.entry, line: win.line, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).filter((L, i, a) => L.entry.rev !== win.entry.rev && a.findIndex(M => M.entry.rev === L.entry.rev) === i && sameContent(L.entry, win.entry) === false).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
   }
   // 8. Sequence numbers per stream (member and device) and their floors.
   const floors = new Map(), streams = new Map();

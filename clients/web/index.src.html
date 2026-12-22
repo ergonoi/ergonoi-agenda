@@ -1916,13 +1916,31 @@ const isPrivate = text => PRIVATE_RE.test((parse(text) || { text: "" }).text);
 // on (#base, 010) and counts up per device (#seq, 014). S.keys of such a journal:
 // { v: 4, jid, me, epoch, ks: { <epoch>: <K base64> }, enc, w, r, f, rh, acct, d?, sign, box, owner }.
 const v4Last = new Map(); // journal -> Map id -> rev of the revision that counts, from the last read
+// The revision a change was made on is the one that counted when it was derived from the
+// working copy, before the sync fetches: a change made without seeing another stays concurrent
+// with it (plan 010, rule 6), although the fetch before sending already brings the other.
+const baseFrozen = new Map(); // journal -> Map "id/rev" -> rev it was made on ("" for none)
+function freezeBases() {
+  const j = CUR, last = v4Last.get(j) || new Map();
+  if (!baseFrozen.has(j)) baseFrozen.set(j, new Map());
+  const fz = baseFrozen.get(j), live = new Set();
+  for (const l of S.outbox) {
+    const e = parse(l);
+    if (!e || !e.id) continue;
+    const fk = e.id + "/" + e.rev;
+    live.add(fk);
+    if (!fz.has(fk)) fz.set(fk, last.get(e.id) || "");
+  }
+  for (const fk of [...fz.keys()]) if (!live.has(fk)) fz.delete(fk);
+}
 async function encryptLineV4(text) {
   const k = S.keys, j = CUR, e = parse(text);
   if (e && e.id) {
     // #base and #seq belong to this line alone: a revision made from the current entry
     // carries the ones of the revision it was made from, which are replaced here (a revision
     // with the sequence number of another is refused by every reader).
-    const prev = (v4Last.get(j) || new Map()).get(e.id);
+    const fz = baseFrozen.get(j), fk = e.id + "/" + e.rev;
+    const prev = fz && fz.has(fk) ? fz.get(fk) : (v4Last.get(j) || new Map()).get(e.id);
     e.tags = e.tags.filter(t => t.dim !== "base" && t.dim !== "seq");
     if (prev && prev !== e.rev) e.tags.push({ dim: "base", val: prev });
     const n = Number(LS.getItem(K("seq4")) || "0") + 1;
@@ -1945,6 +1963,7 @@ async function decryptFileV4(text) {
   const stored = text.split("\n");
   const r = await readV4(stored, { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null, known });
   v4Read.set(j, r);
+  try { revisionNoticesV4(j, r, k); } catch (err) { log(jl(j) + ": revision notices: " + err.message); }
   try { LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint))); } catch { /* storage full: no detection next time */ }
   if (r.datedBack) { log(jl(j) + ": " + r.datedBack.length + " owner line(s) dated back, not counted"); addNotice("The journal " + journalName(j) + " contains " + r.datedBack.length + (r.datedBack.length === 1 ? " line" : " lines") + " of a former owner dated back to before its ownership ended. They are not counted on this device.", "back4:" + j); }
   setTimeout(() => afterV4Read(j).catch(err => log(jl(j) + ": " + err.message)), 0);
@@ -1955,6 +1974,47 @@ async function decryptFileV4(text) {
   v4Last.set(j, last);
   if (r.invalid.length) log(jl(j) + ": " + r.invalid.length + " line(s) not valid: " + [...new Set(r.invalid.map(L => L.reason))].join(", "));
   return { plain, broken: [...r.foreign, ...r.invalid, ...r.raw].map(L => L.stored), v4: r };
+}
+// Problems that rest on time stamps are told, never handled silently (plan 010, rule 10),
+// each once per cause and journal (the causes told are kept per journal):
+// - an implausible revision, dated not after the version it was made on, counts after it
+//   (rule 3); told to its author and to the owner;
+// - concurrent revisions: one counts by rank (rule 6); the author of a version that does not
+//   count is told; the entry shows both to everybody who may write (concurrentHtml).
+function revisionNoticesV4(j, r, k) {
+  let told;
+  try { told = new Set(JSON.parse(LS.getItem(K("told010")) || "[]")); } catch { told = new Set(); }
+  const n0 = told.size, owner = k.level === "owner" || (r.owner && r.owner.id === k.me);
+  const byRev = new Map(r.lines.filter(L => L.valid && L.entry && L.entry.rev).map(L => [L.entry.rev, L]));
+  const q = t => "\u201C" + (t.length > 60 ? t.slice(0, 57) + "\u2026" : t) + "\u201D";
+  for (const L of byRev.values()) {
+    const b = get(L.entry, "base");
+    if (!b || BigInt(L.entry.rev) > BigInt(b) || told.has("i" + L.entry.rev)) continue;
+    if (L.signer !== k.me && !owner) continue;
+    told.add("i" + L.entry.rev);
+    addNotice((L.signer === k.me ? "Your change " : "The change by " + memberName(j, L.signer) + " ") + "of " + q(L.entry.text) + " in the journal " + journalName(j) + " is dated before the version it was made on; the clock of the device that wrote it was behind. It counts after that version.");
+  }
+  for (const [id, x] of r.entries) {
+    if (x.removed || !x.alternatives.length) continue;
+    for (const a of x.alternatives) {
+      const A = byRev.get(a.rev);
+      if (!A || A.signer !== k.me || told.has("c" + a.rev)) continue;
+      told.add("c" + a.rev);
+      addNotice("Your change of " + q(a.text) + " in the journal " + journalName(j) + " was made at the same time as a change by " + memberName(j, x.entry && byRev.get(x.entry.rev) ? byRev.get(x.entry.rev).signer : "") + ", without either seeing the other. That change counts; yours can be restored at the entry.");
+    }
+  }
+  if (told.size !== n0) try { LS.setItem(K("told010"), JSON.stringify([...told].slice(-500))); } catch {}
+}
+// Concurrent versions of an entry (plan 010, rule 6), at the entry, for everybody who may
+// write: each version that does not count, with Restore.
+function concurrentHtml(j, e) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys), x = r && e && e.id && r.entries.get(e.id);
+  if (!x || !k || k.v !== 4 || x.removed || !x.alternatives.length || x.entry.rev !== e.rev || readOnly(j) || isProposalEntry(x.entry)) return "";
+  const signerOf = rev => { const L = r.lines.find(L => L.valid && L.entry && L.entry.rev === rev); return L ? L.signer : ""; };
+  return `<div class="proposals">` + x.alternatives.map(a => {
+    const who = signerOf(a.rev);
+    return `<div class="proposal"><span class="ptext"><span class="dl">version of ${esc(who === k.me ? "you" : memberName(j, who))}, made at the same time:</span> ${esc(a.text)}</span><span class="btnrow"><button type="button" class="ghost" data-prestore="${esc(j)}|${esc(e.id)}|${esc(a.rev)}">Restore</button></span></div>`;
+  }).join("") + `</div>`;
 }
 async function encryptLine(text) {
   if (S.keys.v === 4) return encryptLineV4(text);
@@ -2039,7 +2099,23 @@ async function netFetch(url, opts = {}) {
   };
   let body = null;
   const text = () => body || (body = read());
+  checkClock(origin, r.headers.get("date"));
   return { ok: r.ok, status: r.status, headers: r.headers, text, json: async () => JSON.parse(await text()), body: r.body };
+}
+// The device's clock against the time of a server (plan 010, rule 10): a deviation of more
+// than CLOCK_SKEW is told once per server and session. Revisions stay ordered whatever the
+// clock says (architecture 4.11); the notice asks to set the clock. A folder gives no time of
+// its own: its files are dated by this device's clock.
+const CLOCK_SKEW = 10 * 60e3, clockTold = new Set();
+function checkClock(origin, date) {
+  const t = date ? Date.parse(date) : NaN;
+  if (!isFinite(t) || clockTold.has(origin)) return;
+  const off = Date.now() - t;
+  if (Math.abs(off) <= CLOCK_SKEW) return;
+  clockTold.add(origin);
+  const m = Math.round(Math.abs(off) / 60e3), span = m < 120 ? m + " minutes" : m < 2880 ? Math.round(m / 60) + " hours" : Math.round(m / 1440) + " days";
+  const msg = "This device's clock is " + span + (off > 0 ? " ahead of" : " behind") + " the time of the server " + new URL(origin).host + ". Set the clock of this device. Until then its changes are dated after the latest change of each journal, so that they count.";
+  try { if (!hasNotice(msg)) { addNotice(msg); renderNotices(); } } catch {}
 }
 // ---------------------------------------------------------------------------
 // Folders as locations. A location
@@ -2660,6 +2736,14 @@ async function withJAsync(j, fn) {
   try { return await fn(); } finally { CUR = prev; }
 }
 
+// Revisions the target holds: those of the current state, and in a journal of version 4 every
+// valid revision, also one that does not count (a concurrent version, plan 010), so that it
+// is not sent again.
+function storedRevs() {
+  const out = new Set(parseLines(S.snap).map(e => e.id + "/" + e.rev)), r = S.keys && S.keys.v === 4 && v4Read.get(CUR);
+  if (r) for (const L of r.lines) if (L.valid && L.entry && L.entry.id) out.add(L.entry.id + "/" + L.entry.rev);
+  return out;
+}
 async function syncOne() {
   if (!S.keys) return;
   // Deleted on the server: only look whether someone has restored it.
@@ -2720,6 +2804,7 @@ async function syncOne() {
     }
     // Edits made while this sync waits for the network must not be overwritten below.
     const wcAfterDerive = S.wc;
+    if (S.keys.v === 4) freezeBases();
 
     // A journal the owner has deleted must not be created again by sending to it:
     // a shared journal is checked before anything is sent (architecture 8.11a).
@@ -2727,7 +2812,7 @@ async function syncOne() {
     // Lines that already reached the server, although its answer was lost on the way
     // (architecture 7.7a), are not sent again.
     if (S.outbox.length) {
-      const stored = new Set(parseLines(S.snap).map(e => e.id + "/" + e.rev));
+      const stored = storedRevs();
       const left = S.outbox.filter(l => { const e = parse(l); return !(e && e.id && stored.has(e.id + "/" + e.rev)); });
       if (left.length < S.outbox.length) { log(jl(CUR) + ": " + (S.outbox.length - left.length) + " line(s) already stored, not sent again"); S.outbox = left; }
     }
@@ -2757,7 +2842,7 @@ async function syncOne() {
 
     // 4. Confirm outbox lines; detect superseded local edits.
     const snapEntries = parseLines(S.snap);
-    const inSnap = new Set(snapEntries.map(e => e.id + "/" + e.rev));
+    const inSnap = storedRevs();
     const cur = currentOf(snapEntries);
     const remaining = [];
     for (const l of S.outbox) {
@@ -3046,7 +3131,7 @@ function renderStatus() {
     `<span><span class="dot ${dot}${clipLabel ? " filled" : ""}"${clipLabel !== null ? ` data-clip="1" title="${clipLabel ? "Clipboard: " + esc(clipLabel) + " · click to open" : "Clipboard: empty · click to open, or drop a file here"}"` : ""}></span>${esc(serverState)}</span>`,
     `<span>${pending ? pending + " pending" : "nothing pending"}</span>`,
     ...(ME ? [`<span>text edit not saved</span>`] : []),
-    `<span>last change ${nt ? fmtDT(nt, { dateStyle: "short", timeStyle: "short" }) : "–"}</span>`,
+    `<span>last change ${nt ? fmtDT(nt, { dateStyle: "short", timeStyle: "short" }) + (nt.getTime() - Date.now() > 5 * 60e3 ? " (ahead of this device's clock, uncertain)" : "") : "–"}</span>`,
   ];
   $("status").innerHTML = parts.join("");
   // the dot in the phone header: the same state, the text as its title
@@ -5471,8 +5556,9 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
   else if (get(e, "action")) marks.push(`<span class="mk">${esc(get(e, "action"))}</span>`);
   if (get(e, "focus") === "high") marks.push(`<span class="mk">high</span>`);
   if (has(e, "review")) marks.push(`<span class="mk review">review</span>`);
-  const props = (j ? proposalsHtml(j, e) : "") + (j ? restoreHtml(j, e) : "");
+  const props = (j ? proposalsHtml(j, e) : "") + (j ? restoreHtml(j, e) : "") + (j ? concurrentHtml(j, e) : "");
   if (j && props && proposalsOn(j, e.id).length) marks.push(`<span class="mk review">proposal</span>`);
+  if (j && concurrentHtml(j, e)) marks.push(`<span class="mk review">changed twice</span>`);
   const chg = j && changedByV4(j, e);
   if (chg) marks.push(`<span class="mk">changed by ${esc(chg)}</span>`);
   if (local) marks.push(`<span class="mk review">not synced</span>`);
@@ -8885,7 +8971,7 @@ function afterV4Common(j, r, k) {
   noteReachV4(j);
   seenV4(j, r, k).catch(err => log(jl(j) + ": " + err.message));
   const c = claimableV4(j);
-  if (c === "absent") addNotice("The owner of the journal " + journalName(j) + " has given no sign of life since " + new Date(Math.max(r.signOfLife.owner || 0, r.signOfLife.deputy || 0)).toISOString().slice(0, 10) + ". You may take it over: see Settings → Journals.", "claim4:" + j);
+  if (c === "absent") addNotice("The owner of the journal " + journalName(j) + " has given no sign of life since " + new Date(Math.max(r.signOfLife.owner || 0, r.signOfLife.deputy || 0)).toISOString().slice(0, 10) + ". You may take it over: see Settings → Journals. This rests on the clock of this device and the days it reached the journal.", "claim4:" + j);
   else dropNotice("claim4:" + j);
   if ($("dlgJournal").open && jEditing === j) { renderJoinsV4(j); renderDeputyV4(j); }
 }

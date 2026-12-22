@@ -77,7 +77,7 @@ func cors(w http.ResponseWriter) {
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Access-Control-Allow-Headers", "Authorization, If-None-Match, If-Match, Content-Type, X-Agenda-Member, X-Agenda-Fingerprint, X-Agenda-Read-Hash, X-Agenda-Owner")
 	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-	h.Set("Access-Control-Expose-Headers", "ETag, Retry-After")
+	h.Set("Access-Control-Expose-Headers", "ETag, Retry-After, Date")
 }
 
 func (s *server) handleJournal(w http.ResponseWriter, r *http.Request) {
