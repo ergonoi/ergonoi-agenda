@@ -3928,6 +3928,38 @@ function folderMarkValid(text, fpr) {
   const proof = String(text || "").split("\n").map(l => l.trim()).find(l => /^[0-9a-f]{64}$/.test(l));
   return !!(proof && fpr && proof.slice(0, 22) === fpr);
 }
+// A deletion mark names its time on the first line and carries SHA-256(D) on the second; in a
+// journal of version 4 a third line, "Deleted: <account> <time>", signed by the owner. F, the
+// start of SHA-256(D), is in every member code, the rest only the owner can check; so a member
+// accepts a mark of version 4 only with the owner's signature, and the owner's devices check
+// the proof against their D. A mark this device cannot check (version 3, not the owner's
+// device) stops the journal here with a notice; nothing is removed on its account.
+const MARK_CONTEXT = "ergonoi-agenda-deleted-v1";
+function keysOfAccount(acct) {
+  for (const j of ["", ...extraJournals().map(x => x.id)]) { const k = withJ(j, () => S.keys); if (k && k.acct === acct) return { j, k }; }
+  return null;
+}
+async function folderMarkCheck(text, acct, fpr) {
+  const ls = String(text || "").split("\n").map(l => l.trim()).filter(Boolean);
+  const time = ls[0] || "", proof = ls.find(l => /^[0-9a-f]{64}$/.test(l)) || "";
+  const own = keysOfAccount(acct);
+  if (own && own.k.d) return { state: proof === hex(new Uint8Array(await crypto.subtle.digest("SHA-256", unhex(own.k.d)))) ? "valid" : "forged", time };
+  if (own && own.k.v === 4) {
+    const r = v4Read.get(own.j), pub = r && r.owner && r.owner.sign ? r.owner.sign : own.k.owner ? unb64(own.k.owner) : null;
+    const signed = ls.find(l => l.includes("\tsig1:"));
+    const sp = signed ? splitSigned(signed) : null;
+    const ok = !!(sp && sp.line === "Deleted: " + acct + " " + time && pub && await verifySigned(MARK_CONTEXT, sp, pub, own.k.jid));
+    return { state: ok ? "valid" : "forged", time };
+  }
+  return { state: folderMarkValid(text, fpr) ? "unverified" : "forged", time };
+}
+// The signed line of a deletion mark (journal of version 4, by its owner), base64url, for the
+// header X-Agenda-Deleted of DELETE /journal; the service ignores it.
+async function deletionSigned(keys, acct, time) {
+  if (!keys || keys.v !== 4 || !keys.sign || keys.level !== "owner") return "";
+  const plain = await signLine(MARK_CONTEXT, unb64(keys.sign), keys.jid, keys.epoch, keys.me, "Deleted: " + acct + " " + time);
+  return plain ? b64u(TE.encode(plain)) : "";
+}
 const fres = (status, body = "", etag = "") => { const headers = new Headers(etag ? { ETag: etag } : {}); return { ok: status >= 200 && status < 300, status, headers, text: async () => body, json: async () => JSON.parse(body || "null"), body: null }; };
 async function fileText(dir, name) {
   try { const f = await (await dir.getFileHandle(name)).getFile(); return { text: await f.text(), size: f.size, mtime: f.lastModified }; }
@@ -3977,17 +4009,17 @@ async function folderFetch(url, opts = {}) {
   await prev;
   try {
     let gone = await fileText(dir, acct + ".deleted");
-    // A deletion mark counts only with the proof of the owner's D: SHA-256 of D, whose first
-    // 11 bytes are the fingerprint every member knows and whose rest only D yields. Any other
-    // mark was written by someone who can reach the folder; it is removed.
-    if (gone && !folderMarkValid(gone.text, fpr)) {
+    // A deletion mark counts only if this device can tell that the owner made it
+    // (folderMarkCheck); a mark it can tell was not is removed.
+    const mark = gone ? await folderMarkCheck(gone.text, acct, fpr) : null;
+    if (gone && mark.state === "forged") {
       try { await dir.removeEntry(acct + ".deleted"); } catch { /* read-only: ignored all the same */ }
       log("folder " + slot + ": a deletion mark without the owner's proof removed");
       addNotice("A deletion mark in a folder was not made by the owner of the journal; it was ignored and removed.", "folder-mark:" + slot);
       gone = null;
     }
     if (path === "/undelete" && method === "POST") { if (gone) await dir.removeEntry(acct + ".deleted"); return fres(gone ? 200 : 404); }
-    if (gone) return fres(410);
+    if (gone) return fres(410, JSON.stringify({ deleted: mark.time || "", ...(mark.state === "unverified" ? { unverified: true } : {}) }));
     const st = await folderState(dir, acct);
     if (path === "/journal" && method === "GET") {
       if (!st.exists) return fres(404);
@@ -4021,7 +4053,13 @@ async function folderFetch(url, opts = {}) {
       if (!st.exists) return fres(404);
       const d = String(headers.Authorization || "").split(" ")[1] || "";
       if (!/^Delete$/.test(String(headers.Authorization || "").split(" ")[0]) || !/^[0-9a-f]{64}$/.test(d)) return fres(403);
-      await writeFile(dir, acct + ".deleted", new Date().toISOString() + "\n" + hex(new Uint8Array(await crypto.subtle.digest("SHA-256", unhex(d)))) + "\n");
+      const time = new Date().toISOString(), signed = String(headers["X-Agenda-Deleted"] || "");
+      let line = "";
+      try { line = signed ? TD.decode(unb64u(signed)) : ""; } catch { line = ""; }
+      if (/[\n\r]/.test(line)) line = "";
+      // The signed line names the time the owner's client chose; the mark takes it over.
+      const t = line ? (/^Deleted: \S+ (\S+)\t/.exec(line) || [])[1] || time : time;
+      await writeFile(dir, acct + ".deleted", t + "\n" + hex(new Uint8Array(await crypto.subtle.digest("SHA-256", unhex(d)))) + "\n" + (line ? line + "\n" : ""));
       return fres(200);
     }
     return fres(404);
@@ -4366,6 +4404,13 @@ async function fetchJournal() {
   // A journal of version 4 is read in full once after loading the page: members, requests
   // and keys come from the stored lines, not from the working copy.
   const res = await backend().get(S.keys && S.keys.v === 4 && !v4Read.has(CUR) ? "" : S.etag);
+  if (res.deleted && res.deleted.unverified) {
+    // Marked as deleted in a folder, by a mark this device cannot check: it keeps its copy
+    // and writes nothing there until the mark is gone.
+    if (!S.gone) addNotice("The journal " + journalName(CUR) + " is marked as deleted in its folder, but this device cannot check that its owner made the mark. Its copy stays here; nothing is written there. Ask the owner.", "gone:" + CUR);
+    S.gone = true;
+    return;
+  }
   if (res.deleted) {
     // Its owner deleted it (architecture 8.4b): this device removes its copy and its
     // backups too; done outside this journal's context.
@@ -10334,12 +10379,13 @@ twoTap($("jRemove"), "Remove from my journals", () => "Tap again: remove from al
 async function deleteOnServer(j) {
   const keys = withJ(j, () => S.keys), dh = deleteHeaders(keys);
   if (!dh) throw new Error("only the owner can delete this journal");
-  const r = await netFetch(serverBackend.base() + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j) } });
+  const sig = await deletionSigned(keys, await acctOf(keys), new Date().toISOString());
+  const r = await netFetch(serverBackend.base() + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j), ...(sig ? { "X-Agenda-Deleted": sig } : {}) } });
   log(jl(j) + ": DELETE /journal " + r.status);
   if (!r.ok) throw new Error(String(r.status));
   // The deletion reaches every further server too.
   for (const u of mirrorServers(j)) {
-    try { const m = await netFetch(u + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j) } }); log(jl(j) + ": DELETE /journal on " + u + " " + m.status); }
+    try { const m = await netFetch(u + "/journal", { method: "DELETE", headers: { ...dh, "X-Agenda-Member": await myMemberId(j), ...(sig ? { "X-Agenda-Deleted": sig } : {}) } }); log(jl(j) + ": DELETE /journal on " + u + " " + m.status); }
     catch (err) { log(jl(j) + ": DELETE /journal on " + u + " failed: " + err.message); }
   }
 }
