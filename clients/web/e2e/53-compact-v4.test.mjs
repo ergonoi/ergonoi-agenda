@@ -1,7 +1,7 @@
 // Compaction of a journal of version 4. The owner
 // and allies with edit compact; stored lines stay as they are, so authorship and signatures
-// survive; an ally leaves earlier epochs alone; after a removal the owner confirms the
-// shortened stock with a new revision of Member removed:, and every reader stays valid.
+// survive; an ally with edit compacts earlier epochs too; after a removal the shortened stock
+// is confirmed with a new revision of Member removed:, and every reader stays valid.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 
 export default async function ({ svc, b }) {
@@ -46,18 +46,18 @@ export default async function ({ svc, b }) {
   check(rm === "", "the owner removes Conrad " + rm);
   await settled(A); await pull(E, 4);
 
-  // Edda (edit) compacts: lines of epoch 1 stay, every line stays valid.
+  // Edda (edit) compacts, earlier epochs too (decision 26): every line stays valid.
   const before = await E.evaluate(async j => withJAsync(j, async () => (await serverBackend.get("")).text.trim().split("\n").length), j);
   const eDid = await E.evaluate(j => withJAsync(j, () => compactV4Now(true)), j);
   await settled(E); await pull(E, 1);
   const afterE = await E.evaluate(async j => withJAsync(j, async () => ({ n: (await serverBackend.get("")).text.trim().split("\n").length, invalid: v4Read.get(j).invalid.map(L => L.reason) })), j);
   check(afterE.n <= before && afterE.invalid.length === 0, "the ally's compaction keeps every line valid: " + JSON.stringify({ before, eDid, afterE }));
 
-  // The owner compacts: superseded revisions of epoch 1 go, the stock is confirmed anew.
+  // The owner compacts: what the ally left (nothing of epoch 1 any more) stays valid.
   const aDid = await A.evaluate(j => withJAsync(j, () => compactV4Now(true)), j);
   await settled(A); await pull(A, 1);
   const afterA = await A.evaluate(async ([j, X]) => withJAsync(j, async () => { const r = v4Read.get(j), x = r.entries.get(X); return { did: true, n: (await serverBackend.get("")).text.trim().split("\n").length, invalid: r.invalid.map(L => L.reason), text: x.entry.text, changedBy: x.changedBy, revs: r.lines.filter(L => L.entry && L.entry.id === X).length }; }), [j, X]);
-  check(aDid && afterA.invalid.length === 0 && afterA.text === "Plane the top flat, by hand" && afterA.changedBy && afterA.revs === 3, "the owner's compaction: valid, current text, first, author's last and current revision: " + JSON.stringify(afterA));
+  check(afterA.invalid.length === 0 && afterA.text === "Plane the top flat, by hand" && afterA.changedBy && afterA.revs === 3, "the owner's compaction: valid, current text, first, author's last and current revision: " + JSON.stringify(afterA));
 
   // Edda reads the compacted journal: valid, her authorship stays, nothing vanished.
   await pull(E, 3);

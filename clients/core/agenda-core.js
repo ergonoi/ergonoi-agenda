@@ -1375,6 +1375,13 @@ async function readV4(stored, ctx) {
       const f = formers.get(L.signer);
       if (!f || m[1] !== L.signer || !(await verifyAs(L, f.sign))) { L.reason = "not a former owner"; continue; }
       f.waived = true; L.valid = true;
+    } else if ((m = MEMBER_REMOVED_RE.exec(L.line)) && owner && L.signer !== owner.id && isEditAlly(L.signer) && L.entry && L.entry.id
+      && [...out.removed.values()].some(x => x.id === L.entry.id && x.epoch === Number(m[2])) && out.removed.get(m[1]) && out.removed.get(m[1]).id === L.entry.id) {
+      // A new revision of an existing removal by an ally with edit that compacted the earlier
+      // epochs (decision 26): it confirms the shortened stock, nothing else.
+      if (!(await verifyAs(L, out.members.get(L.signer).sign))) { L.reason = "signature"; continue; }
+      out.removed.set(m[1], { ...out.removed.get(m[1]), stock: m[3], rev: rv });
+      L.valid = true;
     } else {
       // Member:, Member removed:, Deputy: only from whoever is owner at their revision.
       if (!owner || L.signer !== owner.id || !(await verifyAs(L, owner.sign))) { L.reason = "not the owner"; continue; }
@@ -1637,13 +1644,15 @@ async function placeOfR(R, f) {
 // requests of members and removed members. Per entry it keeps the current revision, the
 // first revision, and the author's last own revision when somebody else changed it later
 // (7.5); a decided proposal goes; a closed entry goes after retention unless somebody other
-// than its author changed it. An ally leaves the lines of earlier epochs unchanged; the owner
-// may shorten them and confirms each stock with a new revision of Member removed:.
+// than its author changed it. The owner and an ally with edit shorten earlier epochs by the
+// same rules and confirm each stock with a new revision of Member removed: (decision 26).
 async function compactV4(r, opt) {
   const keep = new Set(r.lines), retained = [];
   const byId = new Map();
   for (const L of r.lines) if (L.kind === "journal" && L.valid && L.entry && L.entry.id) { if (!byId.has(L.entry.id)) byId.set(L.entry.id, []); byId.get(L.entry.id).push(L); }
-  const mayTouch = L => opt.owner || L.keyEpoch === opt.epoch;
+  // The owner and allies with edit compact every epoch (decision 26); what goes is only what
+  // is marked as superfluous, in any epoch.
+  const mayTouch = () => true;
   const firstOf = revs => revs.filter(L => !get(L.entry, "base")).sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0] || revs.slice().sort((a, b) => a.entry.rev < b.entry.rev ? -1 : 1)[0];
   for (const [id, revs] of byId) {
     const x = r.entries.get(id);
@@ -1672,7 +1681,7 @@ async function compactV4(r, opt) {
   }
   const out = r.lines.filter(L => keep.has(L));
   const added = [];
-  if (opt.owner) {
+  {
     for (const [member, rm] of r.removed) {
       const older = out.filter(L => L.kind === "journal" && L.keyEpoch < rm.epoch).map(L => L.stored);
       const h = await stockHash(older);

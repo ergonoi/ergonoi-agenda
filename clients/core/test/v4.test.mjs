@@ -300,7 +300,7 @@ test("compaction of version 4: stored lines kept as they are, authorship and sto
   assert.ok(out.dropped >= 4);
 });
 
-test("compaction after a removal: the owner confirms the shortened stock; an ally leaves earlier epochs alone", async () => {
+test("compaction after a removal: the owner, or an ally with edit, confirms the shortened stock", async () => {
   const p = await people(), { W, lines } = await base(p);
   const e = rev();
   lines.push(await W("edit", EDIT, `Old #facet-x #id-${e} #rev-${e}`));
@@ -312,9 +312,17 @@ test("compaction after a removal: the owner confirms the shortened stock; an all
   lines.push(await W2("owner", OWNER, `Member removed: ${CONTRIB} epoch 2 stock sha256:${stock} #type-meta #id-${rmId} #rev-${rmId}`));
   const keys = new Map([[1, K1], [2, K2]]);
   const r = await C.readV4(lines, ctx(p, keys));
-  // An ally: nothing of epoch 1 goes, so the stock stays as it is.
-  const ally = await C.compactV4(r, { owner: false, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async () => { throw new Error("no"); } });
-  assert.equal(ally.dropped, 0); assert.equal(ally.restocked, 0);
+  // An ally with edit (decision 26): the middle revision of epoch 1 goes, and its own new
+  // revision of Member removed: confirms the rest.
+  const ally = await C.compactV4(r, { owner: false, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async (text, id) => W2("edit", EDIT, `${text} #id-${id} #rev-${rev()}`) });
+  assert.equal(ally.dropped, 1); assert.equal(ally.restocked, 1);
+  const ra = await C.readV4(ally.stored, ctx(p, keys));
+  assert.equal(ra.invalid.length, 0, ra.invalid.map(L => L.reason).join(", "));
+  assert.equal(ra.entries.get(e).entry.text, "Old 3");
+  // A removal of its own, by an ally, does not count: only a new revision of the owner's.
+  const forged = rev();
+  const rf = await C.readV4(lines.concat([await W2("edit", EDIT, `Member removed: ${OWNER} epoch 2 stock sha256:${stock} #type-meta #id-${forged} #rev-${forged}`)]), ctx(p, keys));
+  assert.ok(!rf.removed.has(OWNER));
   // The owner: the middle revision of epoch 1 goes; a new revision of Member removed: confirms the rest.
   const owner = await C.compactV4(r, { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 2, write: async (text, id) => W2("owner", OWNER, `${text} #id-${id} #rev-${rev()}`) });
   assert.equal(owner.dropped, 1); assert.equal(owner.restocked, 1);
