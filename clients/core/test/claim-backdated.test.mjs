@@ -1,0 +1,35 @@
+// An ally with edit dates a claim back into an old gap of 60 days without a sign of life of
+// the owner; the owner signed lines after it, so the claim does not count.
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as C from "../agenda-core.js";
+const J = "11111111-2222-3333-4444-555555555555";
+const OWNER = "00000000000000aa", EDIT = "00000000000000bb";
+const K1 = new Uint8Array(32).fill(1);
+const DAY = 86400000n;
+let n = 0n;
+const at = (d, machine = 5) => (((BigInt(d) * DAY + (++n)) << 22n) | (BigInt(machine) << 12n)).toString().padStart(19, "0");
+const b64u = u => Buffer.from(u).toString("base64url");
+test("a claim dated back into a gap long ago takes the journal for good", async () => {
+  const p = {}; for (const k of ["owner", "edit"]) p[k] = { sign: await C.newKeyPair("Ed25519"), box: await C.newKeyPair("X25519") };
+  const id = { owner: OWNER, edit: EDIT };
+  const W = (who, line) => C.writeV4Line(K1, 1, p[who].sign.priv, id[who], J, line);
+  const ownerLine = (who, d, rev = at(d)) => W(who, `Owner: ${id[who]} ed25519:${b64u(p[who].sign.pub)} x25519:${b64u(p[who].box.pub)} "${who}" #type-meta #id-${rev} #rev-${rev}`);
+  const lines = [
+    await W("owner", `Journal id: ${J} #journal-agenda #type-meta`),
+    await ownerLine("owner", 0),
+    await W("owner", `Member: ally ${EDIT} edit ed25519:${b64u(p.edit.sign.pub)} x25519:${b64u(p.edit.box.pub)} "Edit" #type-meta #id-${at(0)} #rev-${at(0)}`),
+  ];
+  // The owner is present from day 70 to day 500, writing every ten days.
+  for (let d = 70; d <= 500; d += 10) lines.push(await W("owner", `Entry ${d} #facet-x #id-${at(d)} #rev-${at(d)}`));
+  const NOW = Number(1704067200000n + 505n * DAY);
+  const read = (ls, known) => C.readV4(ls, { journalId: J, ownerSignPub: p.owner.sign.pub, keys: new Map([[1, K1]]), now: NOW, ...(known ? { known } : {}) });
+  const before = await read(lines);
+  assert.equal(before.owner.id, OWNER);
+  // On day 505 the ally writes a claim dated day 65: 65 days after the owner's last line before it.
+  lines.push(await ownerLine("edit", 65));
+  const known = new Set(lines.slice(0, -1).map(s => s.trim().slice(-16)));
+  const r = await read(lines, known);
+  console.log("RESULT", JSON.stringify({ owner: r.owner.id, formers: r.formers.map(f => f.id), datedBack: (r.datedBack || []).length, entriesBefore: before.entries.size, entriesAfter: r.entries.size, invalid: [...new Set(r.invalid.map(L => L.reason))] }));
+  assert.equal(r.owner.id, OWNER, "a claim dated back must not take the journal");
+});

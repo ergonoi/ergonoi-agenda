@@ -1319,6 +1319,11 @@ async function readV4(stored, ctx) {
     for (const L of journal) if (L.signer === id && revOf(L) && revOf(L) < before && await verifyAs(L, pub)) t = Math.max(t, revMs(revOf(L)));
     return t;
   };
+  // A sign of life of id after a revision: a line it signed with a later revision.
+  const signedAfter = async (id, pub, after) => {
+    for (const L of journal) if (L.signer === id && revOf(L) && revOf(L) > after && await verifyAs(L, pub)) return true;
+    return false;
+  };
   for (const L of gov) {
     const rv = revOf(L);
     if (ctx.exclude && ctx.exclude.has(L.stored)) { L.reason = "dated back"; continue; }
@@ -1354,6 +1359,9 @@ async function readV4(stored, ctx) {
           let last = await lastSign(owner.id, owner.sign, rv);
           if (deputy && out.members.get(deputy.id)) last = Math.max(last, await lastSign(deputy.id, out.members.get(deputy.id).sign, rv));
           if (revMs(rv) - last < ABSENCE_DAYS * DAY_MS) { L.reason = "owner present"; continue; }
+          // Whoever signed after the claim was present: a claim dated back into an earlier
+          // absence does not count (decision of 2026-12-22).
+          if (await signedAfter(owner.id, owner.sign, rv) || (deputy && out.members.get(deputy.id) && await signedAfter(deputy.id, out.members.get(deputy.id).sign, rv))) { L.reason = "owner present after the claim"; continue; }
         }
         formers.set(owner.id, { ...owner, claimRev: rv, waived: false });
         if (deputy && deputy.id === L.signer) deputy = null;
