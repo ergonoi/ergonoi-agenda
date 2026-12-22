@@ -30,8 +30,8 @@ export default async function ({ svc, b }) {
   check(k2.kind === "map" && !k2.shown && !k2.inList, "a journal of kind map is not in the list " + JSON.stringify(k2));
   check(!k2.choice, "nor offered for new entries");
   await A.evaluate(j => { setView("text"); textJ = j; renderTextJ(); }, j);
-  const t = await A.evaluate(() => ({ hint: $("wcKind").textContent, hidden: $("wcKind").classList.contains("hidden"), imp: $("btnImportText").classList.contains("hidden") }));
-  check(!t.hidden && /kind map\. This version of the app shows it as text/.test(t.hint) && t.imp, "the text view says that it shows the journal as text " + JSON.stringify(t));
+  const t = await A.evaluate(() => ({ hint: $("wcKind").textContent, hidden: $("wcKind").classList.contains("hidden"), imp: $("btnImportText").classList.contains("hidden"), man: $("btnManual").classList.contains("hidden") }));
+  check(!t.hidden && /kind map\. This version of the app shows it as text and does not change it/.test(t.hint) && t.imp && t.man, "the text view says that it shows the journal as text " + JSON.stringify(t));
   await A.evaluate(() => { textJ = ""; renderTextJ(); });
   check(await A.evaluate(() => $("wcKind").classList.contains("hidden")), "the notice is gone for an agenda journal");
   await A.close();

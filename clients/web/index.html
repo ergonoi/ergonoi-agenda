@@ -8166,8 +8166,9 @@ function renderTextJ() {
   $("textJ").innerHTML = js.map(j => `<button type="button" data-j="${esc(j)}" aria-pressed="${j === textJ}">${esc(journalName(j))}</button>`).join("");
   const kind = journalKind(textJ), other = !shownKind(textJ);
   $("wcKind").classList.toggle("hidden", !other);
-  $("wcKind").textContent = other ? "This journal is of kind " + kind + ". This version of the app shows it as text." : "";
+  $("wcKind").textContent = other ? "This journal is of kind " + kind + ". This version of the app shows it as text and does not change it." : "";
   $("btnImportText").classList.toggle("hidden", other);
+  $("btnManual").classList.toggle("hidden", other);
 }
 $("textJ").addEventListener("click", ev => {
   const b = ev.target.closest("[data-j]");
@@ -8186,6 +8187,9 @@ function wcLines() { return $("wc").value.split("\n"); }
 function startManual() {
   hideToast();
   if (readOnly(textJ)) { showInfo(READ_ONLY_MSG); return; }
+  // A journal of a kind this app does not show is read only here: saving would give its
+  // lines the defaults of an agenda (a date, a review flag).
+  if (!shownKind(textJ)) { showInfo("This journal is of kind " + journalKind(textJ) + ". This version of the app shows it as text and does not change it."); return; }
   const j = textJ, base = visibleWc(j).split("\n").filter(l => l.trim());
   ME = { j, base, bad: new Map() };
   $("wc").value = base.join("\n");
