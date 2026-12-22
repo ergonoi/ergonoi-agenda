@@ -1277,7 +1277,19 @@ async function readV4(stored, ctx) {
   const aes = [];
   for (const [ep, K] of [...ctx.keys.entries()].sort((a, b) => b[0] - a[0]))
     aes.push([ep, await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["decrypt"])]);
-  // 1. Classify and open.
+  // 1. Classify and open. Lines given as evidence (ctx.evidence: lines a device kept that the
+  // file lacks) are opened only to show that their signer was present (rule of presence);
+  // they are no lines of the journal.
+  const evidence = [];
+  for (const str of (ctx.evidence || []).map(l => l.trim()).filter(Boolean)) {
+    for (const [ep, key] of aes) {
+      const p = await decryptWith(key, str);
+      if (p === null) continue;
+      const s = splitSigned(p);
+      if (s.sig && s.epoch === ep) evidence.push({ stored: str, kind: "journal", keyEpoch: ep, plain: p, ...s, entry: parseV4(s.line) });
+      break;
+    }
+  }
   for (const str of stored.map(l => l.trim()).filter(Boolean)) {
     let raw = null;
     try { raw = /^[A-Za-z0-9+/=]+$/.test(str) ? unb64(str) : null; } catch { raw = null; }
@@ -1328,12 +1340,12 @@ async function readV4(stored, ctx) {
   // lines and entries it created, changed or removed, by the time of its revision.
   const lastSign = async (id, pub, before) => {
     let t = 0;
-    for (const L of journal) if (L.signer === id && revOf(L) && revOf(L) < before && await verifyAs(L, pub)) t = Math.max(t, revMs(revOf(L)));
+    for (const L of journal.concat(evidence)) if (L.signer === id && revOf(L) && revOf(L) < before && await verifyAs(L, pub)) t = Math.max(t, revMs(revOf(L)));
     return t;
   };
   // A sign of life of id after a revision: a line it signed with a later revision.
   const signedAfter = async (id, pub, after) => {
-    for (const L of journal) if (L.signer === id && revOf(L) && revOf(L) > after && await verifyAs(L, pub)) return true;
+    for (const L of journal.concat(evidence)) if (L.signer === id && revOf(L) && revOf(L) > after && await verifyAs(L, pub)) return true;
     return false;
   };
   for (const L of gov) {

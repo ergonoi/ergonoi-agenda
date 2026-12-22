@@ -1986,7 +1986,10 @@ async function decryptFileV4(text) {
   // Lines this device kept that the file lacks and the owner did not vouch for are read
   // with it (decision 25): a claim refuted by them does not count here.
   const cut = await keptCut(j, stored, r).catch(err => { log(jl(j) + ": kept lines not checked: " + err.message); return null; });
-  if (cut && cut.missing.length) r = await readV4(stored.concat(cut.missing.map(x => x.s)), ctx);
+  // The owner's device reads them as lines until the owner decides; every other device takes
+  // the file as it stands and keeps them only as evidence of presence.
+  if (cut && cut.missing.length && ownsV4(j)) r = await readV4(stored.concat(cut.missing.map(x => x.s)), ctx);
+  else if (cut && cut.evidence.length) r = await readV4(stored, { ...ctx, evidence: cut.evidence });
   v4Read.set(j, r);
   try { revisionNoticesV4(j, r, k); } catch (err) { log(jl(j) + ": revision notices: " + err.message); }
   try { LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint))); } catch { /* storage full: no detection next time */ }
@@ -2415,11 +2418,21 @@ const keepAcct = async j => withJ(j, () => S.keys.acct) || await withJAsync(j, (
 const keptOf = r => {
   const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !x.removed }]));
   return (r.lines || []).filter(L => L.valid).map(L => {
-    if (!L.entry || !L.entry.id) return { s: L.stored.trim(), id: "", open: false, rev: L.entry ? L.entry.rev : "" };
+    const t = L.entry ? L.entry.text : (L.line || "");
+    if (!L.entry || !L.entry.id) return { s: L.stored.trim(), id: "", open: false, rev: L.entry ? L.entry.rev : "", t, by: L.signer };
     const c = cur.get(L.entry.id + "|" + L.entry.rev);
-    return c && c.open ? { s: L.stored.trim(), id: c.id, open: true, rev: L.entry.rev } : null;
+    return c && c.open ? { s: L.stored.trim(), id: c.id, open: true, rev: L.entry.rev, t, by: L.signer } : null;
   }).filter(Boolean);
 };
+// The newest line the owner and the deputy signed, kept even when the file loses it: the
+// evidence that they were present (decision of 2026-12-22) on a device that does not write
+// back.
+function lifeOf(r, prev) {
+  const ids = [r.owner && r.owner.id, r.deputy].filter(Boolean), out = new Map();
+  for (const x of (prev && prev.life) || []) if (ids.includes(x.by)) out.set(x.by, x);
+  for (const L of r.lines || []) if (L.valid && L.entry && L.entry.rev && ids.includes(L.signer) && (!out.has(L.signer) || L.entry.rev > out.get(L.signer).rev)) out.set(L.signer, { s: L.stored.trim(), rev: L.entry.rev, by: L.signer });
+  return [...out.values()];
+}
 // The newest valid state line of the owner and whether the lines before it still hash to it.
 async function vouched(stored, r) {
   const S0 = (r.lines || []).filter(L => L.valid && L.line && STATE_RE.test(L.line) && r.owner && L.signer === r.owner.id).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0];
@@ -2432,21 +2445,22 @@ async function keptCut(j, stored, r) {
   const k = withJ(j, () => S.keys);
   if (!k || k.v !== 4 || typeof indexedDB === "undefined") return null;
   const prev = await KEEP.get(await keepAcct(j)).catch(() => null);
-  if (!prev || !prev.lines || !prev.lines.length) return { missing: [], raw: [] };
+  if (!prev || !prev.lines || !prev.lines.length) return { missing: [], covered: [], raw: [], evidence: [], prev };
   // A kept line may leave the file only when a later revision of its entry stands there
   // (decision 25, 5): an older revision left behind does not count.
   const now = new Set(stored.map(l => l.trim()).filter(Boolean)), top = new Map();
   for (const L of r.lines || []) if (L.valid && L.entry && L.entry.id && (!top.has(L.entry.id) || L.entry.rev > top.get(L.entry.id))) top.set(L.entry.id, L.entry.rev);
-  let missing = prev.lines.filter(x => x.id ? (x.open && !(top.has(x.id) && top.get(x.id) >= x.rev)) : !now.has(x.s));
+  let missing = prev.lines.filter(x => x.id ? (x.open && !(top.has(x.id) && top.get(x.id) >= x.rev)) : !now.has(x.s)), covered = [];
   if (missing.length) {
     const upTo = await vouched(stored, r);
-    if (upTo) missing = missing.filter(x => !(x.rev && x.rev < upTo));
+    if (upTo) { covered = missing.filter(x => x.rev && x.rev < upTo); missing = missing.filter(x => !(x.rev && x.rev < upTo)); }
   }
+  const evidence = missing.concat((prev.life || []).filter(x => !now.has(x.s))).map(x => x.s);
   const gone = discardedRaw(j);
   // Added lines: lines that are no lines of the journal format, and, for the owner, who holds
   // every key, also lines that decrypt with none of them.
   const raw = (r.raw || []).concat(ownsV4(j) ? (r.foreign || []) : []).map(L => L.stored.trim()).filter(l => l && !gone.has(l));
-  return { missing, raw };
+  return { missing, covered, raw, evidence, prev };
 }
 async function afterCut(j, stored, r, cut, readAt) {
   if (!cut) return;
@@ -2459,11 +2473,17 @@ async function afterCut(j, stored, r, cut, readAt) {
     askOutside(j, stored, cut);
     return;
   }
-  if (!owner && cut.missing.length) {
-    const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: cut.missing.map(x => x.s).join("\n") + "\n" }));
-    log(jl(j) + ": " + cut.missing.length + " kept line(s) missing at the location, written back: " + res.status);
+  // Other members take the file as it stands and are told: a line that leaves the file without
+  // being closed, removed or replaced was deleted by hand at the location.
+  if (!owner && (cut.missing.length || cut.covered.length)) {
+    const q = xs => xs.slice(0, 5).map(x => "\u201C" + (x.t.length > 50 ? x.t.slice(0, 49) + "\u2026" : x.t) + "\u201D").join(", ") + (xs.length > 5 ? " and " + (xs.length - 5) + " more" : "");
+    const n = xs => xs.length + (xs.length === 1 ? " entry" : " entries");
+    if (cut.covered.length) withJ(j, () => addNotice("The owner removed " + n(cut.covered) + " from the journal " + journalName(j) + " by changing the file at its location: " + q(cut.covered) + ".", "cut-owner:" + j + ":" + cut.covered[0].s.slice(-16)));
+    if (cut.missing.length) withJ(j, () => addNotice("In the journal " + journalName(j) + ", " + n(cut.missing) + (cut.missing.length === 1 ? " is" : " are") + " missing without having been closed or removed: " + q(cut.missing) + ". Only the owner can do this, by changing the file at its location by hand.", "cut:" + j + ":" + cut.missing[0].s.slice(-16)));
+    log(jl(j) + ": " + (cut.missing.length + cut.covered.length) + " kept line(s) missing at the location, not written back");
+    renderNotices();
   }
-  await KEEP.put(acct, { time: new Date().toISOString(), lines: keptOf(r) });
+  await KEEP.put(acct, { time: new Date().toISOString(), lines: keptOf(r), life: lifeOf(r, cut.prev) });
 }
 // The owner's choice after a change outside the app.
 function askOutside(j, stored, cut) {
@@ -2516,14 +2536,14 @@ async function settleOutside(j, stored, cut, yes) {
   });
 }
 async function folderRestoreAll(j) {
-  if (!keepsFolder(j)) return false;
+  // Only the owner's device writes back (decision of 2026-12-22).
+  if (!keepsFolder(j) || !ownsV4(j)) return false;
   const acct = withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
   const prev = await KEEP.get(acct).catch(() => null);
   if (!prev || !prev.lines || !prev.lines.length) return false;
   const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: prev.lines.map(x => x.s).join("\n") + "\n" }));
   log(jl(j) + ": the file was missing in the folder; " + prev.lines.length + " lines written back, " + res.status);
-  // Only the owner is told (decision 25); for a deputy it happens without notice.
-  if (res.ok && ownsV4(j)) addNotice(`${journalName(j)}: the file was missing in the folder and was written back from this device.`, "folder-back:" + j);
+  if (res.ok) addNotice(`${journalName(j)}: the file was missing in the folder and was written back from this device.`, "folder-back:" + j);
   return res.ok;
 }
 const FILL_TEXT = new Map(); // journal → text just read from the primary location

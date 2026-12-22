@@ -30,6 +30,29 @@ test("a claim dated back into a gap long ago takes the journal for good", async 
   lines.push(await ownerLine("edit", 65));
   const known = new Set(lines.slice(0, -1).map(s => s.trim().slice(-16)));
   const r = await read(lines, known);
-  console.log("RESULT", JSON.stringify({ owner: r.owner.id, formers: r.formers.map(f => f.id), datedBack: (r.datedBack || []).length, entriesBefore: before.entries.size, entriesAfter: r.entries.size, invalid: [...new Set(r.invalid.map(L => L.reason))] }));
   assert.equal(r.owner.id, OWNER, "a claim dated back must not take the journal");
+});
+
+test("the owner's lines cut off from the file still refute a claim on a device that kept them", async () => {
+  const p = {}; for (const k of ["owner", "edit"]) p[k] = { sign: await C.newKeyPair("Ed25519"), box: await C.newKeyPair("X25519") };
+  const id = { owner: OWNER, edit: EDIT };
+  const W = (who, line) => C.writeV4Line(K1, 1, p[who].sign.priv, id[who], J, line);
+  const ownerLine = (who, d, rev = at(d)) => W(who, `Owner: ${id[who]} ed25519:${b64u(p[who].sign.pub)} x25519:${b64u(p[who].box.pub)} "${who}" #type-meta #id-${rev} #rev-${rev}`);
+  const lines = [
+    await W("owner", `Journal id: ${J} #journal-agenda #type-meta`),
+    await ownerLine("owner", 0),
+    await W("owner", `Member: ally ${EDIT} edit ed25519:${b64u(p.edit.sign.pub)} x25519:${b64u(p.edit.box.pub)} "Edit" #type-meta #id-${at(0)} #rev-${at(0)}`),
+  ];
+  // The owner writes on days 10 to 100; someone cuts days 40 to 100 out of the file and the ally
+  // claims on day 101, 61 days after the owner's last line left in the file.
+  const late = [];
+  for (let d = 10; d <= 100; d += 10) { const l = await W("owner", `Entry ${d} #facet-x #id-${at(d)} #rev-${at(d)}`); (d >= 40 ? late : lines).push(l); }
+  lines.push(await ownerLine("edit", 101));
+  const NOW = Number(1704067200000n + 102n * DAY);
+  const ctx = { journalId: J, ownerSignPub: p.owner.sign.pub, keys: new Map([[1, K1]]), now: NOW };
+  const plain = await C.readV4(lines, ctx);
+  assert.equal(plain.owner.id, EDIT, "without the cut lines the claim counts");
+  const kept = await C.readV4(lines, { ...ctx, evidence: late });
+  assert.equal(kept.owner.id, OWNER, "the kept lines show the owner present");
+  assert.ok(![...kept.entries.values()].some(x => /^Entry ([4-9]0|100)$/.test(x.entry.text)), "and they do not come back as entries");
 });

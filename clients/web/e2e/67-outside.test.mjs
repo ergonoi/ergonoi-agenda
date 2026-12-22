@@ -1,6 +1,6 @@
-// Lines cut off or added outside the app (decision 25): other members write back what is cut
-// off, silently; the owner is asked before anything is sent, and on Yes signs the new state,
-// which the other members take over silently; on No the state is restored.
+// Lines cut off or added outside the app: other members take the file as it stands, write
+// nothing back and are told what is missing; the owner is asked before anything is sent, Yes
+// signs the new state (the others are told that the owner removed the lines), No restores it.
 import { device, newAccount, joinAccount, check, sleep, settled } from "./lib.mjs";
 
 export default async function ({ svc, b }) {
@@ -61,31 +61,38 @@ export default async function ({ svc, b }) {
   const notesOf = P => P.evaluate(j => withJ(j, () => S.notices.map(noticeText)), j);
   check(await has1(A) && await has1(B), "both read the entry");
 
-  // 1. Cut off; the ally's device reads first and writes it back, silently.
+  // 1. Cut off; the ally's device reads first: it takes the file as it stands, writes nothing
+  // back and is told; then the owner is asked, and No restores the line for everybody.
   check(await cutEntry(), "an outside tool cuts the entry off");
-  await B.evaluate(() => LS.setItem("agenda.logOn", "1")); await A.evaluate(() => LS.setItem("agenda.logOn", "1"));
-  await A.evaluate(() => LS.setItem("agenda.logOn", "1"));
   const nB0 = (await notesOf(B)).length;
-  await sync(B); await sleep(500); await sync(B);
-  check(await has1(B), "the ally's device reads the entry, from what it kept");
-  const back = await file(A);
-  check(back.some(l => { try { return false; } catch { return false; } }) || await A.evaluate(([j, id]) => withJAsync(j, async () => { const t = (await serverBackend.get("")).text; return t.split("\n").length; }), [j, ID]) > 0, "the file is there");
-  await sync(A);
-  check(await has1(A), "the cut lines were written back into the file");
-  check(!(await A.evaluate(j => OUTSIDE_HOLD.has(j), j)), "the owner is not asked: nothing is missing any more");
-  check((await notesOf(B)).length === nB0, "the ally is told nothing");
+  await sync(B); await sleep(500);
+  check(!(await has1(B)), "the ally's device takes the file as it stands");
+  const told = (await notesOf(B)).slice(nB0);
+  check(told.some(m => /1 entry is missing without having been closed or removed: .Glue the frame.\. Only the owner can do this/.test(m)), "the ally is told which entry is missing " + JSON.stringify(told));
+  await sync(B);
+  check((await notesOf(B)).length === nB0 + 1, "once");
+  check(!(await file(A)).length || !(await A.evaluate(([j, id]) => withJAsync(j, async () => (await serverBackend.get("")).text.includes(v4Read.get(j).entries.get(id) ? v4Read.get(j).entries.get(id).line.trim() : "~")), [j, ID])), "nothing was written back");
+  await sync(A); await sleep(500);
+  check(await A.evaluate(() => $("dlgOutside").open && /1 line is missing/.test($("ouText").textContent)), "the owner is asked");
+  await A.evaluate(() => $("ouNo").click()); await sleep(1500); await sync(A);
+  await sync(B);
+  check(await has1(A) && await has1(B), "No: the line is back for both");
 
   // 1b. Only the current revision cut off, an older one left: cut off all the same.
   await A.evaluate(([j, id]) => withJ(j, () => { S.wc = S.wc.split("\n").map(l => { const e = parse(l); return e && e.id === id ? toLine({ ...e, text: "Glue the frame with hide glue" }) : l; }).join("\n"); }), [j, ID]);
   await sync(A); await sync(B); await sync(B);
-  await A.evaluate(([j, id]) => withJAsync(j, async () => { const cur = await serverBackend.get(""), r = v4Read.get(j); const x = r.entries.get(id); return serverBackend.replace(cur.text.split("\n").map(l => l.trim()).filter(l => l && l !== x.line.trim() && !r.lines.some(L => L.entry && L.entry.id === id && L.entry.rev === x.entry.rev && L.stored.trim() === l)), cur.etag); }), [j, ID]);
-  await sync(B); await sleep(500); await sync(B); await sync(A);
-  check(await A.evaluate(([j, id]) => v4Read.get(j).entries.get(id).entry.text, [j, ID]) === "Glue the frame with hide glue", "an older revision left behind does not hide the cut: the current one is written back");
-  check(!(await A.evaluate(j => OUTSIDE_HOLD.has(j), j)), "the owner is not asked: the ally's device restored it first");
+  await A.evaluate(([j, id]) => withJAsync(j, async () => { const cur = await serverBackend.get(""), r = v4Read.get(j); const x = r.entries.get(id); return serverBackend.replace(cur.text.split("\n").map(l => l.trim()).filter(l => l && !r.lines.some(L => L.entry && L.entry.id === id && L.entry.rev === x.entry.rev && L.stored.trim() === l)), cur.etag); }), [j, ID]);
+  const nB1 = (await notesOf(B)).length;
+  await sync(B); await sleep(500);
+  check((await notesOf(B)).slice(nB1).some(m => /missing without having been closed or removed: .Glue the frame with hide glue./.test(m)), "an older revision left behind does not hide the cut: the ally is told");
+  await sync(A); await sleep(500);
+  check(await A.evaluate(() => $("dlgOutside").open), "and the owner is asked");
+  await A.evaluate(() => $("ouNo").click()); await sleep(1500); await sync(A); await sync(B);
+  check(await A.evaluate(([j, id]) => v4Read.get(j).entries.get(id).entry.text, [j, ID]) === "Glue the frame with hide glue", "No: the current revision is back");
 
   // 2. Cut off again; now the owner's device reads first (the ally's device is offline
   // meanwhile, else it would write the lines back before the owner decides): asked, Yes.
-  await B.setOfflineMode(true); await B.evaluate(() => { try { LS.setItem("agenda.logOn", "1"); } catch {} });
+  await B.setOfflineMode(true); const nB2 = (await notesOf(B)).length; await B.evaluate(() => { try { LS.setItem("agenda.logOn", "1"); } catch {} });
   check(await cutEntry(), "cut off again");
   await sync(A); await sleep(500);
   const ask = await A.evaluate(j => ({ open: $("dlgOutside").open, text: $("ouText").textContent, hold: OUTSIDE_HOLD.has(j) }), j);
@@ -96,8 +103,9 @@ export default async function ({ svc, b }) {
   check(st >= 1 && !(await has1(A)), "Yes: the owner signed the new state, the entry stays gone (" + st + ")");
   await B.setOfflineMode(false);
   await sync(B); await sleep(500); await sync(B); await sync(A);
-  check(!(await has1(B)) && !(await has1(A)), "the ally's device takes the state over and writes nothing back");
-  check((await notesOf(B)).length === nB0, "and is told nothing " + JSON.stringify((await notesOf(B)).slice(nB0)));
+  check(!(await has1(B)) && !(await has1(A)), "the ally's device takes the state over");
+  const told2 = (await notesOf(B)).slice(nB2);
+  check(told2.some(m => /The owner removed 1 entry from the journal .* by changing the file at its location: .Glue the frame with hide glue.\./.test(m)) && !told2.some(m => /missing without/.test(m)), "and is told that the owner removed it " + JSON.stringify(told2));
 
   // 3. A line added that is no signed line of the journal (on a server: random bytes of the
   // size of a line, which decrypt with no key); asked, Yes removes it and signs the state.
@@ -108,8 +116,8 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => $("ouYes").click()); await sleep(1500); await sync(A);
   const raw = await A.evaluate(j => v4Read.get(j).raw.length + v4Read.get(j).foreign.length, j);
   check(raw === 0 && !(await A.evaluate(() => $("dlgOutside").open)), "Yes: the added line is gone, nothing asked again (" + raw + ")");
-  await sync(B);
-  check((await notesOf(B)).length === nB0, "the ally is told nothing of it");
+  const nB3 = (await notesOf(B)).length; await sync(B);
+  check((await notesOf(B)).length === nB3, "the ally is told nothing of the added line");
 
   // 4. Cut off once more; No restores.
   const ID2 = await A.evaluate(j => withJ(j, () => { const id = snow(); S.wc += "\n" + toLine({ text: "Oil the top", note: "", tags: [{ dim: "facet", val: "work" }], id, rev: id }); return id; }), j);
