@@ -100,7 +100,7 @@ Every tag is `#dimension-value`.
 Recommended order, not enforced by the parser:
 
 ```
-#facet  #date [#date]  #time  #recurring  #skip…  #focus  #size  #action  #type  #anchor  #topic  #done  #moved  #review-needed  #source  #link  #decision  #cal  #id  #rev
+#facet  #date [#date]  #time  #recurring  #skip…  #focus  #size  #action  #type  #anchor  #topic  #set…  #done  #moved  #review-needed  #source  #link…  #decision  #cal  #id  #rev
 ```
 
 `#facet` comes first, followed by the chronological tags. `#id` and `#rev` are system metadata and come last.
@@ -123,6 +123,8 @@ Recommended order, not enforced by the parser:
 | `done` | no | 1 |
 | `moved` | no | 1 (id of the journal an entry moved to; only on tombstones, 8.11d) |
 | `review` | no | 1 |
+| `link` | no | 500, any kind (4.10b, 4.10e) |
+| `set` | no | 100 |
 | `id` | yes (assigned by system) | 1 |
 | `rev` | yes (assigned by system) | 1 |
 
@@ -326,6 +328,14 @@ The `#id` of another entry this one refers to: a preparation or reserved time to
 
 `link` names a relation between entries, not an instruction; its first part is the kind. `refer` is one-sided by definition: a guest comments and a bot proposes on entries they cannot change. The kinds named on both sides follow in 4.10e. Until 0.9.59 the tag was `#ref-<snowflake>`; journals of version 2 keep that form, journals of version 3 hold only `#link-refer` (8.11h).
 
+### 4.10c `#decision-<verdict>` — outcome of a proposal
+
+`accepted` or `rejected`, set by the client when the human decides on a proposal; the proposal is closed with `#done` at the same time. Kept until compaction removes the closed entry; it is what a bot learns from (8.12).
+
+### 4.10d `#cal-<hash>` — origin in a calendar file
+
+The first 10 hex characters of SHA-256 of the event's `UID` (8.13). Set on import; a later import of the same event updates the entry carrying it instead of adding another.
+
 ### 4.10e `#link-with|to|from|both-<snowflake>` — links between entries
 
 ```
@@ -340,14 +350,6 @@ The `#id` of another entry this one refers to: a preparation or reserved time to
 - **One side only is an error.** A link that only one entry names (another client, a change by hand) is kept and shown at the entry as *linked from one side only*, with *Add the other side* and *Remove the link*. Clients never repair it silently.
 - **Closing an entry with links** asks what becomes of them: *Bridge* links each entry before it (`from`) to each entry after it (`to`), and the entries it belongs with (`with`, `both`) to each other; *Split* ends the links. Either way the closed entry and its neighbours keep no half of a link. *Keep the links* leaves everything as it is.
 - The agenda offers *Belongs with*, *Leads to*, *Comes from* and *Refers to*; it reads, shows and keeps `#link-both`. Edge attributes of a map (`#edge-…`) are not part of the agenda.
-
-### 4.10c `#decision-<verdict>` — outcome of a proposal
-
-`accepted` or `rejected`, set by the client when the human decides on a proposal; the proposal is closed with `#done` at the same time. Kept until compaction removes the closed entry; it is what a bot learns from (8.12).
-
-### 4.10d `#cal-<hash>` — origin in a calendar file
-
-The first 10 hex characters of SHA-256 of the event's `UID` (8.13). Set on import; a later import of the same event updates the entry carrying it instead of adding another.
 
 ### 4.11 `#id-<snowflake>`
 
