@@ -1431,6 +1431,19 @@
   </form>
 </dialog>
 
+<dialog id="dlgBridge">
+  <form method="dialog">
+    <strong>Links of this entry</strong>
+    <p id="brText"></p>
+    <p class="hint">Bridge links each entry before it to each entry after it. Split ends the links here.</p>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px; flex-wrap:wrap">
+      <button type="button" class="ghost" id="brKeep">Keep the links</button>
+      <button type="button" class="sec" id="brSplit">Split</button>
+      <button type="button" class="primary" id="brBridge">Bridge</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgRename">
   <form method="dialog">
     <strong>Rename tag</strong>
@@ -1697,7 +1710,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","archive","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","set","done","archive","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -1886,8 +1899,11 @@ function checkTag(dim, v) {
     case "action": return ["required", "now", "waiting", "idle"].includes(v);
     case "review": return v === "needed";
     case "source": return ["human", "bot", "mixed"].includes(v);
-    // The kinds of link (architecture 4.10b); so far only refer, one-sided by definition.
-    case "link": return /^refer-\d{19}$/.test(v);
+    // The kinds of link (architecture 4.10c): with, to, from and both stand on both entries,
+    // refer only on the one that refers (4.10b).
+    case "link": return /^(with|to|from|both|refer)-\d{19}$/.test(v);
+    // Membership in a set: the #id of its Set: line (architecture 4.10d).
+    case "set": return /^\d{19}$/.test(v);
     // "open" marks a proposal of an ally with contribute that awaits its decision.
     case "decision": return ["open", "accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
@@ -1913,7 +1929,13 @@ function checkTag(dim, v) {
 
 // Tags allowed more than once (architecture 3.3): two dates make a span; up to three
 // facets, of which the first owns the entry (journal and colour).
-const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60 };
+const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60, link: 500, set: 100 };
+// Links (architecture 4.10c): the kind the other entry carries for the same link; refer has none.
+const LINK_COUNTER = { with: "with", to: "from", from: "to", both: "both" };
+const linksOf = e => e.tags.filter(t => t.dim === "link").map(t => { const i = t.val.indexOf("-"); return { kind: t.val.slice(0, i), id: t.val.slice(i + 1) }; });
+// "none" is the facet of an entry without one (plan 003): written or not, it means no facet,
+// and nobody declares a facet of that name.
+const validFacetName = v => RE_FACET.test(v) && v !== "none";
 const facetsOf = e => e.tags.filter(t => t.dim === "facet").map(t => t.val);
 
 function validate(e) {
@@ -1921,7 +1943,8 @@ function validate(e) {
   for (const t of e.tags) {
     const limit = TAG_MAX[t.dim] || 1;
     const k = t.dim + "-" + t.val;
-    if ((t.dim === "facet" || t.dim === "topic") && seen.has(k)) continue; // the same value twice counts once
+    if ((t.dim === "facet" || t.dim === "topic" || t.dim === "link" || t.dim === "set") && seen.has(k)) continue; // the same value twice counts once
+    if (t.dim === "facet" && t.val === "none") continue; // the same as no facet
     seen.add(k);
     if (!checkTag(t.dim, t.val) || (count[t.dim] || 0) >= limit) { bad.push(t.dim + (t.val ? "-" + t.val : "")); continue; }
     count[t.dim] = (count[t.dim] || 0) + 1;
@@ -5952,12 +5975,14 @@ function updateLine(ref, fn, to) {
   const before = new Set(facetsOf(entryAt(ref) || { tags: [] }));
   let fuAfter = [];
   { const e0 = entryAt(ref); checkpoint("Changed: " + (e0 ? e0.text : "entry")); }
-  let moveTo = undefined;
+  let moveTo = undefined, closedNow = null;
   withJ(j, () => {
     const lines = S.wc.split("\n");
     const e = parse(lines[idx] || "");
     if (!e) return;
+    const wasOpen = !has(e, "done");
     fn(e);
+    if (wasOpen && has(e, "done") && e.id) closedNow = e;
     fuAfter = has(e, "done") ? [] : facetsOf(e);
     e.tags.sort((x, y) => (DIM_RANK[x.dim] ?? 99) - (DIM_RANK[y.dim] ?? 99));
     lines[idx] = toLine(e);
@@ -5967,8 +5992,11 @@ function updateLine(ref, fn, to) {
   });
   if (moveTo !== undefined) { moveEntries([ref], moveTo); showToast("Moved to " + journalName(moveTo)); }
   for (const fv of fuAfter) if (!before.has(fv) || moveTo !== undefined) fuSignal("assign", fv, moveTo !== undefined ? moveTo : j);
+  linkIndex = null;
   render();
   scheduleSync();
+  // Closing an entry with links: what becomes of them (plan 003).
+  if (closedNow && moveTo === undefined) askBridge(ref, closedNow);
 }
 
 
@@ -6818,7 +6846,7 @@ function renderAgenda() {
   // "Go to item" searches without the filter until the search is left (contract 17, 24).
   const flt = SEARCH.open && SEARCH.unfiltered ? openFilter() : filterState();
   renderFilters();
-  refIndex = null;
+  refIndex = null; linkIndex = null;
   const ovs = overlayMap();
   const terms = searchTerms(), searching = terms.length > 0, memos = memoMode && !searching;
   const nowD = new Date(), nowHM = String(nowD.getHours()).padStart(2, "0") + ":" + String(nowD.getMinutes()).padStart(2, "0");
@@ -7033,7 +7061,7 @@ function renderMonth() {
   facetColorCache = null; facetJournalsCache = null; projCache = null;
   const flt = filterState();
   renderFilters();
-  refIndex = null;
+  refIndex = null; linkIndex = null;
   $("sline").classList.add("hidden");
   const ovs = overlayMap(), t0 = today();
   if (!calDay) calDay = t0;
@@ -7208,6 +7236,12 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
       const c = t.dim === "facet" ? facetColor(facetKey(t.val, "")) : "";
       const all = t.ov === "journal";
       return `<button class="chip ov" data-line="${idx}" data-ov="${all ? "journal" : "entry"}" data-dim="${esc(t.dim)}" data-val="${esc(t.val)}" title="${all ? "Only you see this tag; you gave it to every entry of this journal" : "Only you see this tag"}">${c ? `<span class="sw" style="background:${c}"></span>` : ""}${esc(t.dim)}:<b>${esc(t.val)}</b></button>`;
+    }
+    if (t.dim === "link" && !t.val.startsWith("refer-")) {
+      const l = { kind: t.val.split("-")[0], id: t.val.slice(t.val.indexOf("-") + 1) }, st = linkState(e, l);
+      const name = st.t ? (st.t.e.text.length > 24 ? st.t.e.text.slice(0, 23) + "\u2026" : st.t.e.text) : "not found";
+      const warn = st.st === "one-sided" ? "linked from one side only" : st.st === "external" ? "external, not confirmed" : st.st === "missing" ? "not found" : "";
+      return `<button class="chip${st.st === "one-sided" ? " review" : st.st === "external" ? " ov" : ""}" data-line="${idx}" data-ti="${ti}" data-lnk="1" title="${esc(warn || (st.t ? st.t.e.text : ""))}"><span class="dl">${esc(LINK_WORD[l.kind])}:</span><b>${esc(name)}</b>${warn && st.st !== "missing" ? `<span class="dl2">${esc(warn)}</span>` : ""}</button>`;
     }
     if (t.dim === "link" && t.val.startsWith("refer-")) {
       const r = refTarget(t.val.slice(6));
@@ -7462,7 +7496,7 @@ function prefixField(prefix, inp) {
   w.append(sp, inp);
   return w;
 }
-const FACET_HINT = "Lowercase letters, digits and underscore; no spaces, no hyphen.";
+const FACET_HINT = "Lowercase letters, digits and underscore; no spaces, no hyphen. \u201Cnone\u201D stands for no facet.";
 const TOPIC_HINT = "Lowercase words joined by hyphens; no spaces.";
 
 // Fill a popover with the values for one dimension. setVal(v) applies, remove() deletes (may be null).
@@ -7519,7 +7553,7 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
     // The field for a new value comes first, so it is visible without scrolling.
     const re = dim === "facet" ? RE_FACET : RE_TOPIC;
     let row = null;
-    inputRow(pop, "text", "", "new value", v => re.test(v.toLowerCase()), v => {
+    inputRow(pop, "text", "", "new value", v => dim === "facet" ? validFacetName(v.toLowerCase()) : re.test(v.toLowerCase()), v => {
       v = v.toLowerCase();
       if (!isNewValue(dim, v)) { pick(v); return; }
       askDefinition(row, dim, v, ref ? lineRef(ref).j : "", j => pick(v, dim === "facet" ? j : undefined));
@@ -7551,8 +7585,13 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
     const v2 = dim === "focus" && withJ(ref ? lineRef(ref).j : CUR, () => (S.keys || {}).v) === KEY_V2;
     for (const v of VOCAB[dim]) if (!(v2 && v === "off")) opt(pop, v, () => pick(v), v === cur ? "cur" : "");
   } else if (dim === "link") {
-    // Choose the entry this one refers to, from the open entries of all journals.
+    // Choose the kind of link, then the entry, from the open entries of all journals.
     const self = ref ? (entryAt(ref) || {}).id : "";
+    let kind = cur ? cur.split("-")[0] : "with";
+    const kinds = document.createElement("div"); kinds.className = "jtabs lkinds";
+    kinds.innerHTML = [["with", "Belongs with"], ["to", "Leads to"], ["from", "Comes from"], ["refer", "Refers to"]].map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${k === kind}">${l}</button>`).join("");
+    kinds.addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; ev.stopPropagation(); kind = b.dataset.k; kinds.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); show(); });
+    if (!cur || !cur.startsWith("refer-")) pop.appendChild(kinds); else kind = "refer";
     const box = document.createElement("div"); box.className = "row";
     box.innerHTML = `<input placeholder="search entries" autocomplete="off" autocapitalize="none">`;
     pop.appendChild(box);
@@ -7564,7 +7603,7 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
       const q = box.firstChild.value.trim().toLowerCase();
       list.innerHTML = "";
       const hits = all.filter(x => !q || x.e.text.toLowerCase().includes(q)).slice(0, 20);
-      for (const x of hits) opt(list, x.e.text + " · " + fmtDate(shownDate(x.e, t0)) + (x.j ? " · " + journalName(x.j) : ""), () => pick("refer-" + x.e.id), "refer-" + x.e.id === cur ? "cur" : "");
+      for (const x of hits) opt(list, x.e.text + " · " + fmtDate(shownDate(x.e, t0)) + (x.j ? " · " + journalName(x.j) : ""), () => pick(kind + "-" + x.e.id), kind + "-" + x.e.id === cur ? "cur" : "");
       if (!hits.length) { const n = document.createElement("div"); n.className = "hint"; n.style.padding = "8px 12px"; n.textContent = "No matching entry."; list.appendChild(n); }
     };
     box.firstChild.addEventListener("input", show);
@@ -7587,8 +7626,10 @@ function onChipClick(btn) {
     const j = lineRef(idx).j;
     openPop(btn, pop => {
       for (const t of removableTags(e)) {
-        const label = t.dim === "link" && t.val.startsWith("refer-") ? "reference: " + ((refTarget(t.val.slice(6)) || {}).e?.text || t.val.slice(6)) : t.dim + ": " + (t.val || "") + (t.ov ? " (only you)" : "");
+        const lk = t.dim === "link" ? { kind: t.val.split("-")[0], id: t.val.slice(t.val.indexOf("-") + 1) } : null;
+        const label = lk ? (lk.kind === "refer" ? "reference" : LINK_WORD[lk.kind]) + ": " + ((entryById(lk.id) || {}).e?.text || "not found") : t.dim + ": " + (t.val || "") + (t.ov ? " (only you)" : "");
         opt(pop, label, () => {
+          if (lk && lk.kind !== "refer") { unlinkEntries(idx, lk.kind, lk.id); closePop(); return; }
           if (t.ov) removeOverlayTag(j, e.id, t.dim, t.val);
           else updateLine(idx, x => { const i = x.tags.findIndex(u => u.dim === t.dim && u.val === t.val); if (i >= 0) x.tags.splice(i, 1); });
           closePop();
@@ -7609,7 +7650,7 @@ function onChipClick(btn) {
       // a second date makes a span, up to three facets and three topics.
       const dims = ADDABLE.filter(d => !has(e, d) || (d === "date" && nDates === 1) || (TAG_MAX[d] && d !== "date" && count(d) < TAG_MAX[d]));
       if (!dims.length) { const n = document.createElement("div"); n.className = "hint"; n.style.padding = "8px 12px"; n.textContent = "All tag types are set."; pop.appendChild(n); }
-      const dimLabel = d => d === "date" && nDates === 1 ? (has(e, "recurring") ? "date (end of series or of each occurrence)" : "date (end of span)") : (d === "facet" || d === "topic") && count(d) ? "another " + d : d === "link" ? "reference to an entry" : d;
+      const dimLabel = d => d === "date" && nDates === 1 ? (has(e, "recurring") ? "date (end of series or of each occurrence)" : "date (end of span)") : (d === "facet" || d === "topic") && count(d) ? "another " + d : d === "link" ? "link to an entry" : d;
       for (const d of dims) opt(pop, dimLabel(d), () => {
         if (pop.classList.contains("sheet")) {
           // Phones: same height, a way back to the kinds of tags.
@@ -7623,6 +7664,8 @@ function onChipClick(btn) {
         (pop.querySelector(".head .ttl > span") || pop.firstChild.firstChild).textContent = dimLabel(d);
         if ((d === "facet" || d === "topic") && viaOv) {
           valueMenu(pop, d, "", v => { if (!e.tags.some(t => t.dim === d && t.val === v)) addOverlayTag(j, e.id, d, v); }, null, idx);
+        } else if (d === "link") {
+          valueMenu(pop, "link", "", v => { const i = v.indexOf("-"); linkEntries(idx, v.slice(0, i), v.slice(i + 1)); }, null, idx);
         } else valueMenu(pop, d, "", (v, tj) => { updateLine(idx, x => {
           const n = x.tags.filter(t => t.dim === d).length;
           if (d === "date" && n === 1) {
@@ -7649,6 +7692,16 @@ function onChipClick(btn) {
     openPop(btn, pop => valueMenu(pop, d, v0,
       v => { removeOverlayTag(j, e.id, d, v0); addOverlayTag(j, e.id, d, v); },
       () => removeOverlayTag(j, e.id, d, v0), idx), d + " · only you");
+    return;
+  }
+  if (btn.dataset.lnk !== undefined) {
+    const ti = Number(btn.dataset.ti), tag = e.tags[ti];
+    const l = { kind: tag.val.split("-")[0], id: tag.val.slice(tag.val.indexOf("-") + 1) }, st = linkState(e, l);
+    openPop(btn, pop => {
+      if (st.t) opt(pop, "Go to the entry", () => { closePop(); goToEntry(l.id); });
+      if (st.st === "one-sided") opt(pop, "Add the other side", () => { closePop(); changeLines("Link completed: " + e.text, [{ ref: st.t.ref, fn: x => addLinkTag(x, LINK_COUNTER[l.kind] + "-" + e.id) }]); });
+      sep(pop); opt(pop, "Remove the link", () => { closePop(); unlinkEntries(idx, l.kind, l.id); }, "danger");
+    }, LINK_WORD[l.kind] + (st.st === "one-sided" ? " · linked from one side only" : st.st === "external" ? " · external, not confirmed" : st.st === "missing" ? " · not found" : ""));
     return;
   }
   if (btn.dataset.ref !== undefined) {
@@ -8472,7 +8525,7 @@ function newFacetField(row) {
   const inp = row.querySelector("input");
   const ok = () => {
     const f = inp.value.trim().toLowerCase();
-    if (!RE_FACET.test(f)) {
+    if (!validFacetName(f)) {
       let h = row.nextElementSibling;
       if (!h || !h.classList.contains("hint")) { h = document.createElement("div"); h.className = "hint"; h.style.gridColumn = "1 / -1"; row.after(h); }
       h.textContent = FACET_HINT;
@@ -8882,6 +8935,103 @@ function goToEntry(id) {
   const el = [...document.querySelectorAll("#agenda .item")].find(x => x.dataset.key === key);
   if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
   else { addNotice("Original: " + t.e.text + " · " + fmtDate(shownDate(t.e, today())) + (t.j ? " · " + journalName(t.j) : "") + " (not in the current view)"); render(); }
+}
+
+// Links (#link-with/to/from/both-<id>, architecture 4.10c) stand on both entries. The
+// client writes both sides in one step and takes both away in one step; a link that only
+// one side names is shown as an error at the entry and never repaired silently.
+let linkIndex = null; // #id -> { e, j, ref } over every journal, closed entries included
+function entryById(id) {
+  if (!linkIndex) {
+    linkIndex = new Map();
+    for (const j of journals()) withJ(j, () => S.wc.split("\n").forEach((l, i) => { const e = parse(l); if (e && e.id) linkIndex.set(e.id, { e, j, ref: j + "|" + i }); }));
+  }
+  return linkIndex.get(id) || null;
+}
+const LINK_WORD = { with: "with", to: "leads to", from: "comes from", both: "both ways", refer: "ref" };
+// The state of one link of entry e: ok, one-sided (an error the user can resolve),
+// external (the other side lies in a journal this user may only read) or missing.
+function linkState(e, l) {
+  const t = entryById(l.id);
+  if (!t) return { st: "missing" };
+  if (l.kind === "refer") return { st: "ok", t };
+  const back = LINK_COUNTER[l.kind] + "-" + e.id;
+  if (t.e.tags.some(x => x.dim === "link" && x.val === back)) return { st: "ok", t };
+  return { st: readOnly(t.j) ? "external" : "one-sided", t };
+}
+// Changes several lines, possibly of several journals, as one step: one checkpoint, one
+// redraw, one sync.
+function changeLines(label, changes) {
+  checkpoint(label);
+  for (const { ref, fn } of changes) {
+    const { j, idx } = lineRef(ref);
+    withJ(j, () => {
+      const lines = S.wc.split("\n"), e = parse(lines[idx] || "");
+      if (!e) return;
+      fn(e);
+      e.tags.sort((x, y) => (DIM_RANK[x.dim] ?? 99) - (DIM_RANK[y.dim] ?? 99));
+      lines[idx] = toLine(e);
+      S.wc = lines.join("\n");
+    });
+  }
+  linkIndex = null; refIndex = null;
+  render();
+  scheduleSync();
+}
+const addLinkTag = (x, val) => { if (!x.tags.some(t => t.dim === "link" && t.val === val)) x.tags.push({ dim: "link", val }); };
+const dropLinkTag = (x, val) => { x.tags = x.tags.filter(t => !(t.dim === "link" && t.val === val)); };
+// Links entry `ref` to entry `id`: this side always, the other side where the user may
+// write (in a journal of version 4 a change to a foreign entry by an ally with contribute
+// goes as a proposal).
+function linkEntries(ref, kind, id) {
+  const e = entryAt(ref); if (!e || e.id === id) return;
+  // An entry not yet synced gets its #id now, so that the other side can name it.
+  if (!e.id) { e.id = e.rev = snow(); withJ(lineRef(ref).j, () => { const ls = S.wc.split("\n"); ls[lineRef(ref).idx] = toLine(e); S.wc = ls.join("\n"); }); }
+  const t = entryById(id), changes = [{ ref, fn: x => addLinkTag(x, kind + "-" + id) }];
+  if (kind !== "refer" && t && !readOnly(t.j)) changes.push({ ref: t.ref, fn: x => addLinkTag(x, LINK_COUNTER[kind] + "-" + e.id) });
+  changeLines("Linked: " + e.text, changes);
+}
+// Takes a link away on both sides.
+function unlinkEntries(ref, kind, id) {
+  const e = entryAt(ref); if (!e) return;
+  const t = entryById(id), changes = [{ ref, fn: x => dropLinkTag(x, kind + "-" + id) }];
+  if (kind !== "refer" && t && !readOnly(t.j)) changes.push({ ref: t.ref, fn: x => dropLinkTag(x, LINK_COUNTER[kind] + "-" + e.id) });
+  changeLines("Link removed: " + e.text, changes);
+}
+// The two-sided links of an entry whose other side exists.
+const liveLinks = e => linksOf(e).filter(l => l.kind !== "refer" && entryById(l.id));
+// An entry with links is closed or deleted: its links go on both sides; with Bridge, each
+// entry before it is linked to each entry after it (with: each with each). Nothing is left
+// half. Asked once per entry; Esc keeps the links as they are.
+function askBridge(ref, e) {
+  const ls = liveLinks(e); if (!ls.length) return;
+  const before = ls.filter(l => l.kind === "from").map(l => l.id), after = ls.filter(l => l.kind === "to").map(l => l.id), peers = ls.filter(l => l.kind === "with" || l.kind === "both").map(l => l.id);
+  const canBridge = (before.length && after.length) || peers.length > 1;
+  const d = $("dlgBridge");
+  $("brText").textContent = "\u201C" + e.text + "\u201D is linked to " + ls.length + (ls.length === 1 ? " entry" : " entries") + ".";
+  $("brBridge").classList.toggle("hidden", !canBridge);
+  const go = bridge => {
+    d.close();
+    const me = e.id, changes = [];
+    const cur = entryAt(ref);
+    if (cur && cur.id === me) changes.push({ ref, fn: x => { x.tags = x.tags.filter(t => !(t.dim === "link" && t.val.split("-")[0] !== "refer")); } });
+    for (const l of ls) { const t = entryById(l.id); if (t && !readOnly(t.j)) changes.push({ ref: t.ref, fn: x => dropLinkTag(x, LINK_COUNTER[l.kind] + "-" + me) }); }
+    if (bridge) {
+      const pairs = [];
+      for (const a of before) for (const b of after) if (a !== b) pairs.push([a, "to", b]);
+      for (let i = 0; i < peers.length; i++) for (let k = i + 1; k < peers.length; k++) pairs.push([peers[i], "with", peers[k]]);
+      for (const [a, kind, b] of pairs) {
+        const ta = entryById(a), tb = entryById(b);
+        if (ta && !readOnly(ta.j)) changes.push({ ref: ta.ref, fn: x => addLinkTag(x, kind + "-" + b) });
+        if (tb && !readOnly(tb.j)) changes.push({ ref: tb.ref, fn: x => addLinkTag(x, LINK_COUNTER[kind] + "-" + a) });
+      }
+    }
+    changeLines((bridge ? "Bridged: " : "Split: ") + e.text, changes);
+  };
+  $("brBridge").onclick = () => go(true);
+  $("brSplit").onclick = () => go(false);
+  $("brKeep").onclick = () => d.close();
+  d.showModal();
 }
 
 // After a date or repetition is added: how a recurring entry with two dates is read.
@@ -9536,7 +9686,7 @@ $("jMig").onclick = () => openMigrate(jEditing);
 // A facet added explicitly (contract 30): its Tag definition in this journal.
 function jAddFacet() {
   const v = $("jNewFacet").value.trim().toLowerCase().replace(/^#?facet-/, "");
-  if (!RE_FACET.test(v)) { $("jFacetMsg").textContent = FACET_HINT; return; }
+  if (!validFacetName(v)) { $("jFacetMsg").textContent = FACET_HINT; return; }
   const j = jEditing;
   const exists = withJ(j, () => parseLines(S.wc).some(e => !has(e, "done") && e.tags.some(t => t.dim === "facet" && t.val === v)));
   if (exists) { $("jFacetMsg").textContent = "#facet-" + v + " exists in this journal already."; return; }
@@ -11896,7 +12046,7 @@ function applyExamples(st, users, choice) {
     const [dim, v] = k.split(":");
     if (EX.newVals[dim] && EX.newVals[dim].includes(v)) writeDefinition("", dim, v);
   }
-  facetJournalsCache = null; facetColorCache = null; refIndex = null;
+  facetJournalsCache = null; facetColorCache = null; refIndex = null; linkIndex = null;
   log("examples deleted (" + st.examples.length + " examples, " + users.length + " entries with example tags)");
   renderExRow(); sync();
 }
@@ -12376,7 +12526,7 @@ $("impFacetAll").addEventListener("click", ev => {
   const row = $("impNewFacet"), inp = row.querySelector("input");
   const ok = () => {
     const f = inp.value.trim().toLowerCase();
-    if (!RE_FACET.test(f)) { $("impNewFacetHint").textContent = FACET_HINT; $("impNewFacetHint").classList.remove("hidden"); inp.focus(); return; }
+    if (!validFacetName(f)) { $("impNewFacetHint").textContent = FACET_HINT; $("impNewFacetHint").classList.remove("hidden"); inp.focus(); return; }
     $("impNewFacetHint").classList.add("hidden");
     const done = dj => { inp.value = ""; facetJournalsCache = null; const jc = row.parentNode.querySelector(".jchoice"); if (jc) jc.remove(); const cs = facetChoices().filter(c => c.f === f); impAll = (cs.find(c => c.j === (dj ?? "")) || cs[0] || { k: f }).k; renderImpFacets(); };
     if (!isNewValue("facet", f)) { done(); return; }

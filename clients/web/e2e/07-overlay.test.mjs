@@ -15,7 +15,7 @@ export default async function ({ b }) {
   // + on Johann's entry: another facet -> family (overlay)
   await p.evaluate(() => [...document.querySelectorAll("#agenda .item")].find(x => x.textContent.includes("Musik SA")).querySelector(".chip.plus").click()); await sleep(300);
   const opts = await p.$$eval("#pop .opt", os => os.map(o => o.textContent));
-  check(opts.includes("another facet") && opts.includes("another topic") && opts.includes("reference to an entry"), "+ offers another facet, another topic, reference: " + opts.join(","));
+  check(opts.includes("another facet") && opts.includes("another topic") && opts.includes("link to an entry"), "+ offers another facet, another topic, link: " + opts.join(","));
   await p.evaluate(() => [...document.querySelectorAll("#pop .opt")].find(o => o.textContent === "another facet").click()); await sleep(200);
   await p.evaluate(() => [...document.querySelectorAll("#pop .opt")].find(o => o.textContent.startsWith("family")).click()); await sleep(600);
   const jline = await p.evaluate(j => withJ(j, () => S.wc.split("\n").find(l => l.startsWith("Musik SA"))), jj);
@@ -32,7 +32,8 @@ export default async function ({ b }) {
   await p.evaluate(() => { S.wc += "\nNoten heraussuchen #facet-family #date-2026-11-18"; render(); }); await sleep(300);
   await p.evaluate(() => sync()); await sleep(1500);
   await p.evaluate(() => [...document.querySelectorAll("#agenda .item")].find(x => x.textContent.includes("Noten heraussuchen")).querySelector(".chip.plus").click()); await sleep(300);
-  await p.evaluate(() => [...document.querySelectorAll("#pop .opt")].find(o => o.textContent === "reference to an entry").click()); await sleep(200);
+  await p.evaluate(() => [...document.querySelectorAll("#pop .opt")].find(o => o.textContent === "link to an entry").click()); await sleep(200);
+  await p.evaluate(() => [...document.querySelectorAll("#pop .lkinds button")].find(b => b.textContent === "Refers to").click()); await sleep(100);
   await p.type("#pop .row input", "Musik"); await sleep(200);
   await p.evaluate(() => [...document.querySelectorAll("#pop .opt")].find(o => o.textContent.startsWith("Musik SA")).click()); await sleep(600);
   const refline = await p.evaluate(() => S.wc.split("\n").find(l => l.startsWith("Noten heraussuchen")));

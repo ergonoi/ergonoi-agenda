@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","done","archive","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","set","done","archive","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -212,8 +212,11 @@ function checkTag(dim, v) {
     case "action": return ["required", "now", "waiting", "idle"].includes(v);
     case "review": return v === "needed";
     case "source": return ["human", "bot", "mixed"].includes(v);
-    // The kinds of link (architecture 4.10b); so far only refer, one-sided by definition.
-    case "link": return /^refer-\d{19}$/.test(v);
+    // The kinds of link (architecture 4.10c): with, to, from and both stand on both entries,
+    // refer only on the one that refers (4.10b).
+    case "link": return /^(with|to|from|both|refer)-\d{19}$/.test(v);
+    // Membership in a set: the #id of its Set: line (architecture 4.10d).
+    case "set": return /^\d{19}$/.test(v);
     // "open" marks a proposal of an ally with contribute that awaits its decision.
     case "decision": return ["open", "accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
@@ -239,7 +242,13 @@ function checkTag(dim, v) {
 
 // Tags allowed more than once (architecture 3.3): two dates make a span; up to three
 // facets, of which the first owns the entry (journal and colour).
-const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60 };
+const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60, link: 500, set: 100 };
+// Links (architecture 4.10c): the kind the other entry carries for the same link; refer has none.
+const LINK_COUNTER = { with: "with", to: "from", from: "to", both: "both" };
+const linksOf = e => e.tags.filter(t => t.dim === "link").map(t => { const i = t.val.indexOf("-"); return { kind: t.val.slice(0, i), id: t.val.slice(i + 1) }; });
+// "none" is the facet of an entry without one (plan 003): written or not, it means no facet,
+// and nobody declares a facet of that name.
+const validFacetName = v => RE_FACET.test(v) && v !== "none";
 const facetsOf = e => e.tags.filter(t => t.dim === "facet").map(t => t.val);
 
 function validate(e) {
@@ -247,7 +256,8 @@ function validate(e) {
   for (const t of e.tags) {
     const limit = TAG_MAX[t.dim] || 1;
     const k = t.dim + "-" + t.val;
-    if ((t.dim === "facet" || t.dim === "topic") && seen.has(k)) continue; // the same value twice counts once
+    if ((t.dim === "facet" || t.dim === "topic" || t.dim === "link" || t.dim === "set") && seen.has(k)) continue; // the same value twice counts once
+    if (t.dim === "facet" && t.val === "none") continue; // the same as no facet
     seen.add(k);
     if (!checkTag(t.dim, t.val) || (count[t.dim] || 0) >= limit) { bad.push(t.dim + (t.val ? "-" + t.val : "")); continue; }
     count[t.dim] = (count[t.dim] || 0) + 1;
@@ -1675,7 +1685,7 @@ async function placeOf(W, f) {
 export {
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
-  isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
+  isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, validFacetName, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
   TE, TD, b64, unb64, hex, PHRASE_WORDS, PAD, MAX_LINE, NONCE, GCM_TAG, LINE_TEXT_MAX, lineFits,
   normPhrase, phraseProblem, newPhrase, memberId,
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,

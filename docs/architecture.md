@@ -189,6 +189,8 @@ The version of the app and of the service binary is the content of `VERSION` (0.
 
 Life area the item serves. Assignment by whom the item serves, not by surface similarity. Values are the user's own (3.4); typical are one facet per occupation or organisation, one for family, one for personal matters.
 
+- `#facet-none` means the same as no facet: an entry that carries it is read as an entry without a facet, and the agenda writes it nowhere. `none` is reserved; nobody can declare a facet of that name. A map writes it where a node gets no other facet.
+
 ### 4.2 `#date-YYYY-MM-DD`
 
 Appearance date: the day from which the item surfaces in the agenda. Not the creation date (that is encoded in the ID).
@@ -320,9 +322,24 @@ Set only when the input is genuinely ambiguous (recognition error that cannot be
 
 ### 4.10b `#link-refer-<snowflake>` — reference to another entry
 
-The `#id` of another entry this one refers to: a preparation or reserved time to the appointment it belongs to, a comment or a proposed change to its entry (8.12). The referred entry may be in any journal the user holds. Clients show the start of its text on the chip and offer to go to it; if it is closed, deleted or not shared with the user, the chip says "not found". At most one per entry.
+The `#id` of another entry this one refers to: a preparation or reserved time to the appointment it belongs to, a comment or a proposed change to its entry (8.12). The referred entry may be in any journal the user holds. Clients show the start of its text on the chip and offer to go to it; if it is closed, deleted or not shared with the user, the chip says "not found".
 
-`link` names a relation between entries, not an instruction; its first part is the kind. `refer` is one-sided by definition: a guest comments and a bot proposes on entries they cannot change. Further kinds (`with`, `to`, `from`, named on both sides) are planned, not built. Until 0.9.59 the tag was `#ref-<snowflake>`; journals of version 2 keep that form, journals of version 3 hold only `#link-refer` (8.11h).
+`link` names a relation between entries, not an instruction; its first part is the kind. `refer` is one-sided by definition: a guest comments and a bot proposes on entries they cannot change. The kinds named on both sides follow in 4.10e. Until 0.9.59 the tag was `#ref-<snowflake>`; journals of version 2 keep that form, journals of version 3 hold only `#link-refer` (8.11h).
+
+### 4.10e `#link-with|to|from|both-<snowflake>` — links between entries
+
+```
+#link-with-<id>     undirected: the two entries belong together
+#link-to-<id>       directed: this entry leads to the other
+#link-from-<id>     directed: the other entry leads to this one
+#link-both-<id>     directed both ways (a map draws arrows at both ends)
+```
+
+- `<id>` is the other entry's `#id`; it stays across revisions and moves between journals (8.11d). An entry may carry any number of links of every kind.
+- **Both sides.** A link stands on both entries: A `#link-to-B` and B `#link-from-A`; `with` and `both` on both entries alike. The client writes both sides in one step and takes both away in one step. Where the other entry lies in a journal the user may only read, only this side is written and the link shows as *external, not confirmed*; for an ally with *contribute* the other side on a foreign entry goes as a proposal (8.12). Without access the other entry shows as *not found*.
+- **One side only is an error.** A link that only one entry names (another client, a change by hand) is kept and shown at the entry as *linked from one side only*, with *Add the other side* and *Remove the link*. Clients never repair it silently.
+- **Closing an entry with links** asks what becomes of them: *Bridge* links each entry before it (`from`) to each entry after it (`to`), and the entries it belongs with (`with`, `both`) to each other; *Split* ends the links. Either way the closed entry and its neighbours keep no half of a link. *Keep the links* leaves everything as it is.
+- The agenda offers *Belongs with*, *Leads to*, *Comes from* and *Refers to*; it reads, shows and keeps `#link-both`. Edge attributes of a map (`#edge-…`) are not part of the agenda.
 
 ### 4.10c `#decision-<verdict>` — outcome of a proposal
 
