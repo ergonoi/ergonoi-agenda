@@ -1981,6 +1981,16 @@ async function decryptFileV4(text) {
 //   (rule 3); told to its author and to the owner;
 // - concurrent revisions: one counts by rank (rule 6); the author of a version that does not
 //   count is told; the entry shows both to everybody who may write (concurrentHtml).
+// True the first time a cause is named in the current journal (kept with the causes of
+// revisionNoticesV4).
+function toldOnce(cause) {
+  let told;
+  try { told = JSON.parse(LS.getItem(K("told010")) || "[]"); } catch { told = []; }
+  if (told.includes(cause)) return false;
+  told.push(cause);
+  try { LS.setItem(K("told010"), JSON.stringify(told.slice(-500))); } catch {}
+  return true;
+}
 function revisionNoticesV4(j, r, k) {
   let told;
   try { told = new Set(JSON.parse(LS.getItem(K("told010")) || "[]")); } catch { told = new Set(); }
@@ -2992,6 +3002,11 @@ async function compactV4Now(force) {
     write: async (text, id) => encryptLine(text + " #id-" + id + " #rev-" + snow()),
   });
   S.lastCompact = t0;
+  for (const x of out.retained) {
+    const m = "The done entry \u201C" + x.text + "\u201D in the journal " + journalName(CUR) + " says it was closed on " + x.done + ", but was closed on " + x.closedOn + " by the order of changes; the clock of the device that closed it was " + (x.kept ? "behind" : "ahead") + ". It is " + (x.kept ? "kept" : "removed") + " by the later date.";
+    log(jl(CUR) + ": retention: " + m);
+    if (toldOnce("r" + x.id)) addNotice(m, "ret:" + x.id);
+  }
   if (!out.dropped && !out.restocked) return false;
   if (!(await serverBackend.replace(out.stored, cur.etag))) return false; // changed meanwhile: next sync
   log(jl(CUR) + ": compacted (version 4) " + stored.length + " → " + out.stored.length + " lines, " + out.dropped + " dropped" + (out.restocked ? ", stock of " + out.restocked + " removal(s) confirmed anew" : ""));

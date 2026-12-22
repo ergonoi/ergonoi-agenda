@@ -1620,7 +1620,7 @@ async function placeOfR(R, f) {
 // than its author changed it. An ally leaves the lines of earlier epochs unchanged; the owner
 // may shorten them and confirms each stock with a new revision of Member removed:.
 async function compactV4(r, opt) {
-  const keep = new Set(r.lines);
+  const keep = new Set(r.lines), retained = [];
   const byId = new Map();
   for (const L of r.lines) if (L.kind === "journal" && L.valid && L.entry && L.entry.id) { if (!byId.has(L.entry.id)) byId.set(L.entry.id, []); byId.get(L.entry.id).push(L); }
   const mayTouch = L => opt.owner || L.keyEpoch === opt.epoch;
@@ -1634,7 +1634,14 @@ async function compactV4(r, opt) {
     for (const alt of x.alternatives || []) for (const L of revs) if (L.entry.rev === alt.rev) stay.add(L);
     if (x.changedBy) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
     const e = x.entry, decided = has(e, "decision") && ["accepted", "rejected"].includes(get(e, "decision")) && has(e, "done");
-    const stale = has(e, "done") && !isArchived(e) && get(e, "done") < (has(e, "moved") ? opt.movedCut : opt.cutoff) && !x.changedBy;
+    // Retention counts from the valid rev of the revision that closed the entry, not from the
+    // #done date written into it (plan 010, rule 7): a device whose clock runs behind writes
+    // that date too far back. Where the two lead to different results, the compacting member
+    // is told.
+    const cut = has(e, "moved") ? opt.movedCut : opt.cutoff;
+    const closedOn = x.validRev ? snowTime(x.validRev).toISOString().slice(0, 10) : get(e, "done");
+    const stale = has(e, "done") && !isArchived(e) && closedOn < cut && !x.changedBy;
+    if (has(e, "done") && !isArchived(e) && !x.changedBy && (get(e, "done") < cut) !== stale) retained.push({ id, text: e.text, done: get(e, "done"), closedOn, kept: !stale });
     // Lines that make up the chain of owners, members and deputies stay all: the
     // reader replays them in order, and an older Deputy: line can be what made a claim valid.
     for (const L of revs) if (mayTouch(L) && !isGovLine(L.line) && (decided || stale || !stay.has(L))) keep.delete(L);
@@ -1656,7 +1663,7 @@ async function compactV4(r, opt) {
       added.push(line);
     }
   }
-  return { stored: out.map(L => L.stored).concat(added), dropped: r.lines.length - out.length, restocked: added.length };
+  return { stored: out.map(L => L.stored).concat(added), dropped: r.lines.length - out.length, restocked: added.length, retained };
 }
 // The place of an epoch the owner opens: its write token, read token and account.
 const placeW = (P, epoch) => hmac256(P, lab(KEY_V4).pre + "place" + epoch);
