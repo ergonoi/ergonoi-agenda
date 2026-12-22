@@ -1,6 +1,6 @@
 // Links between entries: written on both entries in one step, taken away on both; a link
 // one side names alone is shown as an error with "Add the other side"; closing an entry with
-// links asks Bridge or Split and leaves nothing half. Facet none means no facet.
+// links asks Bridge or Split and leaves nothing half. Facet none can be chosen.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 
 export default async function ({ svc, b }) {
@@ -58,8 +58,8 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 2; i++) { await A.evaluate(() => withJAsync("", async () => { S.etag = ""; await syncOne(); })); await settled(A); }
   check(JSON.stringify(await tagsOf(3)) === JSON.stringify(["from-" + id(1)]), "after a sync the links are there");
 
-  // Facet none.
+  // Facet none: a facet like any other, chosen on purpose, shown grey.
   const fn = await A.evaluate(() => { const e = parse("Something #facet-none"); validate(e); return { facets: facetsOf(e), review: has(e, "review"), name: validFacetName("none") }; });
-  check(fn.facets.length === 0 && fn.review && !fn.name, "#facet-none means no facet and cannot be declared " + JSON.stringify(fn));
+  check(fn.facets.join() === "none" && !fn.review && fn.name, "#facet-none can be chosen and declared " + JSON.stringify(fn));
   await A.close();
 }

@@ -191,7 +191,7 @@ The version of the app and of the service binary is the content of `VERSION` (0.
 
 Life area the item serves. Assignment by whom the item serves, not by surface similarity. Values are the user's own (3.4); typical are one facet per occupation or organisation, one for family, one for personal matters.
 
-- `#facet-none` means the same as no facet: an entry that carries it is read as an entry without a facet, and the agenda writes it nowhere. `none` is reserved; nobody can declare a facet of that name. A map writes it where a node gets no other facet.
+- `#facet-none`: the entry belongs to no life area, as an entry without a facet. Unlike a missing facet it is chosen on purpose, so the entry needs no review; it can be chosen and declared like any facet and is shown grey (Mist) unless given a colour. A map writes it where a node gets no other facet.
 
 ### 4.2 `#date-YYYY-MM-DD`
 

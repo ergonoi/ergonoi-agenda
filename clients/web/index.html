@@ -1795,6 +1795,9 @@ const has = (e, dim) => e.tags.some(t => t.dim === dim) || (dim === "done" && is
 
 const contentKey = e => [e.text, ...(e.note ? ["{{" + encodeNote(e.note) + "}}"] : []), ...e.tags.map(t => "#" + t.dim + (t.val ? "-" + t.val : ""))].join(" ");
 
+// The content of an entry as a change is judged: without #base and #seq, which a journal of
+// version 4 adds when it stores a line (architecture 4.12) and which no user changes.
+const changeKey = e => contentKey({ ...e, tags: e.tags.filter(t => t.dim !== "base" && t.dim !== "seq") });
 const toLine = e => contentKey(e) + (e.id ? " #id-" + e.id : "") + (e.rev ? " #rev-" + e.rev : "");
 
 // The entry a line refers to (#link-refer-<id>, formerly #ref-<id>), or "".
@@ -1933,9 +1936,9 @@ const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60, link: 500, set: 100 };
 // Links (architecture 4.10c): the kind the other entry carries for the same link; refer has none.
 const LINK_COUNTER = { with: "with", to: "from", from: "to", both: "both" };
 const linksOf = e => e.tags.filter(t => t.dim === "link").map(t => { const i = t.val.indexOf("-"); return { kind: t.val.slice(0, i), id: t.val.slice(i + 1) }; });
-// "none" is the facet of an entry without one (plan 003): written or not, it means no facet,
-// and nobody declares a facet of that name.
-const validFacetName = v => RE_FACET.test(v) && v !== "none";
+// "none" (plan 003) is the facet of an entry that belongs to no life area. It can be chosen
+// and declared like any facet; it is shown grey, as an entry without a facet.
+const validFacetName = v => RE_FACET.test(v);
 const facetsOf = e => e.tags.filter(t => t.dim === "facet").map(t => t.val);
 
 function validate(e) {
@@ -1944,7 +1947,6 @@ function validate(e) {
     const limit = TAG_MAX[t.dim] || 1;
     const k = t.dim + "-" + t.val;
     if ((t.dim === "facet" || t.dim === "topic" || t.dim === "link" || t.dim === "set") && seen.has(k)) continue; // the same value twice counts once
-    if (t.dim === "facet" && t.val === "none") continue; // the same as no facet
     seen.add(k);
     if (!checkTag(t.dim, t.val) || (count[t.dim] || 0) >= limit) { bad.push(t.dim + (t.val ? "-" + t.val : "")); continue; }
     count[t.dim] = (count[t.dim] || 0) + 1;
@@ -3533,8 +3535,8 @@ window.addEventListener("unhandledrejection", ev => log("unhandled rejection: " 
 // and outbox are updated.
 function derive(assign) {
   const known = new Map();
-  for (const e of parseLines(S.snap)) known.set(e.id + "/" + e.rev, contentKey(e));
-  for (const l of S.outbox) { const e = parse(l); if (e && e.id) known.set(e.id + "/" + e.rev, contentKey(e)); }
+  for (const e of parseLines(S.snap)) known.set(e.id + "/" + e.rev, changeKey(e));
+  for (const l of S.outbox) { const e = parse(l); if (e && e.id) known.set(e.id + "/" + e.rev, changeKey(e)); }
 
   // Content of all items already present, to drop duplicate new lines (spec 7.3).
   const present = new Set();
@@ -3558,8 +3560,12 @@ function derive(assign) {
       const base = known.get(e.id + "/" + e.rev);
       // A line of another account, pasted from a plain-text export: dropped (architecture 8.6).
       if (base === undefined && accountBound(rawLine)) continue;
-      if (base === undefined || base !== contentKey(e)) {
-        if (assign) e.rev = snow();
+      if (base === undefined || base !== changeKey(e)) {
+        // The revision this change was made on is the one the line had in the working copy:
+        // the version the user changed, for a second change before sending the first one
+        // (plan 010, rule 2). A line of unknown revision gets the one that counts when it is
+        // sent.
+        if (assign) { const was = e.rev; e.rev = snow(); if (base !== undefined) madeOn(e.id + "/" + e.rev, was); }
         out.push(e);
       }
     }
@@ -3618,22 +3624,13 @@ const isPrivate = text => PRIVATE_RE.test((parse(text) || { text: "" }).text);
 // on (#base, 010) and counts up per device (#seq, 014). S.keys of such a journal:
 // { v: 4, jid, me, epoch, ks: { <epoch>: <K base64> }, enc, w, r, f, rh, acct, d?, sign, box, owner }.
 const v4Last = new Map(); // journal -> Map id -> rev of the revision that counts, from the last read
-// The revision a change was made on is the one that counted when it was derived from the
-// working copy, before the sync fetches: a change made without seeing another stays concurrent
-// with it (plan 010, rule 6), although the fetch before sending already brings the other.
-const baseFrozen = new Map(); // journal -> Map "id/rev" -> rev it was made on ("" for none)
-function freezeBases() {
-  const j = CUR, last = v4Last.get(j) || new Map();
-  if (!baseFrozen.has(j)) baseFrozen.set(j, new Map());
-  const fz = baseFrozen.get(j), live = new Set();
-  for (const l of S.outbox) {
-    const e = parse(l);
-    if (!e || !e.id) continue;
-    const fk = e.id + "/" + e.rev;
-    live.add(fk);
-    if (!fz.has(fk)) fz.set(fk, last.get(e.id) || "");
-  }
-  for (const fk of [...fz.keys()]) if (!live.has(fk)) fz.delete(fk);
+// The revision each change of the outbox was made on (plan 010, rule 2), set by derive.
+const baseFrozen = new Map(); // journal -> Map "id/rev" -> rev it was made on
+function madeOn(key, rev) {
+  if (!baseFrozen.has(CUR)) baseFrozen.set(CUR, new Map());
+  const fz = baseFrozen.get(CUR);
+  fz.set(key, rev);
+  if (fz.size > 2000) fz.delete(fz.keys().next().value);
 }
 async function encryptLineV4(text) {
   const k = S.keys, j = CUR, e = parse(text);
@@ -4516,7 +4513,6 @@ async function syncOne() {
     }
     // Edits made while this sync waits for the network must not be overwritten below.
     const wcAfterDerive = S.wc;
-    if (S.keys.v === 4) freezeBases();
 
     // A journal the owner has deleted must not be created again by sending to it:
     // a shared journal is checked before anything is sent (architecture 8.11a).
@@ -5944,7 +5940,8 @@ function facetColor(k) {
     const colorIn = (f, j) => {
       if (!byJ.has(j)) byJ.set(j, { def: definedColors(j), order: [...jFacetsOf(j).keys()].sort((a, b) => a.localeCompare(b)) });
       const x = byJ.get(j), i = x.order.indexOf(f);
-      return over.get(j + "|" + f) || x.def.get(f) || PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
+      // Facet none is grey, as an entry without a facet, unless the user gave it a colour.
+      return over.get(j + "|" + f) || x.def.get(f) || (f === "none" ? "var(--mist)" : PALETTE[(i < 0 ? 0 : i) % PALETTE.length]);
     };
     for (const k2 of facetKeys()) facetColorCache.set(k2, colorIn(keyName(k2), keyJ(k2)));
   }
@@ -7496,7 +7493,7 @@ function prefixField(prefix, inp) {
   w.append(sp, inp);
   return w;
 }
-const FACET_HINT = "Lowercase letters, digits and underscore; no spaces, no hyphen. \u201Cnone\u201D stands for no facet.";
+const FACET_HINT = "Lowercase letters, digits and underscore; no spaces, no hyphen. \u201Cnone\u201D: no life area, shown grey.";
 const TOPIC_HINT = "Lowercase words joined by hyphens; no spaces.";
 
 // Fill a popover with the values for one dimension. setVal(v) applies, remove() deletes (may be null).

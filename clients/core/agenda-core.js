@@ -108,6 +108,9 @@ const has = (e, dim) => e.tags.some(t => t.dim === dim) || (dim === "done" && is
 
 const contentKey = e => [e.text, ...(e.note ? ["{{" + encodeNote(e.note) + "}}"] : []), ...e.tags.map(t => "#" + t.dim + (t.val ? "-" + t.val : ""))].join(" ");
 
+// The content of an entry as a change is judged: without #base and #seq, which a journal of
+// version 4 adds when it stores a line (architecture 4.12) and which no user changes.
+const changeKey = e => contentKey({ ...e, tags: e.tags.filter(t => t.dim !== "base" && t.dim !== "seq") });
 const toLine = e => contentKey(e) + (e.id ? " #id-" + e.id : "") + (e.rev ? " #rev-" + e.rev : "");
 
 // The entry a line refers to (#link-refer-<id>, formerly #ref-<id>), or "".
@@ -246,9 +249,9 @@ const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60, link: 500, set: 100 };
 // Links (architecture 4.10c): the kind the other entry carries for the same link; refer has none.
 const LINK_COUNTER = { with: "with", to: "from", from: "to", both: "both" };
 const linksOf = e => e.tags.filter(t => t.dim === "link").map(t => { const i = t.val.indexOf("-"); return { kind: t.val.slice(0, i), id: t.val.slice(i + 1) }; });
-// "none" is the facet of an entry without one (plan 003): written or not, it means no facet,
-// and nobody declares a facet of that name.
-const validFacetName = v => RE_FACET.test(v) && v !== "none";
+// "none" (plan 003) is the facet of an entry that belongs to no life area. It can be chosen
+// and declared like any facet; it is shown grey, as an entry without a facet.
+const validFacetName = v => RE_FACET.test(v);
 const facetsOf = e => e.tags.filter(t => t.dim === "facet").map(t => t.val);
 
 function validate(e) {
@@ -257,7 +260,6 @@ function validate(e) {
     const limit = TAG_MAX[t.dim] || 1;
     const k = t.dim + "-" + t.val;
     if ((t.dim === "facet" || t.dim === "topic" || t.dim === "link" || t.dim === "set") && seen.has(k)) continue; // the same value twice counts once
-    if (t.dim === "facet" && t.val === "none") continue; // the same as no facet
     seen.add(k);
     if (!checkTag(t.dim, t.val) || (count[t.dim] || 0) >= limit) { bad.push(t.dim + (t.val ? "-" + t.val : "")); continue; }
     count[t.dim] = (count[t.dim] || 0) + 1;
@@ -1683,7 +1685,7 @@ async function placeOf(W, f) {
 }
 
 export {
-  BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, toLine, addTag, referOf, retag,
+  BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, changeKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
   isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, validFacetName, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
   TE, TD, b64, unb64, hex, PHRASE_WORDS, PAD, MAX_LINE, NONCE, GCM_TAG, LINE_TEXT_MAX, lineFits,

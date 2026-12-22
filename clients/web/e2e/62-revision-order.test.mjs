@@ -53,7 +53,7 @@ export default async function ({ svc, b }) {
   const syncB = async (n = 2) => { for (let i = 0; i < n; i++) { await B.evaluate(j => withJAsync(j, async () => { S.etag = ""; await syncOne(); }), j); await sleep(300); await settled(B); } };
   await syncA(); await syncB();
   const ID = "0390000000000000001";
-  const change = (P, text) => P.evaluate(async ([j, id, text]) => withJAsync(j, async () => { const e = parseLines(S.wc).find(e => e.id === id); S.wc += "\n" + toLine({ ...e, text, rev: snow() }); }), [j, ID, text]);
+  const change = (P, text) => P.evaluate(async ([j, id, text]) => withJAsync(j, async () => { S.wc = S.wc.split("\n").map(l => { const e = parse(l); return e && e.id === id ? toLine({ ...e, text }) : l; }).join("\n"); }), [j, ID, text]);
 
   // Both change the entry without seeing the other's change.
   await change(A, "Plane the boards, both sides");
