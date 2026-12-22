@@ -7128,7 +7128,10 @@ function renderMemoPad(list, flt) {
   if (memoHeld() && find(memoTopKey) && !(memoPick && memoPick.focus)) top = find(memoTopKey);
   // The field being written keeps its text and caret through the redraw.
   const ta0 = $("memoNote");
-  const was = ta0 && document.activeElement === ta0 && memoTopKey === (top ? memoKeyOf(top) : "") ? { v: ta0.value, a: ta0.selectionStart, b: ta0.selectionEnd } : null;
+  const same = ta0 && memoTopKey === (top ? memoKeyOf(top) : "");
+  const was = same && document.activeElement === ta0 ? { v: ta0.value, a: ta0.selectionStart, b: ta0.selectionEnd } : null;
+  // The same memo also keeps where its field was scrolled to, and the height it was given.
+  const view = same ? { top: ta0.scrollTop, h: ta0.style.height } : null;
   memoTopKey = top ? memoKeyOf(top) : "";
   const newBtn = `<button type="button" class="memonew" data-memonew="1" title="New memo" aria-label="New memo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
   let html = "";
@@ -7146,6 +7149,8 @@ function renderMemoPad(list, flt) {
   const ta = $("memoNote");
   if (ta && was) { ta.value = was.v; ta.focus(); ta.setSelectionRange(was.a, was.b); $("memoCount").textContent = ta.value.length + " / " + NOTE_MAX; }
   if (ta && memoPick && memoPick.focus) { memoPick.focus = false; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  // Restored after the caret: setting the caret scrolls the field.
+  if (ta && view) { if (view.h) ta.style.height = view.h; ta.scrollTop = view.top; }
   // Wide screens: the column on the right shows the open memo, its tags and status; its note
   // is written in the field above, not there.
   const topEl = document.querySelector("#agenda .memotop .item");
