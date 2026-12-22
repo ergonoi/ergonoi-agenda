@@ -4094,8 +4094,11 @@ async function keptCut(j, stored, r) {
   if (!k || k.v !== 4 || typeof indexedDB === "undefined") return null;
   const prev = await KEEP.get(await keepAcct(j)).catch(() => null);
   if (!prev || !prev.lines || !prev.lines.length) return { missing: [], raw: [] };
-  const now = new Set(stored.map(l => l.trim()).filter(Boolean)), ids = new Set(r.entries.keys());
-  let missing = prev.lines.filter(x => x.id ? (x.open && !ids.has(x.id)) : !now.has(x.s));
+  // A kept line may leave the file only when a later revision of its entry stands there
+  // (decision 25, 5): an older revision left behind does not count.
+  const now = new Set(stored.map(l => l.trim()).filter(Boolean)), top = new Map();
+  for (const L of r.lines || []) if (L.valid && L.entry && L.entry.id && (!top.has(L.entry.id) || L.entry.rev > top.get(L.entry.id))) top.set(L.entry.id, L.entry.rev);
+  let missing = prev.lines.filter(x => x.id ? (x.open && !(top.has(x.id) && top.get(x.id) >= x.rev)) : !now.has(x.s));
   if (missing.length) {
     const upTo = await vouched(stored, r);
     if (upTo) missing = missing.filter(x => !(x.rev && x.rev < upTo));

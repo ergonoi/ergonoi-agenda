@@ -75,6 +75,14 @@ export default async function ({ svc, b }) {
   check(!(await A.evaluate(j => OUTSIDE_HOLD.has(j), j)), "the owner is not asked: nothing is missing any more");
   check((await notesOf(B)).length === nB0, "the ally is told nothing");
 
+  // 1b. Only the current revision cut off, an older one left: cut off all the same.
+  await A.evaluate(([j, id]) => withJ(j, () => { S.wc = S.wc.split("\n").map(l => { const e = parse(l); return e && e.id === id ? toLine({ ...e, text: "Glue the frame with hide glue" }) : l; }).join("\n"); }), [j, ID]);
+  await sync(A); await sync(B); await sync(B);
+  await A.evaluate(([j, id]) => withJAsync(j, async () => { const cur = await serverBackend.get(""), r = v4Read.get(j); const x = r.entries.get(id); return serverBackend.replace(cur.text.split("\n").map(l => l.trim()).filter(l => l && l !== x.line.trim() && !r.lines.some(L => L.entry && L.entry.id === id && L.entry.rev === x.entry.rev && L.stored.trim() === l)), cur.etag); }), [j, ID]);
+  await sync(B); await sleep(500); await sync(B); await sync(A);
+  check(await A.evaluate(([j, id]) => v4Read.get(j).entries.get(id).entry.text, [j, ID]) === "Glue the frame with hide glue", "an older revision left behind does not hide the cut: the current one is written back");
+  check(!(await A.evaluate(j => OUTSIDE_HOLD.has(j), j)), "the owner is not asked: the ally's device restored it first");
+
   // 2. Cut off again; now the owner's device reads first (the ally's device is offline
   // meanwhile, else it would write the lines back before the owner decides): asked, Yes.
   await B.setOfflineMode(true); await B.evaluate(() => { try { LS.setItem("agenda.logOn", "1"); } catch {} });
