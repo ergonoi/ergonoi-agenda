@@ -536,6 +536,7 @@
   .marks:empty { display:none; }
   .mk.now { color:var(--scarlet); font-weight:600; }
   .mk.review { color:var(--amber); }
+  .mk.late { color:var(--muted); }
   .chips { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0 0 33.333%; }
   .jtag { font-size:12px; font-weight:400; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:1px 6px; margin-left:8px; vertical-align:2px; white-space:nowrap; }
   .chip { position:relative; min-height:var(--bs); padding:0 8px; font-size:14px; white-space:nowrap; color:var(--muted); border:.5px solid var(--line); border-radius:6px; background:transparent; }
@@ -557,6 +558,7 @@
   .item.flash { box-shadow:inset 0 0 0 2px var(--teal); }
   .chip.notebtn { min-width:var(--bs); width:var(--bs); padding:0; display:inline-flex; align-items:center; justify-content:center; background:transparent; border:1px solid var(--teal); color:var(--teal); }
   .chip.local { display:inline-flex; align-items:center; border:0; color:var(--amber); cursor:default; padding:0 4px; }
+  .chip.late { display:inline-flex; align-items:center; border:0; color:var(--muted); cursor:default; padding:0 4px; }
   #agenda, #fpanel { touch-action:pan-y; }
   .swipehint { position:absolute; right:-110px; top:0; bottom:0; width:100px; display:flex; align-items:center; justify-content:flex-start; color:var(--scarlet); font-size:14px; opacity:0; }
   .item.dragging .swipehint { opacity:1; }
@@ -3780,6 +3782,36 @@ const v4Last = new Map(); // journal -> Map id -> rev of the revision that count
 // unsent line gets a current #rev (in the order of the old ones), and the revisions they were
 // made on are carried over where they name another unsent line.
 const SENT = new Map(); // journal -> "id/rev" of lines sent and not yet confirmed
+// Late arrivals (version 4): a revision that this device reads for the first time although
+// it had already read a later one in the journal. It stands where its date puts it, marked
+// "arrived late" until its entry is opened. Kept per journal as "id/rev"; the mark goes when
+// the entry has a newer revision.
+function lateSet(j) { return withJ(j, () => { try { return new Set(JSON.parse(LS.getItem(K("late4")) || "[]")); } catch { return new Set(); } }); }
+function saveLate(j, set) { withJ(j, () => { try { if (set.size) LS.setItem(K("late4"), JSON.stringify([...set].slice(-500))); else LS.removeItem(K("late4")); } catch {} }); }
+function markLate(j, r, known) {
+  const set = lateSet(j), cur = new Set([...r.entries].filter(([, x]) => !x.removed).map(([id, x]) => id + "/" + x.entry.rev));
+  for (const k of [...set]) if (!cur.has(k)) set.delete(k);
+  if (known) {
+    let top = "";
+    for (const L of r.lines) if (L.valid && L.kind === "journal" && L.entry && L.entry.rev && known.has(lineFingerprint(L.stored)) && L.entry.rev > top) top = L.entry.rev;
+    const mine = SENT.get(j) || new Set();
+    for (const L of r.lines) {
+      if (!L.valid || L.kind !== "journal" || !L.entry || !L.entry.id || !L.entry.rev || known.has(lineFingerprint(L.stored))) continue;
+      const k = L.entry.id + "/" + L.entry.rev;
+      if (top && L.entry.rev < top && cur.has(k) && !mine.has(k)) set.add(k);
+    }
+  }
+  saveLate(j, set);
+}
+const isLate = (j, e) => !!e.id && withJ(j || "", () => !!S.keys && S.keys.v === 4) && lateSet(j || "").has(e.id + "/" + e.rev);
+// Opening or choosing an entry counts as having seen it.
+function seenLate(key) {
+  if (!key) return;
+  const i = key.lastIndexOf(":"), j = i < 0 ? "" : key.slice(0, i), id = i < 0 ? key : key.slice(i + 1);
+  const set = lateSet(j), before = set.size;
+  for (const k of [...set]) if (k.startsWith(id + "/")) set.delete(k);
+  if (set.size !== before) saveLate(j, set);
+}
 function restampOutbox() {
   const sent = SENT.get(CUR) || new Set();
   const ls = S.outbox.map(l => ({ l, e: parseOut(l) })).filter(x => x.e && x.e.id && x.e.rev && !sent.has(x.e.id + "/" + x.e.rev)).sort((a, b) => a.e.rev < b.e.rev ? -1 : 1);
@@ -3847,6 +3879,7 @@ async function decryptFileV4(text) {
   else if (cut && cut.evidence.length) r = await readV4(stored, { ...ctx, evidence: cut.evidence });
   v4Read.set(j, r);
   try { revisionNoticesV4(j, r, k); } catch (err) { log(jl(j) + ": revision notices: " + err.message); }
+  try { markLate(j, r, known); } catch (err) { log(jl(j) + ": late arrivals: " + err.message); }
   try {
     LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint)));
     LS.setItem(K("read4"), String(readAt));
@@ -7649,6 +7682,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     + (removableTags(e).length ? `<button class="chip plus" data-line="${idx}" data-minus="1" title="Remove a tag" aria-label="Remove a tag">−</button>` : ""));
   chips.push(`<button class="chip notebtn" data-note="${idx}" title="${e.note ? "Edit note" : "Add note"}" aria-label="${e.note ? "Edit note" : "Add note"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></button></span>`);
   if (local) chips.push(`<span class="chip local">not synced</span>`);
+  if (isLate(j, e)) chips.push(`<span class="chip late">arrived late</span>`);
   // What leaves the journal through a projection (architecture 8.11j): dashed, like overlays.
   for (const p of sharedVia(e, j)) chips.push(`<span class="chip ov shared" title="Copied into the projection ${esc(journalName(p))}; its recipients see it"><span class="dl">shared via</span> <b>${esc(journalName(p))}</b></span>`);
   const bar = facetColor(facetKey(get(e, "facet"), j)) || "transparent";
@@ -7667,6 +7701,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
   const chg = j && changedByV4(j, e);
   if (chg) marks.push(`<span class="mk">changed by ${esc(chg)}</span>`);
   if (local) marks.push(`<span class="mk review">not synced</span>`);
+  if (isLate(j, e)) marks.push(`<span class="mk late">arrived late</span>`);
   return `<div class="item${overdue ? " overdue" : ""}${get(e, "focus") === "off" ? " off" : ""}${open ? " open" : ""}${closed ? " isdone" : ""}${closed && isArchived(e) ? " isarch" : ""}"${ro ? ' data-ro="1"' : ""}${snapId && !ro ? ` data-reopen="${esc(j)}|${esc(snapId)}"` : ""} data-line="${idx}" data-key="${esc(key)}" style="border-left-color:${bar}">
     <div class="swipehint">← done / reschedule</div>
     <div class="when${implied && !time ? " onlywide" : ""}">${whenHtml}</div>
@@ -8324,7 +8359,7 @@ function agendaClick(ev) {
   // its text and tags are changed there.
   if (wide3() && !ev.target.closest("#detail")) {
     const it = ev.target.closest(".item");
-    if (it && !ev.target.closest(".chip, .fold, button, input, [data-note]")) { selKey = it.dataset.key; renderDetail(); return; }
+    if (it && !ev.target.closest(".chip, .fold, button, input, [data-note]")) { selKey = it.dataset.key; seenLate(selKey); renderDetail(); return; }
   }
   const da = ev.target.closest("[data-dact]");
   if (da) { detailAct(da.dataset.dact); return; }
@@ -8346,7 +8381,7 @@ function agendaClick(ev) {
   const fold = ev.target.closest(".fold");
   if (fold) {
     const k = fold.dataset.fold;
-    if (openItems.has(k)) openItems.delete(k); else openItems.add(k);
+    if (openItems.has(k)) openItems.delete(k); else { openItems.add(k); seenLate(k); }
     render(); return;
   }
   const more = ev.target.closest(".more");
