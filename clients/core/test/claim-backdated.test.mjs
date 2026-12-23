@@ -75,3 +75,29 @@ test("a line dated more than a day ahead of the reader's clock does not count", 
   assert.ok(!texts.includes("Two days ahead"));
   assert.ok(r.invalid.some(L => L.reason === "dated ahead"));
 });
+
+test("a line new to a device and dated more than a week before its last reading does not count", async () => {
+  const p = { owner: { sign: await C.newKeyPair("Ed25519"), box: await C.newKeyPair("X25519") } };
+  const W = line => C.writeV4Line(K1, 1, p.owner.sign.priv, OWNER, J, line);
+  const r0 = at(0);
+  const lines = [
+    await W(`Journal id: ${J} #journal-agenda #type-meta`),
+    await W(`Owner: ${OWNER} ed25519:${b64u(p.owner.sign.pub)} x25519:${b64u(p.owner.box.pub)} "owner" #type-meta #id-${r0} #rev-${r0}`),
+  ];
+  for (const d of [20, 25]) { const r = at(d); lines.push(await W(`Day ${d} #facet-x #id-${r} #rev-${r}`)); }
+  const known = new Set(lines.map(l => l.trim().slice(-16)));
+  const LAST = Number(1704067200000n + 30n * DAY), NOW = Number(1704067200000n + 60n * DAY);
+  // Arriving after the reading on day 30: one dated day 21 (dated back), one dated day 29 (within
+  // a week), one dated day 45 (written while this device was away).
+  const add = [];
+  for (const d of [21, 29, 45]) { const r = at(d); add.push(await W(`Arrived ${d} #facet-x #id-${r} #rev-${r}`)); }
+  const ctx = { journalId: J, ownerSignPub: p.owner.sign.pub, keys: new Map([[1, K1]]), now: NOW };
+  const r = await C.readV4(lines.concat(add), { ...ctx, known, lastRead: LAST });
+  const texts = [...r.entries.values()].map(x => x.entry.text);
+  assert.ok(!texts.includes("Arrived 21"), "more than a week before the last reading: refused");
+  assert.ok(texts.includes("Arrived 29") && texts.includes("Arrived 45"), "within the week, and after the reading: they count");
+  assert.ok(texts.includes("Day 20"), "known lines count whatever their date");
+  assert.equal((r.datedBack || []).length, 1);
+  const first = await C.readV4(lines.concat(add), ctx);
+  assert.ok([...first.entries.values()].some(x => x.entry.text === "Arrived 21"), "a first reading checks nothing");
+});

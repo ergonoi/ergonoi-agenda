@@ -2917,6 +2917,7 @@ const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch sto
 const EPOCH_STOCK_RE = /^Epoch stock:\s+([1-9][0-9]*)\s+sha256:([0-9a-f]{64})\s+([1-9][0-9]*)\/([1-9][0-9]*)\s+([A-Za-z0-9_-]*)/;
 const STOCK_PART = 500, FP_LEN = 16;
 const AHEAD_MS = 86400000; // how far ahead of the reader's clock a revision may be dated
+const BACK_MS = 7 * 86400000; // how far before a device's last reading a new line may be dated
 const stockFingerprint = async s => b64u(await sha256(TE.encode(s.trim()))).slice(0, FP_LEN);
 // The texts of the parts for an epoch and the stored lines its hash covers (sorted, unique).
 async function stockParts(epoch, hash, stored) {
@@ -3020,6 +3021,13 @@ async function readV4(stored, ctx) {
   // A line dated more than a day ahead of this reader's clock does not count (clocks of the
   // devices involved drift by a day at most): it would also date every later change after it.
   for (const L of out.lines) if (L.kind === "journal" && !L.reason && L.entry && L.entry.rev && revMs(L.entry.rev) > (ctx.now || Date.now()) + AHEAD_MS) L.reason = "dated ahead";
+  // A line new to a device that read the journal before, dated more than a week before that
+  // reading, was dated back: every line is dated when it is sent, and clocks drift by a day at
+  // most. A device reading the journal for the first time checks nothing (ctx.known absent).
+  if (ctx.known && ctx.lastRead) for (const L of out.lines) {
+    if (L.kind !== "journal" || L.reason || !L.entry || !L.entry.rev || ctx.known.has(lineFingerprint(L.stored))) continue;
+    if (revMs(L.entry.rev) < ctx.lastRead - BACK_MS) { L.reason = "dated back on arrival"; (out.datedBack = out.datedBack || []).push(L.stored.trim()); }
+  }
   const journal = out.lines.filter(L => L.kind === "journal" && !L.reason);
   const verify = (L, pub, context = LINE_CONTEXT) => verifySigned(context, L, pub, ctx.journalId);
   // 2. Owner, members, deputy and removals: replayed in the order of
@@ -3167,7 +3175,7 @@ async function readV4(stored, ctx) {
       if (liveFormer(L.signer)) continue;
       back.add(L.stored);
     }
-    if (back.size) { const again = await readV4(stored, { ...ctx, exclude: back }); again.datedBack = [...back]; return again; }
+    if (back.size) { const again = await readV4(stored, { ...ctx, exclude: back }); again.datedBack = [...back, ...(again.datedBack || [])]; return again; }
   }
   // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change. If
   // the lines under the old keys do not give its hash, the fingerprints signed with it decide
@@ -3781,9 +3789,12 @@ async function decryptFileV4(text) {
   const keys = new Map(Object.entries(k.ks || {}).map(([ep, K]) => [Number(ep), unb64(K)]));
   // The lines this device had read before: owner lines dated back show up as new.
   let known = null;
-  try { const kn = LS.getItem(K("known4")); if (kn) known = new Set(JSON.parse(kn)); } catch { known = null; }
+  // Lines cut off at the location count as known too, so that they are not taken for lines
+  // dated back when the owner restores them.
+  try { const kn = LS.getItem(K("known4")); if (kn) known = new Set(JSON.parse(kn).concat(JSON.parse(LS.getItem(K("cut4")) || "[]"))); } catch { known = null; }
+  const lastRead = Number(LS.getItem(K("read4")) || 0) || 0;
   const stored = text.split("\n"), readAt = Date.now();
-  const ctx = { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null, known };
+  const ctx = { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null, known, lastRead };
   let r = await readV4(stored, ctx);
   // Lines this device kept that the file lacks and the owner did not vouch for are read
   // with it (decision 25): a claim refuted by them does not count here.
@@ -3794,8 +3805,12 @@ async function decryptFileV4(text) {
   else if (cut && cut.evidence.length) r = await readV4(stored, { ...ctx, evidence: cut.evidence });
   v4Read.set(j, r);
   try { revisionNoticesV4(j, r, k); } catch (err) { log(jl(j) + ": revision notices: " + err.message); }
-  try { LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint))); } catch { /* storage full: no detection next time */ }
-  if (r.datedBack) { log(jl(j) + ": " + r.datedBack.length + " owner line(s) dated back, not counted"); addNotice("The journal " + journalName(j) + " contains " + r.datedBack.length + (r.datedBack.length === 1 ? " line" : " lines") + " of a former owner dated back to before its ownership ended. They are not counted on this device.", "back4:" + j); }
+  try {
+    LS.setItem(K("known4"), JSON.stringify(stored.filter(l => l.trim() && !(r.datedBack || []).includes(l.trim())).map(lineFingerprint)));
+    LS.setItem(K("read4"), String(readAt));
+    if (cut && (cut.missing.length || cut.covered.length)) LS.setItem(K("cut4"), JSON.stringify([...new Set(JSON.parse(LS.getItem(K("cut4")) || "[]").concat(cut.missing.concat(cut.covered).map(x => lineFingerprint(x.s))))].slice(-5000)));
+  } catch { /* storage full: no detection next time */ }
+  if (r.datedBack) { log(jl(j) + ": " + r.datedBack.length + " line(s) dated back, not counted"); addNotice("The journal " + journalName(j) + " contains " + r.datedBack.length + (r.datedBack.length === 1 ? " line" : " lines") + " dated back: new to this device, but dated more than a week before it last read the journal, or written by a former owner before its ownership ended. They are not counted on this device.", "back4:" + j); }
   setTimeout(() => afterV4Read(j).catch(err => log(jl(j) + ": " + err.message)), 0);
   afterCut(j, stored, r, cut, readAt).catch(err => log(jl(j) + ": kept lines: " + err.message));
   const last = new Map(), plain = [];

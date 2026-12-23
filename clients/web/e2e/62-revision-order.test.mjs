@@ -74,9 +74,9 @@ export default async function ({ svc, b }) {
   const twice = await B.evaluate(async j => { const c = () => withJ(j, () => S.notices.map(noticeText).filter(m => /made at the same time/.test(m)).length); const n = c(); await withJAsync(j, async () => { S.etag = ""; await syncOne(); }); return c() - n; }, j);
   check(twice <= 0, "the notice is not given again");
 
-  // A change dated before the version it was made on (clock behind).
+  // A change dated an hour before the version it was made on (clock behind, within the week).
   await syncB();
-  await B.evaluate(async ([j, id]) => withJAsync(j, async () => { const e = parseLines(S.wc).find(e => e.id === id); const c = await encryptLineV4(toLine({ ...e, text: "Plane the boards, then oil", rev: "0390000000000000005" })); await backend().append([c]); }), [j, ID]);
+  await B.evaluate(async ([j, id]) => withJAsync(j, async () => { const e = parseLines(S.wc).find(e => e.id === id); const back = (BigInt(e.rev) - (3600000n << 22n)).toString().padStart(19, "0"); const c = await encryptLineV4(toLine({ ...e, text: "Plane the boards, then oil", rev: back })); await backend().append([c]); }), [j, ID]);
   await syncB(); await syncA();
   const iA = await A.evaluate(([j, id]) => ({ text: v4Read.get(j).entries.get(id).entry.text, n: withJ(j, () => S.notices.map(noticeText)) }), [j, ID]);
   check(iA.text === "Plane the boards, then oil", "a change dated before its predecessor counts after it " + iA.text);

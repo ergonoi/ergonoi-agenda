@@ -1218,6 +1218,7 @@ const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch sto
 const EPOCH_STOCK_RE = /^Epoch stock:\s+([1-9][0-9]*)\s+sha256:([0-9a-f]{64})\s+([1-9][0-9]*)\/([1-9][0-9]*)\s+([A-Za-z0-9_-]*)/;
 const STOCK_PART = 500, FP_LEN = 16;
 const AHEAD_MS = 86400000; // how far ahead of the reader's clock a revision may be dated
+const BACK_MS = 7 * 86400000; // how far before a device's last reading a new line may be dated
 const stockFingerprint = async s => b64u(await sha256(TE.encode(s.trim()))).slice(0, FP_LEN);
 // The texts of the parts for an epoch and the stored lines its hash covers (sorted, unique).
 async function stockParts(epoch, hash, stored) {
@@ -1321,6 +1322,13 @@ async function readV4(stored, ctx) {
   // A line dated more than a day ahead of this reader's clock does not count (clocks of the
   // devices involved drift by a day at most): it would also date every later change after it.
   for (const L of out.lines) if (L.kind === "journal" && !L.reason && L.entry && L.entry.rev && revMs(L.entry.rev) > (ctx.now || Date.now()) + AHEAD_MS) L.reason = "dated ahead";
+  // A line new to a device that read the journal before, dated more than a week before that
+  // reading, was dated back: every line is dated when it is sent, and clocks drift by a day at
+  // most. A device reading the journal for the first time checks nothing (ctx.known absent).
+  if (ctx.known && ctx.lastRead) for (const L of out.lines) {
+    if (L.kind !== "journal" || L.reason || !L.entry || !L.entry.rev || ctx.known.has(lineFingerprint(L.stored))) continue;
+    if (revMs(L.entry.rev) < ctx.lastRead - BACK_MS) { L.reason = "dated back on arrival"; (out.datedBack = out.datedBack || []).push(L.stored.trim()); }
+  }
   const journal = out.lines.filter(L => L.kind === "journal" && !L.reason);
   const verify = (L, pub, context = LINE_CONTEXT) => verifySigned(context, L, pub, ctx.journalId);
   // 2. Owner, members, deputy and removals: replayed in the order of
@@ -1468,7 +1476,7 @@ async function readV4(stored, ctx) {
       if (liveFormer(L.signer)) continue;
       back.add(L.stored);
     }
-    if (back.size) { const again = await readV4(stored, { ...ctx, exclude: back }); again.datedBack = [...back]; return again; }
+    if (back.size) { const again = await readV4(stored, { ...ctx, exclude: back }); again.datedBack = [...back, ...(again.datedBack || [])]; return again; }
   }
   // 4. Lines of an earlier epoch: valid only as part of the stock signed at the change. If
   // the lines under the old keys do not give its hash, the fingerprints signed with it decide
