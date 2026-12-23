@@ -988,7 +988,7 @@ account = SHA-256( F ‖ SHA-256(R) )
 
 | Level | Holds | Can | Code |
 |---|---|---|---|
-| Owner | the phrase | everything, including private lines and deleting | 8 words, the user's own devices |
+| Owner | the phrase | everything, including private lines and deleting | 8 words, or as *Owner code* the same words as a QR code; the user's own devices |
 | Ally | `M` and `F` | read and write the ordinary lines | 16 words (88 + 88 bits) or a QR code |
 | Guest | `K`, `R` and `F` | read the ordinary lines | QR code or link |
 

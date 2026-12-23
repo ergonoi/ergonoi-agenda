@@ -1312,6 +1312,7 @@
         <div class="hint" id="jMembers"></div>
         <div class="btnrow">
           <button type="button" class="sec" id="jShowPhrase">Show phrase</button>
+          <button type="button" class="sec" id="jShowOwner">Owner code</button>
           <button type="button" class="sec" id="jShowAlly">Ally code</button>
           <button type="button" class="sec hidden" id="jShowAllyC">Ally code (contribute)</button>
           <button type="button" class="sec" id="jShowGuest">Guest code</button>
@@ -10594,6 +10595,7 @@ function openJournal(j) {
   $("jDeleteRow").classList.toggle("hidden", !j || gone || !owner);
   $("jStopRow").classList.toggle("hidden", !j || gone || !owner);
   $("jShowPhrase").classList.toggle("hidden", !adding && keys.level !== "owner");
+  $("jShowOwner").classList.toggle("hidden", adding || keys.level !== "owner");
   $("jShowAlly").classList.toggle("hidden", adding || keys.level === "guest");
   $("jShowGuest").classList.toggle("hidden", adding);
   $("jOk").textContent = adding ? "Add" : "Save";
@@ -10755,6 +10757,14 @@ twoTap($("jV1Delete"), "Delete the version 2 journal on server", () => "Tap agai
     $("jMsg").textContent = "The version 2 journal was deleted on the server.";
   } catch (err) { $("jMsg").textContent = "Deleting failed: " + err.message; disarm(); }
 });
+// The owner code is the phrase as a QR code: another device of the owner reads it with Scan QR code.
+$("jShowOwner").onclick = async () => {
+  const box = $("jQrBox");
+  if (!box.classList.contains("hidden") && box.dataset.kind === "owner") { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  if (!(await pinGate())) return;
+  $("jPhraseBox").classList.add("hidden"); box.classList.add("hidden"); box.dataset.kind = "owner";
+  toggleQr(box, withJ(jEditing, () => S.phrase));
+};
 $("jShowPhrase").onclick = async () => { if ($("jPhraseBox").classList.contains("hidden") && !(await pinGate())) return; $("jPhraseBox").textContent = withJ(jEditing, () => S.phrase); $("jPhraseBox").classList.toggle("hidden"); };
 $("jRaw").addEventListener("click", ev => {
   const a = ev.target.closest("[data-radopt]"), d = ev.target.closest("[data-rdiscard]"), lines = $("jRaw")._lines || [];
@@ -10795,7 +10805,7 @@ for (const [btn, kind, label] of [["jShowAlly", "ally", "Ally code: may read and
     if (!(await pinGate())) return;
     const code = await journalCode(jEditing, kind);
     box.dataset.kind = kind; box.textContent = code; box.title = label; box.classList.remove("hidden");
-    $("jQrBox").classList.add("hidden"); toggleQr($("jQrBox"), code);
+    $("jQrBox").classList.add("hidden"); $("jQrBox").dataset.kind = ""; toggleQr($("jQrBox"), code);
   };
 // The same choice as in Settings (architecture 8.6): encrypted by default, plain text on request.
 $("jExport").onclick = () => { $("jExportPlain").checked = false; $("jExportBox").classList.toggle("hidden"); };
