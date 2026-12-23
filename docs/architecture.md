@@ -362,14 +362,16 @@ Unique, chronologically sortable item identity. 64-bit Snowflake: 41 bits millis
 
 ### 4.12 `#rev-<snowflake>`
 
-Version of an item. Same Snowflake format as `#id`; it encodes when the version was written.
+Version of an item. Same Snowflake format as `#id`; it encodes when the version was sent.
 
 - Assigned by the system, never by an LLM.
 - Present on every entry. On the first version, `#rev` equals `#id`; a line where both are equal is the original version.
 - Every later version carries a new `#rev`.
+- **Dated at sending** (version 4). A line gets its `#rev` when it is sent: lines written offline arrive dated now, in their old order, and the revisions they were made on are carried over among them. A line once sent keeps its `#rev` until the journal confirms it.
+- **Dated ahead.** Clocks of the devices involved drift by a day at most: a line dated more than a day after the reader's clock does not count ("dated ahead"); a server whose time differs by more than a day from the device's clock is told once per session.
 - The current version of an item is the entry with the highest `#rev`, independent of its position in the file.
-- **Journals of version 4.** Every later version names the version it was made on: `#base-<rev>`, the version that counted when the change was taken from the working copy, before the sync fetches. The *valid rev* of a version is the higher of its own `#rev` and the valid rev of its predecessor plus one; it depends only on the chain of predecessors, so every client orders the same way. Versions with the same predecessor were made without seeing each other: the owner's version counts first, then the author's, then the one with the higher valid rev. The others stay as alternatives, unless their content equals the version that counts.
-- **Told, not handled silently.** A version dated before the version it was made on counts after it; its author and the owner are told. A version that does not count because another was made at the same time is told to its author; the entry is marked *changed twice* and shows the other version, with *Restore*, to everybody who may write. A server whose time differs by more than ten minutes from the device's clock is told once per server and session (`Date` header); a folder gives no time of its own. The time of the last change is marked uncertain where it lies ahead of the device's clock. The notice of a possible succession says that it rests on the device's clock. Each notice is given once per cause and journal.
+- **Journals of version 4.** Every later version names the version it was made on: `#base-<rev>`, the version the line had in the working copy when the user changed it. The *valid rev* of a version is the higher of its own `#rev` and the valid rev of its predecessor plus one; it depends only on the chain of predecessors, so every client orders the same way. Versions with the same predecessor were made without seeing each other: the owner's version counts first, then the author's, then the one with the higher valid rev. The others stay as alternatives, unless their content equals the version that counts.
+- **Told, not handled silently.** A version dated before the version it was made on counts after it; its author and the owner are told. A version that does not count because another was made at the same time is told to its author; the entry is marked *changed twice* and shows the other version, with *Restore*, to everybody who may write. A server whose time differs by more than a day from the device's clock is told once per server and session (`Date` header); a folder gives no time of its own. The time of the last change is marked uncertain where it lies ahead of the device's clock. The notice of a possible succession says that it rests on the device's clock. Each notice is given once per cause and journal.
 
 ---
 

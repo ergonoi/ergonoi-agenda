@@ -56,3 +56,22 @@ test("the owner's lines cut off from the file still refute a claim on a device t
   assert.equal(kept.owner.id, OWNER, "the kept lines show the owner present");
   assert.ok(![...kept.entries.values()].some(x => /^Entry ([4-9]0|100)$/.test(x.entry.text)), "and they do not come back as entries");
 });
+
+test("a line dated more than a day ahead of the reader's clock does not count", async () => {
+  const p = { owner: { sign: await C.newKeyPair("Ed25519"), box: await C.newKeyPair("X25519") } };
+  const W = line => C.writeV4Line(K1, 1, p.owner.sign.priv, OWNER, J, line);
+  const r0 = at(0);
+  const lines = [
+    await W(`Journal id: ${J} #journal-agenda #type-meta`),
+    await W(`Owner: ${OWNER} ed25519:${b64u(p.owner.sign.pub)} x25519:${b64u(p.owner.box.pub)} "owner" #type-meta #id-${r0} #rev-${r0}`),
+  ];
+  const near = at(10), far = at(12);
+  lines.push(await W(`Within a day #facet-x #id-${near} #rev-${near}`));
+  lines.push(await W(`Two days ahead #facet-x #id-${far} #rev-${far}`));
+  const NOW = Number(1704067200000n + 10n * DAY) - 3600000; // an hour before day 10
+  const r = await C.readV4(lines, { journalId: J, ownerSignPub: p.owner.sign.pub, keys: new Map([[1, K1]]), now: NOW });
+  const texts = [...r.entries.values()].map(x => x.entry.text);
+  assert.ok(texts.includes("Within a day"));
+  assert.ok(!texts.includes("Two days ahead"));
+  assert.ok(r.invalid.some(L => L.reason === "dated ahead"));
+});

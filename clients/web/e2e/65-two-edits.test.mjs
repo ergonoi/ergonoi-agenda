@@ -19,5 +19,10 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 3; i++) { await A.evaluate(j => withJAsync(j, async () => { S.etag = ""; await syncOne(); }), j); await sleep(300); await settled(A); }
   const x = await A.evaluate(([j, id]) => { const r = v4Read.get(j), x = r.entries.get(id); const lines = r.lines.filter(L => L.entry && L.entry.id === id).map(L => ({ rev: L.entry.rev, base: (L.entry.tags.find(t => t.dim === "base") || {}).val || "", text: L.entry.text })); return { text: x.entry.text, alt: x.alternatives.map(a => a.text), lines, notices: withJ(j, () => S.notices.map(noticeText)).filter(m => /same time/.test(m)) }; }, [j, ID]);
   check(x.alt.length === 0, "two changes in a row on one device are not concurrent " + JSON.stringify(x.alt));
+  // A line written offline three days ago and never sent gets its revision when it is sent.
+  const old = await A.evaluate(j => withJ(j, () => { const rev = (((BigInt(Date.now() - 3 * 86400e3) - EPOCH) << 22n) | (5n << 12n)).toString().padStart(19, "0"); const l = toLine({ text: "Written offline", note: "", tags: [{ dim: "facet", val: "work" }], id: rev, rev }); S.wc += "\n" + l; S.outbox = S.outbox.concat([l]); return rev; }), j);
+  for (let i = 0; i < 2; i++) { await A.evaluate(j => withJAsync(j, async () => { S.etag = ""; await syncOne(); }), j); await sleep(300); await settled(A); }
+  const sent = await A.evaluate(([j, id]) => { const x = v4Read.get(j).entries.get(id); return x ? { rev: x.entry.rev, ms: Date.now() - snowTime(x.entry.rev).getTime() } : null; }, [j, old]);
+  check(sent && sent.rev > old && sent.ms < 600e3, "the offline line is dated at sending " + JSON.stringify(sent));
   await A.close();
 }

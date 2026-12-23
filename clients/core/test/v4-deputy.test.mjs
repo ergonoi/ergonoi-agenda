@@ -27,7 +27,7 @@ async function setup() {
     await W("owner", `Member: ally ${EDIT2} edit ed25519:${b64u(p.edit2.sign.pub)} x25519:${b64u(p.edit2.box.pub)} "Edit2" #type-meta #id-${at(0)} #rev-${at(0)}`),
     await W("owner", `Member: ally ${CONTRIB} contribute ed25519:${b64u(p.contrib.sign.pub)} x25519:${b64u(p.contrib.box.pub)} "Contrib" #type-meta #id-${at(0)} #rev-${at(0)}`),
   ];
-  const read = ls => C.readV4(ls, { journalId: J, ownerSignPub: p.owner.sign.pub, keys: new Map([[1, K1]]), now: NOW });
+  const read = (ls, now = NOW) => C.readV4(ls, { journalId: J, ownerSignPub: p.owner.sign.pub, keys: new Map([[1, K1]]), now });
   return { p, W, ownerLine, lines, read };
 }
 const reasonOf = (r, re) => (r.invalid.find(L => re.test(L.line)) || {}).reason;
@@ -101,14 +101,16 @@ test("reclaim within 360 days; the claimant becomes deputy again; not after a wa
   lines.push(await W("edit", `Member removed: ${OWNER} epoch 2 stock sha256:${"0".repeat(64)} #type-meta #id-${at(3)} #rev-${at(3)}`));
   const base = [...lines];
   lines.push(await ownerLine("owner", 300));
-  let r = await read(lines);
+  // Read on day 401: a line dated more than a day ahead of the reader's clock would not count.
+  const LATER = Number(1704067200000n + 401n * DAY);
+  let r = await read(lines, LATER);
   assert.equal(reasonOf(r, /^Member removed/), "former owner");
   assert.equal(r.owner.id, OWNER); assert.equal(r.deputy, EDIT); assert.deepEqual(r.formers, []);
   const late = [...base, await ownerLine("owner", 400)];
-  r = await read(late);
+  r = await read(late, LATER);
   assert.equal(r.owner.id, EDIT); assert.equal(reasonOf(r, /^Owner: 00000000000000aa/), "reclaim too late");
   const waived = [...base, await W("owner", `Reclaim waived: ${OWNER} #type-meta #id-${at(100)} #rev-${at(100)}`), await ownerLine("owner", 200)];
-  r = await read(waived);
+  r = await read(waived, LATER);
   assert.equal(r.owner.id, EDIT); assert.equal(reasonOf(r, /^Owner: 00000000000000aa/), "reclaim waived");
 });
 

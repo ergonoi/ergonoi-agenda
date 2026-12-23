@@ -1733,7 +1733,7 @@ function snow() {
       snowGen.seen(max);
       // Told once per journal (architecture 4.11): a revision dated ahead of this device's clock.
       const ahead = snowTime(max.toString()).getTime() - Date.now();
-      if (ahead > 5 * 60e3 && typeof CUR !== "undefined" && !snowNoticed.has(CUR)) {
+      if (ahead > 86400e3 && typeof CUR !== "undefined" && !snowNoticed.has(CUR)) {
         snowNoticed.add(CUR);
         const m = Math.round(ahead / 60e3), span = m < 120 ? m + " minutes" : m < 2880 ? Math.round(m / 60) + " hours" : Math.round(m / 1440) + " days";
         const msg = "The journal " + journalName(CUR) + " holds a change dated " + span + " ahead of this device's clock. New changes are dated after it, so that they count; if this device's clock is wrong, set it.";
@@ -1945,6 +1945,28 @@ const isPrivate = text => PRIVATE_RE.test((parse(text) || { text: "" }).text);
 // on (#base, 010) and counts up per device (#seq, 014). S.keys of such a journal:
 // { v: 4, jid, me, epoch, ks: { <epoch>: <K base64> }, enc, w, r, f, rh, acct, d?, sign, box, owner }.
 const v4Last = new Map(); // journal -> Map id -> rev of the revision that counts, from the last read
+// A line gets its revision when it is sent, not when it was written: lines written offline
+// arrive dated now, so that readers can refuse lines dated back on arrival. In one step every
+// unsent line gets a current #rev (in the order of the old ones), and the revisions they were
+// made on are carried over where they name another unsent line.
+const SENT = new Map(); // journal -> "id/rev" of lines sent and not yet confirmed
+function restampOutbox() {
+  const sent = SENT.get(CUR) || new Set();
+  const ls = S.outbox.map(l => ({ l, e: parse(l) })).filter(x => x.e && x.e.id && x.e.rev && !sent.has(x.e.id + "/" + x.e.rev)).sort((a, b) => a.e.rev < b.e.rev ? -1 : 1);
+  if (!ls.length) return;
+  const map = new Map(), fz = baseFrozen.get(CUR) || new Map(), next = new Map();
+  for (const x of ls) map.set(x.e.id + "/" + x.e.rev, snow());
+  for (const [k, v] of fz) {
+    const nk = map.has(k) ? k.split("/")[0] + "/" + map.get(k) : k;
+    const id = k.split("/")[0], nv = map.has(id + "/" + v) ? map.get(id + "/" + v) : v;
+    next.set(nk, nv);
+  }
+  baseFrozen.set(CUR, next);
+  const swap = new Map();
+  for (const x of ls) { const n = toLine({ ...x.e, rev: map.get(x.e.id + "/" + x.e.rev) }); swap.set(x.l, n); }
+  S.outbox = S.outbox.map(l => swap.get(l) || l);
+  S.wc = S.wc.split("\n").map(l => swap.get(l) || (() => { const e = parse(l); const k = e && e.id ? e.id + "/" + e.rev : ""; return k && map.has(k) ? toLine({ ...e, rev: map.get(k) }) : l; })()).join("\n");
+}
 // The revision each change of the outbox was made on (plan 010, rule 2), set by derive.
 const baseFrozen = new Map(); // journal -> Map "id/rev" -> rev it was made on
 function madeOn(key, rev) {
@@ -2144,7 +2166,7 @@ async function netFetch(url, opts = {}) {
 // than CLOCK_SKEW is told once per server and session. Revisions stay ordered whatever the
 // clock says (architecture 4.11); the notice asks to set the clock. A folder gives no time of
 // its own: its files are dated by this device's clock.
-const CLOCK_SKEW = 10 * 60e3, clockTold = new Set();
+const CLOCK_SKEW = 86400e3, clockTold = new Set(); // clocks of the devices involved drift by a day at most
 function checkClock(origin, date) {
   const t = date ? Date.parse(date) : NaN;
   if (!isFinite(t) || clockTold.has(origin)) return;
@@ -2996,7 +3018,7 @@ async function syncOne() {
       S.wc = S.wc.split("\n").filter(l => !raw.includes(l.trim())).join("\n");
     }
     // Edits made while this sync waits for the network must not be overwritten below.
-    const wcAfterDerive = S.wc;
+    let wcAfterDerive = S.wc;
 
     // A journal the owner has deleted must not be created again by sending to it:
     // a shared journal is checked before anything is sent (architecture 8.11a).
@@ -3010,6 +3032,8 @@ async function syncOne() {
     }
 
     // 2. Encrypt and send the outbox as one batch.
+    // The working copy changes with it; that is no edit made during the sync.
+    if (S.outbox.length && S.keys.v === 4) { const same = S.wc === wcAfterDerive; restampOutbox(); if (same) wcAfterDerive = S.wc; }
     if (S.outbox.length) {
       const enc = [], keep = [];
       for (let l of S.outbox) {
@@ -3026,7 +3050,13 @@ async function syncOne() {
         else { S.quarantine = S.quarantine.concat([l]); addNotice("Line too long, moved to the quarantine: " + l.slice(0, 80) + "…"); }
       }
       S.outbox = keep;
-      if (enc.length) await backend().append(enc);
+      if (enc.length) {
+        await backend().append(enc);
+        // Sent once, a line keeps its revision until it is confirmed: sent again, it must be
+        // the same revision, not a second one.
+        if (!SENT.has(CUR)) SENT.set(CUR, new Set());
+        for (const l of keep) { const e = parse(l); if (e && e.id) SENT.get(CUR).add(e.id + "/" + e.rev); }
+      }
     }
 
     // 3. Fetch the journal (conditional) and decrypt it.
@@ -3331,7 +3361,7 @@ function renderStatus() {
     `<span><span class="dot ${dot}${clipLabel ? " filled" : ""}"${clipLabel !== null ? ` data-clip="1" title="${clipLabel ? "Clipboard: " + esc(clipLabel) + " · click to open" : "Clipboard: empty · click to open, or drop a file here"}"` : ""}></span>${esc(serverState)}</span>`,
     `<span>${pending ? pending + " pending" : "nothing pending"}</span>`,
     ...(ME ? [`<span>text edit not saved</span>`] : []),
-    `<span>last change ${nt ? fmtDT(nt, { dateStyle: "short", timeStyle: "short" }) + (nt.getTime() - Date.now() > 5 * 60e3 ? " (ahead of this device's clock, uncertain)" : "") : "–"}</span>`,
+    `<span>last change ${nt ? fmtDT(nt, { dateStyle: "short", timeStyle: "short" }) + (nt.getTime() - Date.now() > 86400e3 ? " (ahead of this device's clock, uncertain)" : "") : "–"}</span>`,
   ];
   $("status").innerHTML = parts.join("");
   // the dot in the phone header: the same state, the text as its title

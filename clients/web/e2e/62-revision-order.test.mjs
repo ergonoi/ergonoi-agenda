@@ -87,9 +87,9 @@ export default async function ({ svc, b }) {
   check(iB.some(m => /^Your change of .Plane the boards, then oil. .*dated before/.test(m)), "its author is told");
 
   // A server whose Date differs by more than ten minutes from this device's clock.
-  const ck = await A.evaluate(() => { checkClock("https://example.test", new Date(Date.now() - 3 * 3600e3).toUTCString()); checkClock("https://example.test", new Date(Date.now() - 3 * 3600e3).toUTCString()); return S.notices.map(noticeText).filter(m => /clock is 3 hours ahead of the time of the server example.test/.test(m)).length; });
-  check(ck === 1, "a clock three hours ahead of the server is told once (" + ck + ")");
-  const ok = await A.evaluate(() => { const n = S.notices.length; checkClock("https://ok.test", new Date(Date.now() + 60e3).toUTCString()); return S.notices.length - n; });
-  check(ok === 0, "a minute of difference is not told");
+  const ck = await A.evaluate(() => { checkClock("https://example.test", new Date(Date.now() - 3 * 86400e3).toUTCString()); checkClock("https://example.test", new Date(Date.now() - 3 * 86400e3).toUTCString()); return S.notices.map(noticeText).filter(m => /clock is 3 days ahead of the time of the server example.test/.test(m)).length; });
+  check(ck === 1, "a clock three days ahead of the server is told once (" + ck + ")");
+  const ok = await A.evaluate(() => { const n = S.notices.length; checkClock("https://ok.test", new Date(Date.now() + 12 * 3600e3).toUTCString()); return S.notices.length - n; });
+  check(ok === 0, "twelve hours of difference are not told");
   await A.close(); await B.close();
 }

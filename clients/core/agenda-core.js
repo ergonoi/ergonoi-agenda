@@ -1217,6 +1217,7 @@ const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch sto
 // hash covers, in parts of at most STOCK_PART, so that one line too many costs only itself.
 const EPOCH_STOCK_RE = /^Epoch stock:\s+([1-9][0-9]*)\s+sha256:([0-9a-f]{64})\s+([1-9][0-9]*)\/([1-9][0-9]*)\s+([A-Za-z0-9_-]*)/;
 const STOCK_PART = 500, FP_LEN = 16;
+const AHEAD_MS = 86400000; // how far ahead of the reader's clock a revision may be dated
 const stockFingerprint = async s => b64u(await sha256(TE.encode(s.trim()))).slice(0, FP_LEN);
 // The texts of the parts for an epoch and the stored lines its hash covers (sorted, unique).
 async function stockParts(epoch, hash, stored) {
@@ -1317,6 +1318,9 @@ async function readV4(stored, ctx) {
       L.reason = "raw"; out.raw.push(L);
     }
   }
+  // A line dated more than a day ahead of this reader's clock does not count (clocks of the
+  // devices involved drift by a day at most): it would also date every later change after it.
+  for (const L of out.lines) if (L.kind === "journal" && !L.reason && L.entry && L.entry.rev && revMs(L.entry.rev) > (ctx.now || Date.now()) + AHEAD_MS) L.reason = "dated ahead";
   const journal = out.lines.filter(L => L.kind === "journal" && !L.reason);
   const verify = (L, pub, context = LINE_CONTEXT) => verifySigned(context, L, pub, ctx.journalId);
   // 2. Owner, members, deputy and removals: replayed in the order of

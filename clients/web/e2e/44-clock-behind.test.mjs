@@ -6,17 +6,17 @@ export default async function ({ svc, b }) {
   const A = await device(b, { width: 1280, height: 900 });
   await newAccount(A, svc.url);
   const r = await A.evaluate(() => {
-    // A revision written by another device whose clock runs a day ahead.
-    const ahead = (BigInt(Date.now() + 86400e3) - EPOCH) << 22n;
+    // A revision written by another device whose clock runs two days ahead.
+    const ahead = (BigInt(Date.now() + 2 * 86400e3) - EPOCH) << 22n;
     const rev = (ahead | (5n << 12n)).toString().padStart(19, "0");
     withJ("", () => { S.wc = S.wc.split("\n").map(l => /birthday/.test(l) ? l.replace(/#rev-\d+/, "#rev-" + rev) : l).join("\n"); });
     const next = withJ("", () => snow());
     return { rev, next, higher: BigInt(next) > BigInt(rev) };
   });
-  check(r.higher, "a new revision is higher than a revision from a clock a day ahead: " + r.next + " > " + r.rev);
+  check(r.higher, "a new revision is higher than a revision from a clock two days ahead: " + r.next + " > " + r.rev);
   await sleep(200);
   const notices = await A.evaluate(() => withJ("", () => S.notices.join(" | ")));
-  check(/1 days? ahead of this device's clock/.test(notices) || /24 hours ahead/.test(notices), "the user is told: " + notices.slice(0, 160));
+  check(/2 days ahead of this device's clock/.test(notices) || /48 hours ahead/.test(notices), "the user is told: " + notices.slice(0, 160));
   // A change to the entry counts against the revision from the future (the highest #rev wins).
   const won = await A.evaluate(() => withJ("", () => {
     const old = parse(S.wc.split("\n").find(l => /birthday/.test(l))), e = parse(toLine(old));
