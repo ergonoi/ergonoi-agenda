@@ -1,5 +1,7 @@
 // The owner deletes a line in the Text view of a journal of version 4 with Manual edit: Save
-// closes the entry it stood for, so it stays away and nobody is asked about a cut.
+// writes a removal revision without text (#removed), after the review has said that this cannot
+// be undone; the entry stays away and nobody is asked about a cut. A new line gets its #id and
+// #rev on Save.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 export default async function ({ svc, b }) {
   const A = await device(b, { width: 1500, height: 900 });
@@ -12,14 +14,18 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 2; i++) { await A.evaluate(j => withJAsync(j, syncOne), j); await settled(A); }
   const before = await A.evaluate(j => withJ(j, () => parseLines(S.wc).map(e => e.text)), j);
   // The owner deletes "Glue the frame" in Text with Manual edit and saves.
-  await A.evaluate(j => { setView("text"); textJ = j; renderTextJ(); startManual(); $("wc").value = $("wc").value.split("\n").filter(l => !/^Glue the frame/.test(l)).join("\n"); $("wc").dispatchEvent(new Event("input")); }, j);
+  await A.evaluate(j => { setView("text"); textJ = j; renderTextJ(); startManual(); $("wc").value = $("wc").value.split("\n").filter(l => !/^Glue the frame/.test(l)).concat(["Oil the top #facet-work"]).join("\n"); $("wc").dispatchEvent(new Event("input")); }, j);
   const summary = await A.evaluate(() => { $("mReview").click(); return $("mSummary").textContent; });
-  check(/Deleted: line \d+ \(Glue the frame/.test(summary), "the review lists the deletion before saving: " + summary.slice(0, 120));
+  check(/Removed for good, this cannot be undone: line \d+ \(Glue the frame/.test(summary), "the review lists the deletion before saving: " + summary.slice(0, 120));
   await A.evaluate(() => $("mSave").click()); await sleep(300);
   for (let i = 0; i < 3; i++) { await A.evaluate(j => withJAsync(j, syncOne), j); await sleep(300); await settled(A); }
-  const after = await A.evaluate(j => ({ texts: withJ(j, () => parseLines(S.wc).filter(e => !has(e, "done")).map(e => e.text)), asked: $("dlgOutside").open, open: [...v4Read.get(j).entries.values()].filter(x => !x.removed && !has(x.entry, "done")).map(x => x.entry.text) }), j);
-  check(!after.texts.includes("Glue the frame") && !after.open.includes("Glue the frame"), "the deleted entry is closed and stays away " + JSON.stringify(after));
+  const added = await A.evaluate(j => withJ(j, () => parseLines(S.wc).find(e => e.text === "Oil the top")), j);
+  for (let i = 0; i < 2; i++) { await A.evaluate(j => withJAsync(j, syncOne), j); await sleep(300); await settled(A); }
+  const after = await A.evaluate(j => ({ removed: [...v4Read.get(j).entries.values()].some(x => x.removed && x.entry.text === "" && has(x.entry, "removed")) && v4Read.get(j).lines.some(L => L.valid && L.entry && L.entry.text === "" && has(L.entry, "removed")), texts: withJ(j, () => parseLines(S.wc).filter(e => !has(e, "done")).map(e => e.text)), asked: $("dlgOutside").open, open: [...v4Read.get(j).entries.values()].filter(x => !x.removed && !has(x.entry, "done")).map(x => x.entry.text) }), j);
+  check(!after.texts.includes("Glue the frame") && !after.open.includes("Glue the frame"), "the deleted entry stays away " + JSON.stringify(after));
   check(after.open.includes("Plane the boards"), "the other entry stays");
-  check(!after.asked, "the owner is not asked about a cut: the entry is closed, not cut off");
+  check(after.removed, "the deletion is stored as a removal revision without text");
+  check(added && added.id && added.rev && BigInt(added.rev) >= BigInt(added.id) && after.open.includes("Oil the top"), "the new line got its #id and #rev on Save " + JSON.stringify(added && { id: added.id, rev: added.rev }));
+  check(!after.asked, "the owner is not asked about a cut: the entry is removed, not cut off");
   await A.close();
 }

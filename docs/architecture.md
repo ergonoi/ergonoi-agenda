@@ -466,7 +466,10 @@ Call the supplier about the delivery date, callback pending #facet-work #date-20
 |---|---|
 | create | new `#id`, `#rev` = `#id` |
 | update (state, date, text) | same `#id`, new `#rev`, full new version |
-| close (completed, dismissed, deleted) | same `#id`, new `#rev`, adds `#done-YYYY-MM-DD` |
+| close (completed, dismissed) | same `#id`, new `#rev`, adds `#done-YYYY-MM-DD` |
+| remove (version 4 only) | same `#id`, new `#rev`, no text, note or other tags: `#removed-YYYY-MM-DD #id-… #rev-…` |
+
+A line deleted in *Manual edit* in the text view is removed for good in a journal of version 4: *Review* lists it under "Removed for good, this cannot be undone", and *Save* writes the removal revision. Readers drop the earlier revisions of the entry. Removing is left to the owner, an ally with *edit* and the author of the entry; a line deleted by anyone else stays, and *Review* says so. In a journal of version 3, which knows no removal, a deleted line closes the entry. A new line without `#id` gets its `#id` and `#rev` on *Save*.
 
 ### 6.4 Compaction
 

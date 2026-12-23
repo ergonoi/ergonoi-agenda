@@ -1902,12 +1902,12 @@ function derive(assign) {
 function rebuildWorkingCopy(superseded) {
   const cur = currentOf(parseLines(S.snap));
   for (const l of S.outbox) {
-    const e = parse(l);
+    const e = parseOut(l);
     if (!e) continue;
     const c = cur.get(e.id);
     if (!c || e.rev > c.rev) cur.set(e.id, e);
   }
-  const items = [...cur.values()].filter(e => !has(e, "done"));
+  const items = [...cur.values()].filter(e => !has(e, "done") && !has(e, "removed"));
   items.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   S.wc = items.map(toLine).join("\n");
 }
@@ -1952,7 +1952,7 @@ const v4Last = new Map(); // journal -> Map id -> rev of the revision that count
 const SENT = new Map(); // journal -> "id/rev" of lines sent and not yet confirmed
 function restampOutbox() {
   const sent = SENT.get(CUR) || new Set();
-  const ls = S.outbox.map(l => ({ l, e: parse(l) })).filter(x => x.e && x.e.id && x.e.rev && !sent.has(x.e.id + "/" + x.e.rev)).sort((a, b) => a.e.rev < b.e.rev ? -1 : 1);
+  const ls = S.outbox.map(l => ({ l, e: parseOut(l) })).filter(x => x.e && x.e.id && x.e.rev && !sent.has(x.e.id + "/" + x.e.rev)).sort((a, b) => a.e.rev < b.e.rev ? -1 : 1);
   if (!ls.length) return;
   const map = new Map(), fz = baseFrozen.get(CUR) || new Map(), next = new Map();
   for (const x of ls) map.set(x.e.id + "/" + x.e.rev, snow());
@@ -1963,7 +1963,7 @@ function restampOutbox() {
   }
   baseFrozen.set(CUR, next);
   const swap = new Map();
-  for (const x of ls) { const n = toLine({ ...x.e, rev: map.get(x.e.id + "/" + x.e.rev) }); swap.set(x.l, n); }
+  for (const x of ls) { const n = outLine({ ...x.e, rev: map.get(x.e.id + "/" + x.e.rev) }); swap.set(x.l, n); }
   S.outbox = S.outbox.map(l => swap.get(l) || l);
   S.wc = S.wc.split("\n").map(l => swap.get(l) || (() => { const e = parse(l); const k = e && e.id ? e.id + "/" + e.rev : ""; return k && map.has(k) ? toLine({ ...e, rev: map.get(k) }) : l; })()).join("\n");
 }
@@ -1976,7 +1976,7 @@ function madeOn(key, rev) {
   if (fz.size > 2000) fz.delete(fz.keys().next().value);
 }
 async function encryptLineV4(text) {
-  const k = S.keys, j = CUR, e = parse(text);
+  const k = S.keys, j = CUR, e = parseOut(text);
   if (e && e.id) {
     // #base and #seq belong to this line alone: a revision made from the current entry
     // carries the ones of the revision it was made from, which are replaced here (a revision
@@ -1988,7 +1988,7 @@ async function encryptLineV4(text) {
     const n = Number(LS.getItem(K("seq4")) || "0") + 1;
     LS.setItem(K("seq4"), String(n));
     e.tags.push({ dim: "seq", val: String(n) });
-    text = toLine(e);
+    text = outLine(e);
   }
   const plain = await signLine(LINE_CONTEXT, unb64(k.sign), k.jid, k.epoch, k.me, text);
   if (plain === null) { log("line cannot be signed"); return null; }
@@ -3037,7 +3037,7 @@ async function syncOne() {
     // (architecture 7.7a), are not sent again.
     if (S.outbox.length) {
       const stored = storedRevs();
-      const left = S.outbox.filter(l => { const e = parse(l); return !(e && e.id && stored.has(e.id + "/" + e.rev)); });
+      const left = S.outbox.filter(l => { const e = parseOut(l); return !(e && e.id && stored.has(e.id + "/" + e.rev)); });
       if (left.length < S.outbox.length) { log(jl(CUR) + ": " + (S.outbox.length - left.length) + " line(s) already stored, not sent again"); S.outbox = left; }
     }
 
@@ -3065,7 +3065,7 @@ async function syncOne() {
         // Sent once, a line keeps its revision until it is confirmed: sent again, it must be
         // the same revision, not a second one.
         if (!SENT.has(CUR)) SENT.set(CUR, new Set());
-        for (const l of keep) { const e = parse(l); if (e && e.id) SENT.get(CUR).add(e.id + "/" + e.rev); }
+        for (const l of keep) { const e = parseOut(l); if (e && e.id) SENT.get(CUR).add(e.id + "/" + e.rev); }
       }
     }
 
@@ -3078,7 +3078,7 @@ async function syncOne() {
     const cur = currentOf(snapEntries);
     const remaining = [];
     for (const l of S.outbox) {
-      const e = parse(l);
+      const e = parseOut(l);
       if (!e || inSnap.has(e.id + "/" + e.rev)) continue;
       const c = cur.get(e.id);
       if (c && c.rev > e.rev) { addNotice("Local change superseded by a newer version: " + e.text + " → " + c.text); continue; }
@@ -6798,7 +6798,15 @@ function describeChange(a, b) {
 function manualSummary(d) {
   const short = l => { const e = parse(l); return (e ? e.text : l).slice(0, 40); };
   const parts = [];
-  if (d.deleted.length) parts.push("Deleted: " + d.deleted.map(i => `line ${i + 1} (${short(ME.base[i])})`).join(", "));
+  if (d.deleted.length) {
+    // In a journal of version 4 a deleted line is removed for good; one the user may not
+    // remove comes back. Version 3 knows no removal: the entry is closed.
+    const v4 = withJ(ME.j, () => S.keys && S.keys.v === 4), back = [], gone = [];
+    for (const i of d.deleted) (v4 && !withJ(ME.j, () => mayRemoveV4(parse(ME.base[i]))) ? back : gone).push(i);
+    const list = is => is.map(i => `line ${i + 1} (${short(ME.base[i])})`).join(", ");
+    if (gone.length) parts.push((v4 ? "Removed for good, this cannot be undone: " : "Closed: ") + list(gone));
+    if (back.length) parts.push("Not removed, you may remove only your own entries: " + list(back));
+  }
   if (d.changed.length) parts.push("Changed: " + d.changed.map(x => `line ${x.i + 1}, ${describeChange(ME.base[x.origin], x.text)}`).join("; "));
   if (d.added.length) parts.push("Added: " + d.added.map(x => `line ${x.i + 1} (${short(x.text)})`).join(", "));
   return parts;
@@ -6859,7 +6867,7 @@ $("wcGutter").addEventListener("keydown", ev => {
 $("btnManual").onclick = startManual;
 $("mDelSel").onclick = () => {
   // Ticked lines become empty lines, so nothing below moves; the user may remove the
-  // empty lines, and Save drops them anyway. Save closes the entries they stood for.
+  // empty lines, and Save drops them anyway. Save removes the entries they stood for.
   const sel = selectedLines();
   $("wc").value = wcLines().map((l, i) => sel.has(i) ? "" : l).join("\n");
   updateManual(true);
@@ -6886,10 +6894,29 @@ $("mSave").onclick = () => {
     // Lines that arrived by sync while editing are kept.
     const now = S.wc.split("\n").filter(l => l.trim()), baseSet = new Set(ME.base);
     const arrived = now.filter(l => !baseSet.has(l));
-    const out = d.lines.filter(x => !x.sel && x.text).map(x => x.text);
-    // Deleting closes the entry: in the journal a deletion is a #done (architecture 6.3).
-    for (const i of d.deleted) { const e = parse(ME.base[i]); if (e && e.id) { addTag(e, "done", t0); out.push(toLine(e)); } }
+    // A new line gets its #id and #rev here, so that it is an entry from the moment it is saved.
+    const out = d.lines.filter(x => !x.sel && x.text).map(x => {
+      if (x.origin != null) return x.text;
+      const e = parse(x.text);
+      if (!e || e.id) return x.text;
+      e.id = e.rev = snow();
+      return toLine(e);
+    });
+    // A deleted line is removed for good in a journal of version 4: a revision without text
+    // (#removed), which every reader takes as the end of the entry and its earlier revisions.
+    // A line the user may not remove stays. Version 3 knows no removal: the entry is closed.
+    const v4 = S.keys && S.keys.v === 4, rm = [];
+    for (const i of d.deleted) {
+      const e = parse(ME.base[i]);
+      if (!e || !e.id) continue;
+      if (!v4) { addTag(e, "done", t0); out.push(toLine(e)); continue; }
+      if (!mayRemoveV4(e)) { out.push(ME.base[i]); continue; }
+      const rev = snow();
+      madeOn(e.id + "/" + rev, e.rev);
+      rm.push(removalLine(e.id, rev, t0));
+    }
     S.wc = out.concat(arrived).join("\n");
+    S.outbox = S.outbox.concat(rm);
   });
   addNotice("Text edit saved. " + summary.join(" · "));
   log(jl(ME.j) + ": text edit saved, " + d.deleted.length + " deleted, " + d.changed.length + " changed, " + d.added.length + " added");
@@ -9713,6 +9740,19 @@ function membersTextV4(j) {
 // ally with edit can. The former owner reclaims within 360 days. Devices of the owner and
 // the deputy write a Seen: line once a day, unless the account has switched it off.
 // ---------------------------------------------------------------------------
+// Removing an entry for good is left to the owner, an ally with edit and the author.
+function mayRemoveV4(e) {
+  const k = S.keys;
+  if (!e || !e.id || !k || k.v !== 4) return false;
+  if (ownsV4(CUR) || k.attr === "edit" || k.level === "owner") return true;
+  const r = v4Read.get(CUR), x = r && r.entries.get(e.id);
+  return !x || !x.author || x.author === k.me;
+}
+// A removal revision: no text, note or other tags.
+const removalLine = (id, rev, day) => toLine({ text: "", note: "", tags: [{ dim: "removed", val: day }], id, rev }).trim();
+// A line of the outbox, also a removal revision, and back.
+const parseOut = l => parseV4(l);
+const outLine = e => e.text ? toLine(e) : toLine(e).trim();
 function ownsV4(j) {
   const r = v4Read.get(j), k = withJ(j, () => S.keys);
   if (!k || k.v !== 4) return false;
