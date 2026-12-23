@@ -162,7 +162,7 @@ Facet and topic values are not configured anywhere. The vocabulary of a dimensio
 
 ### 3.6 Tags of maps
 
-These tags come from the map (ergonoi Map, and the part Map of Techo, which writes a map as a journal of kind `map`, 8.11f). The agenda keeps them unchanged on lines it reads; it does not use them yet.
+These tags come from the map (ergonoi Map, and the part Map of Techo, which writes a map as a journal of kind `map`, 8.11f). The agenda keeps them unchanged on lines it reads. It uses `link` (4.10e) and `set` (4.10f); `edge`, `role` and `at` it keeps without acting on them.
 
 | Dimension | Form | Meaning | Max per line |
 |---|---|---|---|

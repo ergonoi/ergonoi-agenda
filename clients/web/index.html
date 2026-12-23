@@ -8669,6 +8669,8 @@ function manualSummary(d) {
     const list = is => is.map(i => `line ${i + 1} (${short(ME.base[i])})`).join(", ");
     if (gone.length) parts.push((v4 ? "Removed for good, this cannot be undone: " : "Closed: ") + list(gone));
     if (back.length) parts.push("Not removed, you may remove only your own entries: " + list(back));
+    const cut = linkSidesOf(gone.map(i => parse(ME.base[i])).filter(e => e && e.id));
+    if (cut.length) parts.push("Links to them also removed from: " + cut.map(c => short(c.text)).join(", "));
   }
   if (d.changed.length) parts.push("Changed: " + d.changed.map(x => `line ${x.i + 1}, ${describeChange(ME.base[x.origin], x.text)}`).join("; "));
   if (d.added.length) parts.push("Added: " + d.added.map(x => `line ${x.i + 1} (${short(x.text)})`).join(", "));
@@ -8752,7 +8754,7 @@ $("mSave").onclick = () => {
   const summary = manualSummary(d);
   if (!summary.length) { endManual(); return; }
   checkpoint("Text edit");
-  const t0 = today();
+  const t0 = today(), gone = [];
   withJ(ME.j, () => {
     // Lines that arrived by sync while editing are kept.
     const now = S.wc.split("\n").filter(l => l.trim()), baseSet = new Set(ME.base);
@@ -8772,8 +8774,9 @@ $("mSave").onclick = () => {
     for (const i of d.deleted) {
       const e = parse(ME.base[i]);
       if (!e || !e.id) continue;
-      if (!v4) { addTag(e, "done", t0); out.push(toLine(e)); continue; }
+      if (!v4) { addTag(e, "done", t0); out.push(toLine(e)); gone.push(e); continue; }
       if (!mayRemoveV4(e)) { out.push(ME.base[i]); continue; }
+      gone.push(e);
       const rev = snow();
       madeOn(e.id + "/" + rev, e.rev);
       rm.push(removalLine(e.id, rev, t0));
@@ -8784,8 +8787,24 @@ $("mSave").onclick = () => {
   addNotice("Text edit saved. " + summary.join(" · "));
   log(jl(ME.j) + ": text edit saved, " + d.deleted.length + " deleted, " + d.changed.length + " changed, " + d.added.length + " added");
   endManual();
+  // The other side of every link of a deleted entry goes too, so that no entry is left linked
+  // from one side only.
+  refIndex = null; linkIndex = null;
+  const cut = linkSidesOf(gone);
+  if (cut.length) changeLines("Links to deleted entries removed", cut);
   sync();
 };
+// For entries that go: a change per linked entry the user may change, taking its links to them.
+function linkSidesOf(es) {
+  const by = new Map();
+  for (const e of es) for (const l of linksOf(e)) {
+    if (l.kind === "refer" || !LINK_COUNTER[l.kind]) continue;
+    const t = entryById(l.id); if (!t || readOnly(t.j)) continue;
+    const c = by.get(t.ref) || { ref: t.ref, text: t.e.text, drop: [] };
+    c.drop.push(LINK_COUNTER[l.kind] + "-" + e.id); by.set(t.ref, c);
+  }
+  return [...by.values()].map(c => ({ ref: c.ref, text: c.text, fn: x => { for (const v of c.drop) dropLinkTag(x, v); } }));
+}
 
 // Adding: a new line without a facet first asks for one (one tap).
 function addLine(v, jForce) {
