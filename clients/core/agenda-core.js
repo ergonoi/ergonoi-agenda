@@ -1299,7 +1299,7 @@ async function sealV4Line(recipientPub, seed, signer, epoch, journalId, line) {
 // Reads a journal of version 4. ctx: { journalId, ownerSignPub, keys: Map epoch -> K,
 // boxPriv }. See the specification for what it returns.
 async function readV4(stored, ctx) {
-  const out = { lines: [], owner: null, members: new Map(), removed: new Map(), place: null, keysFound: [], joins: [], entries: new Map(), gaps: [], invalid: [], raw: [], foreign: [] };
+  const out = { lines: [], owner: null, members: new Map(), removed: new Map(), place: null, keysFound: [], joins: [], entries: new Map(), gaps: [], invalid: [], raw: [], foreign: [], held: [] };
   const aes = [];
   for (const [ep, K] of [...ctx.keys.entries()].sort((a, b) => b[0] - a[0]))
     aes.push([ep, await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["decrypt"])]);
@@ -1609,6 +1609,24 @@ async function readV4(stored, ctx) {
       ok.push(L);
     }
     if (!ok.length) continue;
+    // After a removal, a later revision counts only from those who decide on removals (the
+    // owner, allies with edit). A later one by anybody else is held for their decision:
+    // Keep is a new revision by one of them, Remove a new removal; until then the entry stays
+    // removed. A held revision older than the newest of their revisions is decided.
+    if (!proposal) {
+      const decides = L => isOwnerAt(L.signer, L.entry.rev) || roleOf(L.signer, L.entry.rev) === "edit";
+      const rms = ok.filter(L => has(L.entry, "removed"));
+      if (rms.length) {
+        const r0 = rms.reduce((a, L) => L.entry.rev < a ? L.entry.rev : a, rms[0].entry.rev);
+        const after = ok.filter(L => L.entry.rev > r0 && !has(L.entry, "removed") && !decides(L));
+        if (after.length) {
+          const last = ok.filter(L => L.entry.rev > r0 && decides(L)).reduce((a, L) => L.entry.rev > a ? L.entry.rev : a, r0);
+          for (const L of after) { ok.splice(ok.indexOf(L), 1); L.reason = "held after a removal"; }
+          const open = after.filter(L => L.entry.rev > last).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0];
+          if (open) out.held.push({ id, entry: open.entry, line: open.line, signer: open.signer, removal: rms.find(L => L.entry.rev === r0).entry.rev });
+        }
+      }
+    }
     // Valid rev: max(own rev, valid rev of the predecessor + 1), by the chain of #base.
     const memo = new Map();
     const validRev = (L, depth = 0) => {
@@ -1750,6 +1768,8 @@ async function compactV4(r, opt) {
     const stay = new Set([winner, firstOf(revs)]);
     // Concurrent heads stay until somebody resolves them.
     for (const alt of x.alternatives || []) for (const L of revs) if (L.entry.rev === alt.rev) stay.add(L);
+    // A revision held after a removal stays until it is decided.
+    for (const h of r.held || []) if (h.id === id) for (const L of revs) if (L.entry.rev === h.entry.rev) stay.add(L);
     if (x.changedBy) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
     const e = x.entry, decided = has(e, "decision") && ["accepted", "rejected"].includes(get(e, "decision")) && has(e, "done");
     // Retention counts from the valid rev of the revision that closed the entry, not from the

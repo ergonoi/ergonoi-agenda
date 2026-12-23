@@ -2121,10 +2121,46 @@ function revisionNoticesV4(j, r, k) {
       addNotice("Your change of " + q(a.text) + " in the journal " + journalName(j) + " was made at the same time as a change by " + memberName(j, x.entry && byRev.get(x.entry.rev) ? byRev.get(x.entry.rev).signer : "") + ", without either seeing the other. That change counts; yours can be restored at the entry.");
     }
   }
+  // A change of this device's member that came after a removal waits for a decision.
+  for (const h of r.held || []) {
+    if (h.signer !== k.me || told.has("h" + h.entry.rev)) continue;
+    told.add("h" + h.entry.rev);
+    addNotice("Your change of " + q(h.entry.text) + " in the journal " + journalName(j) + " came after the entry was removed. It waits for the decision of the owner or an ally with edit; until then the entry stays removed.");
+  }
   if (told.size !== n0) try { LS.setItem(K("told010"), JSON.stringify([...told].slice(-500))); } catch {}
 }
 // Concurrent versions of an entry (plan 010, rule 6), at the entry, for everybody who may
 // write: each version that does not count, with Restore.
+// Revisions held after a removal (version 4): shown to those who decide on removals.
+const HELD_DONE = new Set();
+const mayDecideRemoval = j => { const k = withJ(j, () => S.keys); return !!k && k.v === 4 && !readOnly(j) && (ownsV4(j) || k.attr === "edit" || k.level === "owner"); };
+function heldOpen(j) {
+  const r = v4Read.get(j);
+  if (!r || !r.held || !r.held.length || !mayDecideRemoval(j)) return [];
+  return r.held.filter(h => !HELD_DONE.has(h.id + "/" + h.entry.rev));
+}
+function heldHtml(j, h) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  const rm = r && r.lines.find(L => L.valid && L.entry && L.entry.rev === h.removal);
+  const who = id => id === k.me ? "you" : memberName(j, id);
+  return `<div class="proposals"><div class="proposal"><span class="ptext"><span class="dl">removed${rm ? " by " + esc(who(rm.signer)) : ""}, then changed by ${esc(who(h.signer))}:</span> ${esc(h.entry.text)}</span><span class="btnrow"><button type="button" class="ghost" data-hkeep="${esc(j)}|${esc(h.id)}">Keep</button><button type="button" class="ghost" data-hrm="${esc(j)}|${esc(h.id)}">Remove</button></span></div></div>`;
+}
+// Keep: a new revision with the held text, made on it; Remove: a new removal, made on it.
+function decideHeldV4(j, id, keep) {
+  const r = v4Read.get(j), h = r && r.held.find(x => x.id === id);
+  if (!h || !mayDecideRemoval(j)) return;
+  checkpoint(keep ? "Kept after removal" : "Removed again");
+  withJ(j, () => {
+    const rev = snow();
+    madeOn(id + "/" + rev, h.entry.rev);
+    if (keep) {
+      const e = { ...h.entry, tags: h.entry.tags.filter(t => !["base", "seq"].includes(t.dim)), rev };
+      S.wc = (S.wc.trim() ? S.wc + "\n" : "") + toLine(e);
+    } else S.outbox = S.outbox.concat([removalLine(id, rev, today())]);
+  });
+  HELD_DONE.add(id + "/" + h.entry.rev);
+  render(); scheduleSync();
+}
 function concurrentHtml(j, e) {
   const r = v4Read.get(j), k = withJ(j, () => S.keys), x = r && e && e.id && r.entries.get(e.id);
   if (!x || !k || k.v !== 4 || x.removed || !x.alternatives.length || x.entry.rev !== e.rev || readOnly(j) || isProposalEntry(x.entry)) return "";
@@ -5502,6 +5538,12 @@ function renderAgenda() {
       }
     }
   });
+  // A removed entry changed afterwards waits for the decision of the owner or an ally with
+  // edit: on their devices it stands under Today, read only, with Keep and Remove.
+  if (!searching && !memos) for (const j of viewJournals()) for (const h of heldOpen(j)) {
+    const e = { ...h.entry, tags: h.entry.tags.filter(t => !["base", "seq"].includes(t.dim)), _j: j, _held: h };
+    groups.today.push({ e, idx: "", j, d: t0, local: false, overdue: false });
+  }
   if (!searching && fuOn()) for (const g of ["today", "tomorrow"]) for (const it of groups[g]) for (const fv of facetsOf(it.e)) fuSignal("seen", fv, it.j);
   let html = "";
   const closedGroups = [{ key: "done", title: "Done", limit: Infinity }, { key: "archive", title: "Archived", limit: Infinity }];
@@ -5910,7 +5952,8 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
   else if (get(e, "action")) marks.push(`<span class="mk">${esc(get(e, "action"))}</span>`);
   if (get(e, "focus") === "high") marks.push(`<span class="mk">high</span>`);
   if (has(e, "review")) marks.push(`<span class="mk review">review</span>`);
-  const props = (j ? proposalsHtml(j, e) : "") + (j ? restoreHtml(j, e) : "") + (j ? concurrentHtml(j, e) : "");
+  const props = (e._held ? heldHtml(j, e._held) : "") + (j ? proposalsHtml(j, e) : "") + (j ? restoreHtml(j, e) : "") + (j ? concurrentHtml(j, e) : "");
+  if (e._held) marks.push(`<span class="mk review">removed, changed afterwards</span>`);
   if (j && props && proposalsOn(j, e.id).length) marks.push(`<span class="mk review">proposal</span>`);
   if (j && concurrentHtml(j, e)) marks.push(`<span class="mk review">changed twice</span>`);
   const chg = j && changedByV4(j, e);
@@ -9831,6 +9874,8 @@ function proposalsHtml(j, e) {
   return `<div class="proposals">` + undoHtml + ps.map(({ x, mine, decide }) => `<div class="proposal"><span class="ptext"><span class="dl">${mine ? "your proposal" : "proposed by " + esc(memberName(j, x.author))}:</span> ${esc(x.entry.text)}</span>${decide ? `<span class="btnrow"><button type="button" class="sec" data-paccept="${esc(j)}|${esc(x.entry.id)}">Accept</button><button type="button" class="ghost" data-preject="${esc(j)}|${esc(x.entry.id)}">Reject</button></span>` : ""}</div>`).join("") + `</div>`;
 }
 document.addEventListener("click", ev => {
+  const hd = ev.target.closest("[data-hkeep],[data-hrm]");
+  if (hd) { ev.stopPropagation(); const [j, id] = (hd.dataset.hkeep || hd.dataset.hrm).split("|"); try { decideHeldV4(j, id, !!hd.dataset.hkeep); } catch (err) { addNotice(err.message); } return; }
   const rs = ev.target.closest("[data-prestore]");
   if (rs) { ev.stopPropagation(); const [j, id, rev] = rs.dataset.prestore.split("|"); try { restoreAuthorV4(j, id, rev); } catch (err) { addNotice(err.message); } return; }
   const u = ev.target.closest("[data-pundo]");

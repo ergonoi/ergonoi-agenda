@@ -486,6 +486,8 @@ Call the supplier about the delivery date, callback pending #facet-work #date-20
 
 A line deleted in *Manual edit* in the text view is removed for good in a journal of version 4: *Review* lists it under "Removed for good, this cannot be undone", and *Save* writes the removal revision. Readers drop the earlier revisions of the entry. Removing is left to the owner, an ally with *edit* and the author of the entry; a line deleted by anyone else stays, and *Review* says so. In a journal of version 3, which knows no removal, a deleted line closes the entry. A new line without `#id` gets its `#id` and `#rev` on *Save*.
 
+A revision of a removed entry that is dated after the removal counts only when the owner or an ally with *edit* wrote it. One written by anybody else (an edit made before its device saw the removal) is held: the entry stays removed, its writer is told, and the owner and allies with *edit* see the changed entry under *Today*, marked *removed, changed afterwards*, with *Keep* (a new revision with that text, which brings the entry back) and *Remove* (a new removal after it, which makes the removal final). Compaction keeps a held revision until it is decided.
+
 ### 6.4 Compaction
 
 Compaction, once a day, and the taking up of lines without id (below) are the only processes that rewrite the file. Both are performed by a client of the owner (the service accepts a replace only with the owner's proof, 8.11e), with a conditional replace:
