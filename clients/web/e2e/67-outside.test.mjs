@@ -121,11 +121,15 @@ export default async function ({ svc, b }) {
 
   // 4. Cut off once more; No restores.
   const ID2 = await A.evaluate(j => withJ(j, () => { const id = snow(); S.wc += "\n" + toLine({ text: "Oil the top", note: "", tags: [{ dim: "facet", val: "work" }], id, rev: id }); return id; }), j);
-  await sync(A); await sync(A);
+  await sync(A); await sync(A); await sync(B);
   await A.evaluate(([j, id]) => withJAsync(j, async () => { const cur = await serverBackend.get(""), r = v4Read.get(j); const drop = new Set(r.lines.filter(L => L.entry && L.entry.id === id).map(L => L.stored.trim())); return serverBackend.replace(cur.text.split("\n").map(l => l.trim()).filter(l => l && !drop.has(l)), cur.etag); }), [j, ID2]);
   await sync(A); await sleep(500);
   check(await A.evaluate(() => $("dlgOutside").open), "asked again");
+  await sync(B);
   await A.evaluate(() => $("ouNo").click()); await sleep(1500); await sync(A);
   check(await A.evaluate(([j, id]) => !!v4Read.get(j).entries.get(id), [j, ID2]), "No: the entry is restored");
+  await sync(B);
+  const lateB = await B.evaluate(([j, id]) => ({ back: !!v4Read.get(j).entries.get(id), late: [...lateSet(j)] }), [j, ID2]);
+  check(lateB.back && lateB.late.length === 0, "the ally gets the restored line back without an arrived-late mark " + JSON.stringify(lateB));
   await A.close(); await B.close();
 }

@@ -5647,7 +5647,7 @@ $("agenda").addEventListener("input", ev => {
   const ta = ev.target;
   $("memoCount").textContent = ta.value.length + " / " + NOTE_MAX;
   memoHold();
-  noteSoon(() => { const t = $("memoNote"); if (!t) return; t.dataset.ref = noteNow(t.dataset.ref, t.dataset.nid, noteValue(t.value), t.dataset.rev); t.dataset.base = noteValue(t.value); noteDirty = true; scheduleSync(); });
+  noteSoon(() => { const t = $("memoNote"); if (!t) return; t.dataset.ref = noteNow(t.dataset.ref, t.dataset.nid, noteValue(t.value), t.dataset.rev, t.dataset.base); t.dataset.base = noteValue(t.value); noteDirty = true; scheduleSync(); });
 });
 $("agenda").addEventListener("focusout", ev => {
   if (ev.target.id !== "memoNote") return;
@@ -5759,9 +5759,19 @@ function renderDetail() {
   openItems.add(selKey);
   let html; try { html = itemHtml(it, g); } finally { if (!had) openItems.delete(selKey); }
   const j = it.j || "", idx = el.dataset.line, e = it.e;
-  // A note being written survives a redraw (a sync, a change elsewhere).
-  const was = document.activeElement && document.activeElement.id === "dNote" && box.dataset.key === selKey
-    ? { v: $("dNote").value, a: $("dNote").selectionStart, b: $("dNote").selectionEnd } : null;
+  // A note being written survives a redraw; a version from elsewhere replaces it when nothing
+  // was typed since the field last matched the entry, as in the memo field.
+  const ta0 = $("dNote");
+  let was = ta0 && document.activeElement === ta0 && document.hasFocus() && box.dataset.key === selKey
+    ? { v: ta0.value, a: ta0.selectionStart, b: ta0.selectionEnd } : null;
+  let nBase = it.e.note || "", nRev = it.e.rev || "";
+  if (was) {
+    const now = it.e.note || "", b0 = ta0.dataset.base;
+    if (noteValue(was.v) === now) { /* in step */ }
+    else if (b0 !== undefined && now === b0) { nBase = b0; nRev = ta0.dataset.rev || nRev; }
+    else if (b0 !== undefined && noteValue(was.v) === b0) was = { v: now, a: Math.min(was.a, now.length), b: Math.min(was.b, now.length) };
+    else { nBase = b0 ?? now; nRev = ta0.dataset.rev || nRev; }
+  }
   box.dataset.key = selKey;
   let act = "";
   if (idx && !el.dataset.ro) {
@@ -5783,6 +5793,7 @@ function renderDetail() {
   box.innerHTML = `<div class="dhead"><span class="dj">${esc(journalName(j))}</span><button type="button" class="dx" data-dclose="1" aria-label="Close" title="Close">×</button></div>${html}${act}`;
   const ta = $("dNote");
   if (ta) {
+    ta.dataset.base = nBase; ta.dataset.rev = nRev;
     if (was) { ta.value = was.v; ta.focus(); ta.setSelectionRange(was.a, was.b); }
     fitNote(ta); $("dNoteCount").textContent = ta.value.length + " / " + NOTE_MAX;
   }
@@ -5794,10 +5805,11 @@ function saveDetailNote(kept) {
   const ta = $("dNote"); if (!ta) return;
   const ref = ta.dataset.ref, e = entryAt(ref), v = noteValue(ta.value);
   if (!e || v === (e.note || "")) { if (kept) { render(); scheduleSync(); } return; }
-  updateLine(ref, x => { x.note = fitNoteTo(x, v); });
+  checkpoint("Note");
+  ta.dataset.ref = noteNow(ref, ta.dataset.nid || e.id, v, ta.dataset.rev, ta.dataset.base); ta.dataset.base = v;
   render(); scheduleSync();
 }
-$("detail").addEventListener("input", ev => { if (ev.target.id === "dNote") { fitNote(ev.target); $("dNoteCount").textContent = ev.target.value.length + " / " + NOTE_MAX; noteSoon(() => { const ta = $("dNote"); if (ta) { ta.dataset.ref = noteNow(ta.dataset.ref, ta.dataset.nid, noteValue(ta.value)); noteDirty = true; } }); } });
+$("detail").addEventListener("input", ev => { if (ev.target.id === "dNote") { fitNote(ev.target); $("dNoteCount").textContent = ev.target.value.length + " / " + NOTE_MAX; noteSoon(() => { const ta = $("dNote"); if (ta) { const v = noteValue(ta.value); ta.dataset.ref = noteNow(ta.dataset.ref, ta.dataset.nid, v, ta.dataset.rev, ta.dataset.base); ta.dataset.base = v; noteDirty = true; } }); } });
 $("detail").addEventListener("focusin", ev => { if (ev.target.id === "dNote") { const e = entryAt(ev.target.dataset.ref); ev.target.dataset.nid = e && e.id || ""; } });
 $("detail").addEventListener("focusout", ev => { if (ev.target.id === "dNote") { noteSoon(null); const kept = noteDirty; noteDirty = false; saveDetailNote(kept); } });
 // Double click on the field or the symbol beside it: the note dialog, which can be made larger.
@@ -7954,9 +7966,10 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("pagehide", flushNote);
 // Writes note v into the entry of ref (id: its #id) at once; returns the reference, which a
 // sync may have changed.
-// fromRev: the revision the text was written on; when the entry has moved on meanwhile, the
-// change is made on that revision, so that both count as concurrent (changed twice).
-function noteNow(ref, id, v, fromRev) {
+// fromRev, baseNote: the revision and the note the field started from. When the entry's note
+// has meanwhile changed elsewhere, the change is made on that revision, so that both count as
+// concurrent (changed twice) instead of the other text being overwritten.
+function noteNow(ref, id, v, fromRev, baseNote) {
   if (ref == null || ref === "") return ref;
   let { j, idx } = lineRef(ref);
   return withJ(j, () => {
@@ -7965,7 +7978,7 @@ function noteNow(ref, id, v, fromRev) {
     if (id && (!e || e.id !== id)) { idx = lines.findIndex(l => { const x = parse(l); return x && x.id === id; }); e = idx >= 0 ? parse(lines[idx]) : null; }
     if (!e || (e.note || "") === v) return idx >= 0 ? j + "|" + idx : ref;
     e.note = fitNoteTo(e, v);
-    if (fromRev && e.id && e.rev && fromRev !== e.rev && /^\d{19}$/.test(fromRev) && fromRev < e.rev) e.rev = fromRev;
+    if (fromRev && baseNote !== undefined && (e.note || "") !== baseNote && e.id && e.rev && /^\d{19}$/.test(fromRev) && fromRev < e.rev) e.rev = fromRev;
     lines[idx] = toLine(e);
     S.wc = lines.join("\n");
     return j + "|" + idx;
@@ -7974,11 +7987,11 @@ function noteNow(ref, id, v, fromRev) {
 
 // The note of an entry (architecture 2.4): up to NOTE_MAX characters kept in the line
 // as {{…}}; the list shows only an icon, which opens this field.
-let noteRef = null, noteOrig = "", noteId = "";
+let noteRef = null, noteOrig = "", noteId = "", noteRev = "";
 function openNote(ref) {
   const e = entryAt(ref);
   if (!e) return;
-  noteRef = ref; noteId = e.id || "";
+  noteRef = ref; noteId = e.id || ""; noteRev = e.rev || "";
   $("noteFor").textContent = e.text;
   $("noteText").value = e.note || "";
   noteOrig = e.note || "";
@@ -7989,7 +8002,7 @@ function openNote(ref) {
 }
 function noteCount() { $("noteCount").textContent = $("noteText").value.length + " / " + NOTE_MAX; $("noteClear").classList.toggle("hidden", !$("noteText").value); }
 $("noteText").addEventListener("input", noteCount);
-$("noteText").addEventListener("input", () => noteSoon(() => { if (noteRef === null) return; const v = noteValue($("noteText").value); noteRef = noteNow(noteRef, noteId, v); noteOrig = v; noteDirty = true; }));
+$("noteText").addEventListener("input", () => noteSoon(() => { if (noteRef === null) return; const v = noteValue($("noteText").value); noteRef = noteNow(noteRef, noteId, v, noteRev, noteOrig); noteOrig = v; noteDirty = true; }));
 // A note that would make its line longer than one encrypted line is cut to fit, with a notice;
 // NOTE_MAX keeps this to texts with many letters of two or more bytes (architecture 2.4).
 function fitNoteTo(x, v) {
@@ -8003,7 +8016,8 @@ function saveNote(v) {
   const ref = noteRef; noteRef = null;
   $("dlgNote").close(); uiBusy = false;
   if (ref === null) return;
-  updateLine(ref, x => { x.note = fitNoteTo(x, v); });
+  checkpoint("Note");
+  noteNow(ref, noteId, v, noteRev, noteOrig);
   render(); scheduleSync();
 }
 $("noteClear").onclick = () => { $("noteText").value = ""; noteCount(); $("noteText").focus(); };
