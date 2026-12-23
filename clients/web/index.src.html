@@ -5566,9 +5566,11 @@ function memoChange(it) {
   if (it.local || !it.e.rev || it.e.rev === "pending") return 1n << 80n;
   try { return BigInt(it.e.rev); } catch { return 0n; }
 }
+// The memo field holds its memo while it is written in: focused in a window that has the
+// focus, or typed in within the last moments.
 function memoHeld() {
   const ta = $("memoNote");
-  return (ta && document.activeElement === ta) || Date.now() < memoHoldUntil;
+  return (ta && document.activeElement === ta && document.hasFocus()) || Date.now() < memoHoldUntil;
 }
 function renderMemoPad(list, flt) {
   $("sline").classList.add("hidden");
@@ -5586,9 +5588,21 @@ function renderMemoPad(list, flt) {
   } else memoPick = null;
   if (memoHeld() && find(memoTopKey) && !(memoPick && memoPick.focus)) top = find(memoTopKey);
   // The field being written keeps its text and caret through the redraw.
+  // A version of the same memo from elsewhere replaces the field when nothing was typed since
+  // the field last matched the memo (dataset.base); when both changed, the field keeps what was
+  // typed, and its next save is made on the revision the field started from (dataset.rev), so
+  // that the two show as changed twice, with the other version to restore.
   const ta0 = $("memoNote");
   const same = ta0 && memoTopKey === (top ? memoKeyOf(top) : "");
-  const was = same && document.activeElement === ta0 ? { v: ta0.value, a: ta0.selectionStart, b: ta0.selectionEnd } : null;
+  let was = same && document.activeElement === ta0 ? { v: ta0.value, a: ta0.selectionStart, b: ta0.selectionEnd } : null;
+  let base = top ? (top.e.note || "") : "", baseRev = top ? top.e.rev || "" : "";
+  if (was && top) {
+    const now = top.e.note || "", b0 = ta0.dataset.base;
+    if (was.v === now) { /* in step */ }
+    else if (b0 !== undefined && now === b0) { base = b0; baseRev = ta0.dataset.rev || baseRev; }
+    else if (b0 !== undefined && was.v === b0) { was = { v: now, a: Math.min(was.a, now.length), b: Math.min(was.b, now.length) }; }
+    else { base = b0 ?? now; baseRev = ta0.dataset.rev || baseRev; }
+  }
   // The same memo also keeps where its field was scrolled to, and the height it was given.
   const view = same ? { top: ta0.scrollTop, h: ta0.style.height } : null;
   memoTopKey = top ? memoKeyOf(top) : "";
@@ -5606,6 +5620,7 @@ function renderMemoPad(list, flt) {
   }
   $("agenda").innerHTML = html;
   const ta = $("memoNote");
+  if (ta) { ta.dataset.base = base; ta.dataset.rev = baseRev; }
   if (ta && was) { ta.value = was.v; ta.focus(); ta.setSelectionRange(was.a, was.b); $("memoCount").textContent = ta.value.length + " / " + NOTE_MAX; }
   if (ta && memoPick && memoPick.focus) { memoPick.focus = false; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   // Restored after the caret: setting the caret scrolls the field.
@@ -5632,7 +5647,7 @@ $("agenda").addEventListener("input", ev => {
   const ta = ev.target;
   $("memoCount").textContent = ta.value.length + " / " + NOTE_MAX;
   memoHold();
-  noteSoon(() => { const t = $("memoNote"); if (!t) return; t.dataset.ref = noteNow(t.dataset.ref, t.dataset.nid, noteValue(t.value)); noteDirty = true; scheduleSync(); });
+  noteSoon(() => { const t = $("memoNote"); if (!t) return; t.dataset.ref = noteNow(t.dataset.ref, t.dataset.nid, noteValue(t.value), t.dataset.rev); t.dataset.base = noteValue(t.value); noteDirty = true; scheduleSync(); });
 });
 $("agenda").addEventListener("focusout", ev => {
   if (ev.target.id !== "memoNote") return;
@@ -7939,7 +7954,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("pagehide", flushNote);
 // Writes note v into the entry of ref (id: its #id) at once; returns the reference, which a
 // sync may have changed.
-function noteNow(ref, id, v) {
+// fromRev: the revision the text was written on; when the entry has moved on meanwhile, the
+// change is made on that revision, so that both count as concurrent (changed twice).
+function noteNow(ref, id, v, fromRev) {
   if (ref == null || ref === "") return ref;
   let { j, idx } = lineRef(ref);
   return withJ(j, () => {
@@ -7948,6 +7965,7 @@ function noteNow(ref, id, v) {
     if (id && (!e || e.id !== id)) { idx = lines.findIndex(l => { const x = parse(l); return x && x.id === id; }); e = idx >= 0 ? parse(lines[idx]) : null; }
     if (!e || (e.note || "") === v) return idx >= 0 ? j + "|" + idx : ref;
     e.note = fitNoteTo(e, v);
+    if (fromRev && e.id && e.rev && fromRev !== e.rev && /^\d{19}$/.test(fromRev) && fromRev < e.rev) e.rev = fromRev;
     lines[idx] = toLine(e);
     S.wc = lines.join("\n");
     return j + "|" + idx;
