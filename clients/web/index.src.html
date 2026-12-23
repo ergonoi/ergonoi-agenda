@@ -116,6 +116,7 @@
   #fpanel .fac .sw { width:4px; height:22px; border-radius:2px; flex:none; }
   #fpanel .fac .n { margin-left:auto; color:var(--muted); font-size:12px; }
   #fpanel .fac.off { opacity:var(--off); }
+  #fpanel .fac.on { font-weight:600; }
   #fpanel .fac:focus-visible, #fpanel .jh:focus-visible { outline:0; text-decoration:underline; text-underline-offset:4px; }
   #fpanel details { margin-top:14px; border-top:.5px solid var(--line); }
   /* Each fold line between two rules, its text centred: the same space above and below. */
@@ -379,6 +380,22 @@
   #btnMemo[aria-pressed="true"] { color:var(--fg); }
   #btnMemo[aria-pressed="true"] svg { stroke-width:2; fill:#FFB400; }
   #agenda .memotop h2 { display:flex; align-items:center; justify-content:space-between; }
+  #agenda .setview .sethead { display:flex; align-items:center; gap:10px; min-height:var(--tap); border-bottom:.5px solid var(--line); }
+  #agenda .setview .sethead .sw { width:6px; height:28px; border-radius:2px; flex:none; }
+  #agenda .setview .sethead h2 { margin:0; padding:0; border:0; font-size:20px; text-transform:none; letter-spacing:0; color:var(--fg); }
+  #agenda .setview .sethead .n { color:var(--muted); font-size:13px; }
+  #agenda .setview .sethead .dx { margin-left:auto; border:0; background:transparent; font-size:24px; min-height:var(--tap); min-width:var(--tap); padding:0; color:var(--fg2); display:inline-flex; align-items:center; justify-content:center; }
+  #agenda .setview .setacts { display:flex; flex-wrap:wrap; gap:8px; padding:10px 0; }
+  #agenda .setview .setacts button { min-height:32px; padding:0 12px; font-size:14px; }
+  #agenda .setview .setfind { padding:4px 0 8px; }
+  #agenda .setview .setfind input { box-sizing:border-box; width:100%; font:inherit; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
+  #agenda .setview .setfind input:focus { border-bottom-color:var(--fg); }
+  #agenda .setview #setHits button { display:flex; align-items:center; width:100%; min-height:var(--tap); border:0; border-bottom:.5px solid var(--line); background:transparent; text-align:left; padding:0 4px; font-size:15px; color:var(--fg); border-radius:0; }
+  #agenda .setview #setHits button .own { margin-left:auto; color:var(--muted); font-size:12px; }
+  #agenda .setview .setrow { display:flex; align-items:stretch; }
+  #agenda .setview .setrow > .item { flex:1; min-width:0; }
+  #agenda .setview .setrow .grip { flex:none; width:32px; border:0; background:transparent; color:var(--muted); padding:0; display:flex; align-items:center; justify-content:center; cursor:grab; touch-action:none; border-bottom:.5px solid var(--line); border-radius:0; }
+  #agenda .setview .setrow.drag { opacity:.6; background:var(--hover); }
   #agenda .memotop .memonew { border:0; background:transparent; color:var(--fg2); min-width:44px; min-height:32px; margin:-8px -6px -8px 0; padding:0; display:inline-flex; align-items:center; justify-content:center; }
   #agenda .memotop .notebtn, #agenda .memolist .notebtn { display:none; }
   #agenda .memolist .item { cursor:pointer; }
@@ -4477,7 +4494,7 @@ function facetColor(k) {
   }
   return facetColorCache.get(k) || facetColorCache.get(keyName(k)) || "";
 }
-const ADDABLE = ["date", "time", "recurring", "facet", "type", "anchor", "focus", "size", "action", "topic", "link"];
+const ADDABLE = ["date", "time", "recurring", "facet", "type", "anchor", "focus", "size", "action", "topic", "set", "link"];
 
 
 let uiBusy = false;
@@ -4551,6 +4568,9 @@ const GROUPS = [
   { key: "beyond", title: "After 30 days", limit: Infinity },
 ];
 const openGroups = new Set();
+// Today is shown in full until it is folded with Show fewer; the other groups open on +n more.
+const foldedGroups = new Set();
+const groupOpen = g => g === "today" ? !foldedGroups.has(g) : openGroups.has(g);
 let showBeyond = false;
 
 // ---------------------------------------------------------------------------
@@ -4993,6 +5013,12 @@ function renderPanel() {
     const nHidden = theirs.filter(k => f.facet.includes(k)).length;
     h += `<details id="fpJour"${foldOpen("agenda.fjour", nHidden > 0) ? " open" : ""}><summary>${FOLD_CHEV}More journals (${others.length})<span class="fhid"> · ${theirs.length} facet${theirs.length === 1 ? "" : "s"}</span></summary><div class="more jmore">${others.map(jblock).join("")}</div></details>`;
   }
+  // Sets (architecture 4.10f): a tap shows the set instead of the list, another tap leaves it.
+  const sets = [...allSets().values()].sort((a, b) => a.name.localeCompare(b.name));
+  if (sets.length) {
+    const n = setCounts();
+    h += `<h3>Sets</h3>` + sets.map(s => `<button type="button" class="fac${setMode === s.sid ? " on" : ""}" data-setv="${esc(s.sid)}" aria-pressed="${setMode === s.sid}"><span class="sw" style="background:${s.color ? "#" + s.color : "var(--line)"}"></span>${esc(s.name)}<span class="n">${n.get(s.sid) || 0}</span></button>`).join("");
+  }
   // The other tags, folded.
   const base = all.filter(e => passesFacet(e, f));
   let more = "";
@@ -5118,6 +5144,7 @@ for (const id of ["fpanel", "fline"]) {
   el.addEventListener("click", ev => {
     const b = ev.target.closest("button");
     if (b && b.dataset.vall) { showAll(); if (!panelDocked()) openPanel(false); return; }
+    if (b && b.dataset.setv) { openSet(setMode === b.dataset.setv ? "" : b.dataset.setv); if (!panelDocked()) openPanel(false); return; }
     if (b && b.dataset.fclosed) { toggleClosed(b.dataset.fclosed); return; }
     if (b && b.dataset.view !== undefined) { applyView(b.dataset.view); if (!panelDocked()) openPanel(false); return; }
     if (b && b.dataset.mset) { openPanel(false); setView("settings"); settingsTab(b.dataset.mset); return; }
@@ -5365,7 +5392,7 @@ $("sline").addEventListener("change", ev => { if (ev.target.closest("[data-sdone
 
 function renderAgenda() {
   if (uiBusy) return;
-  if (monthMode && !memoMode && !searchTerms().length) { renderMonth(); return; }
+  if (monthMode && !memoMode && !setMode && !searchTerms().length) { renderMonth(); return; }
   facetColorCache = null; facetJournalsCache = null; projCache = null;
   const groups = Object.fromEntries(GROUPS.map(g => [g.key, []]));
   const t0 = today(), t1 = addDays(t0, 1), t7 = addDays(t0, 7), t30 = addDays(t0, 30);
@@ -5374,6 +5401,7 @@ function renderAgenda() {
   const flt = SEARCH.open && SEARCH.unfiltered ? openFilter() : filterState();
   renderFilters();
   refIndex = null; linkIndex = null;
+  if (setMode && !searchTerms().length) { renderSetView(); return; }
   const ovs = overlayMap();
   const terms = searchTerms(), searching = terms.length > 0, memos = memoMode && !searching;
   const nowD = new Date(), nowHM = String(nowD.getHours()).padStart(2, "0") + ":" + String(nowD.getMinutes()).padStart(2, "0");
@@ -5462,7 +5490,7 @@ function renderAgenda() {
       if (g !== "beyond" && g !== "done" && g !== "archive" && g !== "past" && !searching) html += `<section class="empty"><h2>${title}</h2><p class="hint none">Nothing</p></section>`;
       continue;
     }
-    const expanded = openGroups.has(g) || searching;
+    const expanded = groupOpen(g) || searching;
     let counted = 0, hidden = 0;
     const visible = items.filter(it => {
       if (hasClock(it.e)) return true;
@@ -5774,6 +5802,10 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
       const name = st.t ? (st.t.e.text.length > 24 ? st.t.e.text.slice(0, 23) + "\u2026" : st.t.e.text) : "not found";
       const warn = st.st === "one-sided" ? "linked from one side only" : st.st === "external" ? "external, not confirmed" : st.st === "missing" ? "not found" : "";
       return `<button class="chip${st.st === "one-sided" ? " review" : st.st === "external" ? " ov" : ""}" data-line="${idx}" data-ti="${ti}" data-lnk="1" title="${esc(warn || (st.t ? st.t.e.text : ""))}"><span class="dl">${esc(LINK_WORD[l.kind])}:</span><b>${esc(name)}</b>${warn && st.st !== "missing" ? `<span class="dl2">${esc(warn)}</span>` : ""}</button>`;
+    }
+    if (t.dim === "set") {
+      const s = allSets().get(t.val), c = s && s.color ? "#" + s.color : "var(--line)";
+      return `<button class="chip" data-line="${idx}" data-ti="${ti}" data-setc="${esc(t.val)}" title="${s ? esc(s.name) : "set not found"}"><span class="sw" style="background:${c}"></span><span class="dl">set:</span><b>${esc(s ? s.name : "not found")}</b></button>`;
     }
     if (t.dim === "link" && t.val.startsWith("refer-")) {
       const r = refTarget(t.val.slice(6));
@@ -6116,6 +6148,19 @@ function valueMenu(pop, dim, cur, setVal, remove, ref) {
     // focus:off has no former form; journals of version 2 do not offer it (architecture 4.5).
     const v2 = dim === "focus" && withJ(ref ? lineRef(ref).j : CUR, () => (S.keys || {}).v) === KEY_V2;
     for (const v of VOCAB[dim]) if (!(v2 && v === "off")) opt(pop, v, () => pick(v), v === cur ? "cur" : "");
+  } else if (dim === "set") {
+    // The sets of all journals; a new one is defined in the journal of the entry, where the
+    // user may write meta lines.
+    const ej = ref ? lineRef(ref).j : "", e0 = ref ? entryAt(ref) : null;
+    const mine = e0 ? e0.tags.filter(t => t.dim === "set").map(t => t.val) : [];
+    if (mayDefineSet(ej)) inputRow(pop, "text", "", "new set", v => v.length <= 60 && !/#|\{\{/.test(v), v => pick(createSet(ej, v)), "", "Name of a new set, kept in the journal " + journalName(ej) + ".");
+    const list = [...allSets().values()].filter(x => !mine.includes(x.sid)).sort((a, b) => a.name.localeCompare(b.name));
+    for (const x of list) {
+      const b = opt(pop, x.name, () => pick(x.sid), "fo" + (x.sid === cur ? " cur" : ""));
+      const sw = document.createElement("span"); sw.className = "ln"; sw.style.background = x.color ? "#" + x.color : "var(--line)"; b.prepend(sw);
+      if (journals().length > 1) { const o = document.createElement("span"); o.className = "own"; o.textContent = journalName(x.j); b.append(o); }
+    }
+    if (!list.length && !mayDefineSet(ej)) { const n = document.createElement("div"); n.className = "hint"; n.style.padding = "8px 12px"; n.textContent = "No set to choose; you may not define one in this journal."; pop.appendChild(n); }
   } else if (dim === "link") {
     // Choose the kind of link, then the entry, from the open entries of all journals.
     const self = ref ? (entryAt(ref) || {}).id : "";
@@ -6153,13 +6198,14 @@ function removableTags(e) {
 function onChipClick(btn) {
   const idx = btn.dataset.line;
   const e = entryAt(idx);
+  if (btn.dataset.setc !== undefined) { setChipMenu(btn, idx, e); return; }
   if (!e) return;
   if (btn.dataset.minus) {
     const j = lineRef(idx).j;
     openPop(btn, pop => {
       for (const t of removableTags(e)) {
         const lk = t.dim === "link" ? { kind: t.val.split("-")[0], id: t.val.slice(t.val.indexOf("-") + 1) } : null;
-        const label = lk ? (lk.kind === "refer" ? "reference" : LINK_WORD[lk.kind]) + ": " + ((entryById(lk.id) || {}).e?.text || "not found") : t.dim + ": " + (t.val || "") + (t.ov ? " (only you)" : "");
+        const label = lk ? (lk.kind === "refer" ? "reference" : LINK_WORD[lk.kind]) + ": " + ((entryById(lk.id) || {}).e?.text || "not found") : t.dim === "set" ? "set: " + ((allSets().get(t.val) || {}).name || "not found") : t.dim + ": " + (t.val || "") + (t.ov ? " (only you)" : "");
         opt(pop, label, () => {
           if (lk && lk.kind !== "refer") { unlinkEntries(idx, lk.kind, lk.id); closePop(); return; }
           if (t.ov) removeOverlayTag(j, e.id, t.dim, t.val);
@@ -6182,7 +6228,7 @@ function onChipClick(btn) {
       // a second date makes a span, up to three facets and three topics.
       const dims = ADDABLE.filter(d => !has(e, d) || (d === "date" && nDates === 1) || (TAG_MAX[d] && d !== "date" && count(d) < TAG_MAX[d]));
       if (!dims.length) { const n = document.createElement("div"); n.className = "hint"; n.style.padding = "8px 12px"; n.textContent = "All tag types are set."; pop.appendChild(n); }
-      const dimLabel = d => d === "date" && nDates === 1 ? (has(e, "recurring") ? "date (end of series or of each occurrence)" : "date (end of span)") : (d === "facet" || d === "topic") && count(d) ? "another " + d : d === "link" ? "link to an entry" : d;
+      const dimLabel = d => d === "date" && nDates === 1 ? (has(e, "recurring") ? "date (end of series or of each occurrence)" : "date (end of span)") : (d === "facet" || d === "topic" || d === "set") && count(d) ? "another " + d : d === "link" ? "link to an entry" : d;
       for (const d of dims) opt(pop, dimLabel(d), () => {
         if (pop.classList.contains("sheet")) {
           // Phones: same height, a way back to the kinds of tags.
@@ -6198,6 +6244,8 @@ function onChipClick(btn) {
           valueMenu(pop, d, "", v => { if (!e.tags.some(t => t.dim === d && t.val === v)) addOverlayTag(j, e.id, d, v); }, null, idx);
         } else if (d === "link") {
           valueMenu(pop, "link", "", v => { const i = v.indexOf("-"); linkEntries(idx, v.slice(0, i), v.slice(i + 1)); }, null, idx);
+        } else if (d === "set") {
+          valueMenu(pop, "set", "", v => addToSet(idx, v), null, idx);
         } else valueMenu(pop, d, "", (v, tj) => { updateLine(idx, x => {
           const n = x.tags.filter(t => t.dim === d).length;
           if (d === "date" && n === 1) {
@@ -6491,7 +6539,7 @@ function agendaClick(ev) {
   const more = ev.target.closest(".more");
   if (more) {
     if (more.dataset.beyond !== undefined) showBeyond = more.dataset.beyond === "1";
-    else { const g = more.dataset.group; if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); }
+    else { const g = more.dataset.group, set = g === "today" ? foldedGroups : openGroups; if (set.has(g)) set.delete(g); else set.add(g); }
     render(); return;
   }
   // A closed entry found in the snapshot only: brought into the working copy first, then the
@@ -6632,7 +6680,7 @@ const noteDictation = dictation($("noteMic"), $("noteText"), () => noteCount());
 
 function render() {
   clipShow();
-  facetJournalsCache = null; facetColorCache = null;
+  facetJournalsCache = null; facetColorCache = null; setsCache = null;
   renderStatus();
   renderNotices();
   renderViewTitle();
@@ -6648,8 +6696,10 @@ function render() {
 // The memos (contract 25, architecture 5.6): the bookmark in the header shows them instead of the
 // list, grouped by facet; any view tab leaves them.
 let memoMode = false;
+// The set shown instead of the list (architecture 4.10f), by its id; "" for none.
+let setMode = "";
 function setView(v) {
-  memoMode = false;
+  memoMode = false; setMode = "";
   if (v === "month" || v === "agenda") {
     monthMode = v === "month";
     try { LS.setItem("agenda.month", monthMode ? "1" : "0"); } catch {}
@@ -6679,7 +6729,7 @@ $("btnMemo").onclick = () => {
   if (SEARCH.open) openSearch(false);
   if (view !== "agenda") setView(monthMode ? "month" : "agenda");
   if (!on) { setView(monthMode ? "month" : "agenda"); return; }
-  memoMode = true;
+  memoMode = true; setMode = "";
   $("btnMemo").setAttribute("aria-pressed", "true");
   // The memos are not one of the views: no view tab is chosen while they are shown.
   for (const b of document.querySelectorAll(".vtabs .tab, #bnav [data-bv]")) b.setAttribute("aria-pressed", "false");
@@ -6926,6 +6976,8 @@ $("mSave").onclick = () => {
 
 // Adding: a new line without a facet first asks for one (one tap).
 function addLine(v, jForce) {
+  // In the view of a set a new entry joins the set.
+  if (setMode && allSets().has(setMode) && !new RegExp("#set-" + setMode + "\\b").test(v)) v = v.trim() + " #set-" + setMode;
   const e = parse(v), f = filterState();
   if (!(jForce === undefined && e && targetFor(get(e, "facet")) === null)) checkpoint("Added: " + (e ? e.text : v));
   // The journal follows from the facet (architecture 8.11); if several journals have it, ask.
@@ -7541,6 +7593,213 @@ function changeLines(label, changes) {
   render();
   scheduleSync();
 }
+// ---------------------------------------------------------------------------
+// Sets (architecture 4.10f): a Set: line in one journal defines the set; its members carry
+// #set-<id> in any journal the user may write; Set order: gives the order.
+// ---------------------------------------------------------------------------
+let setsCache = null;
+function allSets() {
+  if (setsCache) return setsCache;
+  const out = new Map();
+  for (const j of journals()) withJ(j, () => { for (const [sid, s] of setsOf(parseLines(S.wc))) if (!out.has(sid)) out.set(sid, { ...s, j }); });
+  return (setsCache = out);
+}
+// Set lines are meta lines: written by the owner and, in a journal of version 4, by allies with edit.
+function mayDefineSet(j) {
+  if (readOnly(j)) return false;
+  const k = withJ(j, () => S.keys);
+  return !k || k.v !== 4 || ownsV4(j) || k.attr === "edit" || k.level === "owner";
+}
+// Open members of a set in the journals shown, as items of the list.
+function setMembers(sid) {
+  const out = [], t0 = today(), ovs = overlayMap();
+  for (const j of viewJournals()) withJ(j, () => {
+    const known = new Set(parseLines(S.snap).map(e => e.id + "/" + e.rev + "/" + contentKey(e)));
+    S.wc.split("\n").forEach((l, idx) => {
+      const e = parse(l);
+      if (!e || isMeta(e) || has(e, "done") || isProposalEntry(e) || !e.tags.some(t => t.dim === "set" && t.val === sid)) return;
+      e._j = j; e._ck = contentKey(e); applyOverlay(e, j, ovs);
+      const d = isMemo(e) ? "" : shownDate(e, t0);
+      out.push({ e, idx: j + "|" + idx, j, d, local: !e.id || !known.has(e.id + "/" + e.rev + "/" + e._ck), overdue: !!d && d < t0 });
+    });
+  });
+  return out;
+}
+// In the order of Set order; members it does not name follow by date, then by text.
+function orderedMembers(s) {
+  const pos = new Map((s.order || []).map((id, i) => [id, i])), at = it => pos.has(it.e.id) ? pos.get(it.e.id) : Infinity;
+  return setMembers(s.sid).sort((a, b) => at(a) - at(b) || (a.d || "\uffff").localeCompare(b.d || "\uffff") || a.e.text.localeCompare(b.e.text));
+}
+function setCounts() {
+  const n = new Map();
+  for (const j of viewJournals()) withJ(j, () => { for (const e of parseLines(S.wc)) if (!has(e, "done") && !isMeta(e)) for (const t of e.tags) if (t.dim === "set") n.set(t.val, (n.get(t.val) || 0) + 1); });
+  return n;
+}
+// The reference of the line with this #id in journal j, or "".
+function refOfId(j, id) {
+  return withJ(j, () => { const i = S.wc.split("\n").findIndex(l => { const e = parse(l); return e && e.id === id; }); return i < 0 ? "" : j + "|" + i; });
+}
+function setEntry(sid, name, color, role, rev) {
+  const tags = [{ dim: "type", val: "meta" }, { dim: "set", val: sid }];
+  if (color) tags.push({ dim: "color", val: color });
+  if (role) tags.push({ dim: "role", val: role });
+  tags.sort((x, y) => (DIM_RANK[x.dim] ?? 99) - (DIM_RANK[y.dim] ?? 99));
+  return { text: "Set: " + name, note: "", tags, id: sid, rev: rev || sid };
+}
+// A new set in journal j, coloured with the first colour of the palette no other set has.
+function createSet(j, name) {
+  const used = new Set([...allSets().values()].map(s => s.color));
+  const color = (PALETTE.map(c => c.slice(1).toLowerCase()).find(c => !used.has(c))) || "";
+  const sid = snow();
+  checkpoint("New set: " + name);
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + toLine(setEntry(sid, name, color, "")); });
+  setsCache = null;
+  log(jl(j) + ": set defined");
+  return sid;
+}
+function changeSet(sid, fn, label) {
+  const s = allSets().get(sid); if (!s || !mayDefineSet(s.j)) return;
+  const ref = refOfId(s.j, sid); if (!ref) return;
+  changeLines(label, [{ ref, fn }]);
+  setsCache = null;
+}
+const renameSet = (sid, name) => changeSet(sid, x => { x.text = "Set: " + name; }, "Set renamed: " + name);
+const colourSet = (sid, c) => changeSet(sid, x => { x.tags = x.tags.filter(t => t.dim !== "color"); if (c) x.tags.push({ dim: "color", val: c }); }, "Set colour changed");
+// The order of a set: a new revision of its Set order line, or the first such line.
+function writeSetOrder(sid, ids) {
+  const s = allSets().get(sid); if (!s || !mayDefineSet(s.j)) return;
+  const ref = s.orderId ? refOfId(s.j, s.orderId) : "";
+  if (ref) changeLines("Order of the set changed: " + s.name, [{ ref, fn: x => { x.text = setOrderText(sid, ids); } }]);
+  else {
+    checkpoint("Order of the set changed: " + s.name);
+    const id = snow();
+    withJ(s.j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + toLine({ text: setOrderText(sid, ids), note: "", tags: [{ dim: "type", val: "meta" }], id, rev: id }); });
+    render(); scheduleSync();
+  }
+  setsCache = null;
+}
+function addToSet(ref, sid) {
+  const e = entryAt(ref); if (!e || e.tags.some(t => t.dim === "set" && t.val === sid)) return;
+  updateLine(ref, x => { if (!x.tags.some(t => t.dim === "set" && t.val === sid)) x.tags.push({ dim: "set", val: sid }); });
+}
+const removeFromSet = (ref, sid) => updateLine(ref, x => { x.tags = x.tags.filter(t => !(t.dim === "set" && t.val === sid)); });
+// Removing a set closes its lines and takes the tag from every member the user may change.
+function removeSet(sid) {
+  const s = allSets().get(sid); if (!s || !mayDefineSet(s.j)) return;
+  const t0 = today(), changes = [];
+  for (const id of [sid, s.orderId].filter(Boolean)) { const ref = refOfId(s.j, id); if (ref) changes.push({ ref, fn: x => addTag(x, "done", t0) }); }
+  for (const it of setMembers(sid)) if (!readOnly(it.j)) changes.push({ ref: it.idx, fn: x => { x.tags = x.tags.filter(t => !(t.dim === "set" && t.val === sid)); } });
+  setMode = "";
+  changeLines("Set removed: " + s.name, changes);
+  setsCache = null;
+}
+function openSet(sid) {
+  if (SEARCH.open) openSearch(false);
+  if (view !== "agenda" || memoMode) setView(monthMode ? "month" : "agenda");
+  setMode = sid;
+  $("btnMemo").setAttribute("aria-pressed", "false");
+  render(); window.scrollTo(0, 0);
+}
+function setChipMenu(btn, idx, e) {
+  const sid = btn.dataset.setc, s = allSets().get(sid);
+  openPop(btn, pop => {
+    if (s && setMode !== sid) opt(pop, "Open the set", () => { closePop(); openSet(sid); });
+    if (s && s.order && e && e.id) {
+      const list = orderedMembers(s), i = list.findIndex(x => x.e.id === e.id);
+      const go = it => () => { closePop(); setMode = ""; goToEntry(it.e.id); };
+      if (i > 0) opt(pop, "Before: " + list[i - 1].e.text, go(list[i - 1]));
+      if (i >= 0 && i < list.length - 1) opt(pop, "After: " + list[i + 1].e.text, go(list[i + 1]));
+    }
+    if (e && idx) { sep(pop); opt(pop, "Remove from the set", () => { closePop(); removeFromSet(idx, sid); }, "danger"); }
+  }, s ? "set · " + s.name : "set · not found");
+}
+const GRIP_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>';
+let setDrag = null;
+// The view of a set instead of the list: its members in their order, a field to add
+// entries by search, the order changed by dragging. The filter does not apply here.
+function renderSetView() {
+  if (setDrag) return;
+  const s = allSets().get(setMode);
+  if (!s) { setMode = ""; renderAgenda(); return; }
+  $("sline").classList.add("hidden");
+  const f0 = $("setFind"), keep = f0 ? { v: f0.value, focus: document.activeElement === f0, a: f0.selectionStart, b: f0.selectionEnd } : null;
+  const items = orderedMembers(s), may = mayDefineSet(s.j);
+  let html = `<section class="setview" data-set="${esc(s.sid)}"><div class="sethead"><span class="sw" style="background:${s.color ? "#" + s.color : "var(--line)"}"></span><h2>${esc(s.name)}</h2>`
+    + `<span class="n">${items.length} ${items.length === 1 ? "entry" : "entries"}${journals().length > 1 ? " · " + esc(journalName(s.j)) : ""}</span>`
+    + `<button type="button" class="dx" data-setclose="1" aria-label="Close the set" title="Close the set">×</button></div>`;
+  if (may) html += `<div class="setacts"><button type="button" class="sec" data-setren="1">Rename</button><button type="button" class="sec" data-setcol="1">Colour</button><button type="button" class="danger" data-setdel="1">Remove set</button></div>`;
+  html += `<div class="setfind"><input id="setFind" placeholder="entries to add" autocomplete="off" autocapitalize="none" aria-label="Search entries to add to this set"></div><div id="setHits"></div>`;
+  html += items.length
+    ? items.map(it => `<div class="setrow" data-mid="${esc(it.e.id || "")}">${may && it.e.id ? `<button type="button" class="grip" aria-label="Move" title="Drag to change the order">${GRIP_SVG}</button>` : ""}${itemHtml(it, "set")}</div>`).join("")
+    : `<p class="hint none">No entry in this set yet. Search above for one to add, or type a new entry into the add field: it joins the set.</p>`;
+  $("agenda").innerHTML = html + `</section>`;
+  if (keep) { const f = $("setFind"); f.value = keep.v; if (keep.focus) { f.focus(); f.setSelectionRange(keep.a, keep.b); } setHits(); }
+}
+// Entries that could join the set: open, not meta, not members, in journals the user may write.
+function setHits() {
+  const box = $("setHits"), f = $("setFind"); if (!box || !f) return;
+  const q = f.value.trim().toLowerCase();
+  if (!q) { box.innerHTML = ""; return; }
+  const out = [];
+  for (const j of viewJournals()) { if (readOnly(j)) continue; withJ(j, () => S.wc.split("\n").forEach((l, idx) => {
+    const e = parse(l);
+    if (!e || isMeta(e) || has(e, "done") || isProposalEntry(e) || e.tags.some(t => t.dim === "set" && t.val === setMode)) return;
+    if (e.text.toLowerCase().includes(q)) out.push({ e, ref: j + "|" + idx, j });
+  })); }
+  box.innerHTML = out.slice(0, 12).map(x => `<button type="button" data-setadd="${esc(x.ref)}">${esc(x.e.text)}${journals().length > 1 ? `<span class="own">${esc(journalName(x.j))}</span>` : ""}</button>`).join("")
+    || `<p class="hint" style="padding:8px 4px">No matching entry.</p>`;
+}
+$("agenda").addEventListener("input", ev => { if (ev.target.id === "setFind") setHits(); });
+$("agenda").addEventListener("click", ev => {
+  if (!ev.target.closest(".setview")) return;
+  const b = ev.target.closest("button"); if (!b) return;
+  const sid = setMode, s = allSets().get(sid); if (!s) return;
+  if (b.dataset.setclose) { ev.stopPropagation(); setMode = ""; render(); return; }
+  if (b.dataset.setadd) { ev.stopPropagation(); $("setFind").value = ""; addToSet(b.dataset.setadd, sid); return; }
+  if (b.dataset.setren) {
+    ev.stopPropagation();
+    openPop(b, pop => inputRow(pop, "text", s.name, "name of the set", v => v.length > 0 && v.length <= 60 && !/#|\{\{/.test(v), v => { closePop(); renameSet(sid, v); }, "", ""), "Rename set");
+    return;
+  }
+  if (b.dataset.setcol) {
+    ev.stopPropagation();
+    openPop(b, pop => {
+      for (const c of PALETTE) { const o = opt(pop, c, () => { closePop(); colourSet(sid, c.slice(1).toLowerCase()); }, s.color === c.slice(1).toLowerCase() ? "cur" : ""); const sw = document.createElement("span"); sw.className = "ln"; sw.style.background = c; o.prepend(sw); }
+      opt(pop, "No colour", () => { closePop(); colourSet(sid, ""); }, s.color ? "" : "cur");
+    }, "Colour of the set");
+    return;
+  }
+  if (b.dataset.setdel) {
+    ev.stopPropagation();
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tap again: remove the set"; return; }
+    removeSet(sid);
+  }
+}, true);
+// Dragging a row by its handle; the order is written when it is let go.
+$("agenda").addEventListener("pointerdown", ev => {
+  const g = ev.target.closest(".setview .grip"); if (!g) return;
+  ev.preventDefault();
+  const row = g.closest(".setrow");
+  setDrag = { row, box: row.parentNode, before: [...row.parentNode.querySelectorAll(".setrow")].map(r => r.dataset.mid).join(" ") };
+  row.classList.add("drag");
+  try { g.setPointerCapture(ev.pointerId); } catch {}
+});
+$("agenda").addEventListener("pointermove", ev => {
+  if (!setDrag) return;
+  const { row, box } = setDrag;
+  const next = [...box.querySelectorAll(".setrow")].filter(r => r !== row).find(r => { const rc = r.getBoundingClientRect(); return ev.clientY < rc.top + rc.height / 2; });
+  if (next) { if (row.nextSibling !== next) box.insertBefore(row, next); } else if (box.lastElementChild !== row) box.appendChild(row);
+});
+const endSetDrag = () => {
+  if (!setDrag) return;
+  const { row, box, before } = setDrag;
+  setDrag = null; row.classList.remove("drag");
+  const ids = [...box.querySelectorAll(".setrow")].map(r => r.dataset.mid).filter(Boolean);
+  if (ids.join(" ") !== before.split(" ").filter(Boolean).join(" ")) writeSetOrder(setMode, ids); else render();
+};
+$("agenda").addEventListener("pointerup", endSetDrag);
+$("agenda").addEventListener("pointercancel", endSetDrag);
+
 const addLinkTag = (x, val) => { if (!x.tags.some(t => t.dim === "link" && t.val === val)) x.tags.push({ dim: "link", val }); };
 const dropLinkTag = (x, val) => { x.tags = x.tags.filter(t => !(t.dim === "link" && t.val === val)); };
 // Links entry `ref` to entry `id`: this side always, the other side where the user may

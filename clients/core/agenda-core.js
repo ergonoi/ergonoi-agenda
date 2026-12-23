@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","topic","set","done","archive","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -218,8 +218,10 @@ function checkTag(dim, v) {
     // The kinds of link (architecture 4.10c): with, to, from and both stand on both entries,
     // refer only on the one that refers (4.10b).
     case "link": return /^(with|to|from|both|refer)-\d{19}$/.test(v);
-    // Membership in a set: the #id of its Set: line (architecture 4.10d).
+    // Membership in a set: the #id of its Set: line (architecture 4.10f).
     case "set": return /^\d{19}$/.test(v);
+    // On a Set: line: its entries act as properties of the entries they are linked to (map).
+    case "role": return v === "property";
     // "open" marks a proposal of an ally with contribute that awaits its decision.
     case "decision": return ["open", "accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
@@ -249,6 +251,28 @@ const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60, link: 500, set: 100 };
 // Links (architecture 4.10c): the kind the other entry carries for the same link; refer has none.
 const LINK_COUNTER = { with: "with", to: "from", from: "to", both: "both" };
 const linksOf = e => e.tags.filter(t => t.dim === "link").map(t => { const i = t.val.indexOf("-"); return { kind: t.val.slice(0, i), id: t.val.slice(i + 1) }; });
+// Sets (architecture 4.10f): "Set: <name> #set-<id> [#color-…] [#role-property] #type-meta",
+// whose #id is the set id, and at most one "Set order: <set id> <id> … #type-meta" per set
+// (its newest revision counts). Built from the current entries; closed or removed lines count
+// as absent.
+const SET_RE = /^Set:\s*(.*)$/;
+const SET_ORDER_RE = /^Set order:\s*(\d{19})((?:\s+\d{19})*)\s*$/;
+function setsOf(entries) {
+  const sets = new Map(), orders = new Map();
+  for (const e of entries) {
+    if (!e || !e.id || has(e, "done") || has(e, "removed")) continue;
+    const m = SET_RE.exec(e.text), o = SET_ORDER_RE.exec(e.text);
+    if (o) {
+      const was = orders.get(o[1]);
+      if (!was || e.rev > was.rev) orders.set(o[1], { id: e.id, rev: e.rev, ids: o[2].trim() ? o[2].trim().split(/\s+/) : [] });
+    } else if (m && get(e, "set") === e.id) {
+      sets.set(e.id, { sid: e.id, name: m[1].trim() || "set", color: get(e, "color") || "", role: get(e, "role") || "", entry: e, order: null, orderId: "" });
+    }
+  }
+  for (const [sid, o] of orders) { const s = sets.get(sid); if (s) { s.order = [...new Set(o.ids)]; s.orderId = o.id; } }
+  return sets;
+}
+const setOrderText = (sid, ids) => "Set order: " + sid + (ids.length ? " " + ids.join(" ") : "");
 // "none" (plan 003) is the facet of an entry that belongs to no life area. It can be chosen
 // and declared like any facet; it is shown grey, as an entry without a facet.
 const validFacetName = v => RE_FACET.test(v);
@@ -267,9 +291,9 @@ function validate(e) {
   }
   e.tags = keep;
   if (bad.length) { e.text += " " + bad.join(" "); addTag(e, "review", "needed"); }
-  // Tag definitions, journal names, learned rules (spec 3.4, 8.12) and comments need no
-  // facet; a review flag set for that reason alone is dropped.
-  if (DEF_RE.test(e.text) || COMMENT_RE.test(e.text)) { if (!bad.length && !has(e, "facet")) e.tags = e.tags.filter(t => t.dim !== "review"); }
+  // Tag definitions, journal names, learned rules (spec 3.4, 8.12), other meta lines such as
+  // sets (4.10f) and comments need no facet; a review flag set for that reason alone is dropped.
+  if (DEF_RE.test(e.text) || COMMENT_RE.test(e.text) || get(e, "type") === "meta") { if (!bad.length && !has(e, "facet")) e.tags = e.tags.filter(t => t.dim !== "review"); }
   else if (!has(e, "facet") && !has(e, "review")) addTag(e, "review", "needed");
 }
 
@@ -1784,7 +1808,7 @@ async function placeOf(W, f) {
 export {
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, changeKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
-  isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, validFacetName, stockParts, stockFingerprint, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
+  isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, SET_RE, SET_ORDER_RE, setsOf, setOrderText, validFacetName, stockParts, stockFingerprint, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,
   TE, TD, b64, unb64, hex, PHRASE_WORDS, PAD, MAX_LINE, NONCE, GCM_TAG, LINE_TEXT_MAX, lineFits,
   normPhrase, phraseProblem, newPhrase, memberId,
   deriveKeysV, allyCodeOf, allyPointerKey, keysFromAllyCode, guestCodeOf, keysFromGuestCode, handoverCodeOf, parseHandoverCode, codeKind, acctOf, authHeaders, deleteHeaders, canWrite, canReplace, replaceHeaders, KEY_V2, KEY_V3, KEY_NEW, importEncKey, encryptWith, decryptWith, decryptFileWith,

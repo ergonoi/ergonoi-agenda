@@ -351,6 +351,20 @@ The first 10 hex characters of SHA-256 of the event's `UID` (8.13). Set on impor
 - **Closing an entry with links** asks what becomes of them: *Bridge* links each entry before it (`from`) to each entry after it (`to`), and the entries it belongs with (`with`, `both`) to each other; *Split* ends the links. Either way the closed entry and its neighbours keep no half of a link. *Keep the links* leaves everything as it is.
 - The agenda offers *Belongs with*, *Leads to*, *Comes from* and *Refers to*; it reads, shows and keeps `#link-both`. Edge attributes of a map (`#edge-…`) are not part of the agenda.
 
+
+### 4.10f `#set-<snowflake>` — sets
+
+```
+Set: <name> #type-meta [#color-<rrggbb>] [#role-property] #set-<id> #id-<id> #rev-…
+Set order: <id> <member id> <member id> … #type-meta #id-… #rev-…
+```
+
+- A set is a named collection of entries put together deliberately. The `Set:` line defines it; its `#id` is the set's id and stands again in its `#set-`. Members carry `#set-<id>`; an entry may be in several sets (3.3).
+- **Order** is optional: one `Set order:` line per set, whose newest revision counts, lists the members in their order. Members it does not name follow by date; ids of entries that are gone are ignored.
+- **Colour** colours the set's chip and its row in the side panel; `#role-property` is read and kept (the map uses it), the agenda does not act on it.
+- **Who writes.** `Set:` and `Set order:` are meta lines: the owner and, in a journal of version 4, allies with *edit*. Membership is a tag of the entry: whoever may change the entry. A set lives in one journal; members may stand in any journal the user may write. Members in journals the user may only read are shown, not changed.
+- **In the client.** Every member shows the chip `set: <name>`; for an ordered set its menu names the entries before and after. *+ → set* adds an entry to a set or defines a new one in the entry's journal. The side panel lists the sets; a tap shows the set instead of the list: its members in their order (the filter does not apply), a field to add entries by search, the add field adding new entries to the set, the order changed by dragging a row by its handle, *Rename*, *Colour* and *Remove set* (two taps: closes the set's lines and takes the tag from every member the user may change).
+- Meta lines need no facet and get no review flag for lacking one (3.4).
 ### 4.11 `#id-<snowflake>`
 
 Unique, chronologically sortable item identity. 64-bit Snowflake: 41 bits milliseconds since 2024-01-01 UTC, 10 bits machine ID (from hostname), 12 bits sequence; zero-padded to 19 digits.
@@ -909,7 +923,7 @@ The **web application** keeps the equivalent in browser storage: phrase, derived
 
 The complete interface specification is the ergonoi design contract: Part I for values and controls, Part II for views, dialogs, gestures and ordering. Summary:
 
-- **Groups and limits.** *Today* (including overdue items, at most 5), *Tomorrow* (5), *Next 7 days* (10), *Later* (days 8–30, 10). Items with a clock time do not count against the limit. Further items of a group are reached by expanding it; items after 30 days on request (*Show all*), without a further horizon. Every item appears exactly once, recurring items at their next occurrence. Details in contract 18.
+- **Groups and limits.** *Today* (including overdue items) in full, until it is folded with *Show fewer* (then 5); *Tomorrow* (5), *Next 7 days* (10), *Later* (days 8–30, 10). Items with a clock time do not count against the limit. Further items of a group are reached by expanding it; items after 30 days on request (*Show all*), without a further horizon. Every item appears exactly once, recurring items at their next occurrence. Details in contract 18.
 - **Order within a group** (fallback without a weighting model): recurring items without a clock time, then items with a clock time by date and time, then the rest by `action:now`, focus (high, missing or medium, low, off), date. A missing focus means *not assessed* and counts as medium. The actual weighting of relevance across facets and times of day requires a language model and rules in the human directory; it is outside the static client (open issue 7).
 - **Collapsed by default.** An item shows only its time or date, its text, the facet colour as a bar at the left edge, and short state markers in muted text (`action` value, `now` in Scarlet Fire, `high`, ↻ for recurring, `review` and *not synced* in Amber Flame). A chevron on the right expands the item to show all tags; the state is kept per item while the page is open.
 - **Tags as chips.** In the expanded state, every tag of an item is shown as `dimension:value`, including those already reflected elsewhere (date, time), so each can be changed directly. `#id` and `#rev` are not shown.
