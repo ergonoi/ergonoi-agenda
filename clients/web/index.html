@@ -4057,11 +4057,14 @@ async function folderMarkCheck(text, acct, fpr) {
   const own = keysOfAccount(acct);
   if (own && own.k.d) return { state: proof === hex(new Uint8Array(await crypto.subtle.digest("SHA-256", unhex(own.k.d)))) ? "valid" : "forged", time };
   if (own && own.k.v === 4) {
+    // Only the owner the chain names now can be checked; before this device has read the
+    // journal, the owner it knows from its code may no longer be the owner: a mark that does
+    // not verify then is not taken for forged.
     const r = v4Read.get(own.j), pub = r && r.owner && r.owner.sign ? r.owner.sign : own.k.owner ? unb64(own.k.owner) : null;
     const signed = ls.find(l => l.includes("\tsig1:"));
     const sp = signed ? splitSigned(signed) : null;
     const ok = !!(sp && sp.line === "Deleted: " + acct + " " + time && pub && await verifySigned(MARK_CONTEXT, sp, pub, own.k.jid));
-    return { state: ok ? "valid" : "forged", time };
+    return { state: ok ? "valid" : r ? "forged" : "unverified", time };
   }
   return { state: folderMarkValid(text, fpr) ? "unverified" : "forged", time };
 }
