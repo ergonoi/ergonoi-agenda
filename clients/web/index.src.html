@@ -3189,8 +3189,10 @@ async function syncOne() {
     // The working copy changes with it; that is no edit made during the sync.
     if (S.outbox.length && S.keys.v === 4) { const same = S.wc === wcAfterDerive; restampOutbox(); if (same) wcAfterDerive = S.wc; }
     if (S.outbox.length) {
-      const enc = [], keep = [];
-      for (let l of S.outbox) {
+      // Lines added to the outbox while this batch is encrypted (a deletion, a removal) are kept
+      // for the next batch, not lost when the outbox is set to what was encrypted.
+      const enc = [], keep = [], batch = S.outbox;
+      for (let l of batch) {
         // A journal of version 4 checks the member's rights before writing:
         // the readers would not count the line.
         // A change of an ally with contribute to a foreign entry is written as a proposal
@@ -3203,7 +3205,7 @@ async function syncOne() {
         if (c) { enc.push(c); keep.push(l); }
         else { S.quarantine = S.quarantine.concat([l]); addNotice("Line too long, moved to the quarantine: " + l.slice(0, 80) + "…"); }
       }
-      S.outbox = keep;
+      S.outbox = keep.concat(S.outbox.filter(l => !batch.includes(l)));
       if (enc.length) {
         await backend().append(enc);
         // Sent once, a line keeps its revision until it is confirmed: sent again, it must be
