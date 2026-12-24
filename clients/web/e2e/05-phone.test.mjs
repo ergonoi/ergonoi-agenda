@@ -22,7 +22,9 @@ export default async function ({ b }) {
   check(sf.q >= 0 && sf.q < 16 && sf.top < 4 && sf.menu, "the search field opens beside the magnifier " + JSON.stringify(sf));
   await p.evaluate(() => openSearch(false)); await sleep(100);
   await p.evaluate(() => $("tabText").click()); await sleep(200);
-  check(await p.evaluate(() => view === "text" && $("tabText").getAttribute("aria-pressed") === "true"), "the text symbol opens the text of the open tab");
+  check(await p.evaluate(() => view === "text" && $("tabText").getAttribute("aria-pressed") === "true" && document.querySelector('#bnav [data-bv="agenda"]').getAttribute("aria-pressed") === "true"), "the text symbol opens the text of the open tab, which stays chosen");
+  const pm = await p.evaluate(() => { const c = getComputedStyle($("tabText")), s = $("tabText").querySelector("svg").getBoundingClientRect(), m = $("btnMemo").querySelector("svg").getBoundingClientRect(); return { b: c.borderBottomWidth, mid: Math.abs((s.top + s.bottom) / 2 - (m.top + m.bottom) / 2) }; });
+  check(pm.b === "2px" && pm.mid <= 1, "the open text marked with the tab line, symbols still on one line " + JSON.stringify(pm));
   await p.evaluate(() => $("tabText").click()); await sleep(200);
   check(await p.evaluate(() => view === "agenda" && !monthMode), "and closes it again");
 

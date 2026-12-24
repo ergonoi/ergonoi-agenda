@@ -179,6 +179,8 @@
     header .hbtns { display:flex; align-items:center; }
     header #btnClip:not(.hidden), header #btnMemo, header #btnSearch, header #tabText { display:inline-flex !important; align-items:center; justify-content:center; height:var(--tap); border:0 !important; padding-top:0 !important; padding-bottom:0 !important; }
     #btnClip svg, #btnMemo svg, #btnSearch svg, #tabText svg { display:block; }
+    header #tabText { border-top:2px solid transparent !important; border-bottom:2px solid transparent !important; border-radius:0; }
+    header #tabText[aria-pressed="true"] { border-bottom-color:var(--fg) !important; } /* the open text, marked as a chosen tab (contract 8) */
     #btnClip svg { transform:translateY(-1px); } /* the tray is drawn low in its box */
     :root { --bn:64px; }
     /* Two rows: menu, the whole wordmark and the sync dot; below, the magnifier on the left,
@@ -6829,10 +6831,12 @@ function setView(v) {
   $("btnSearch").setAttribute("aria-pressed", String(SEARCH.open && v === "agenda"));
   $("btnMemo").setAttribute("aria-pressed", "false");
   if (v === "settings") { prepSettings(); window.scrollTo(0, 0); } else disarm();
-  $("tabAgenda").setAttribute("aria-pressed", v === "agenda" && !monthMode);
-  $("tabMonth").setAttribute("aria-pressed", v === "agenda" && monthMode);
+  // The text belongs to the open tab: that tab stays chosen while its text is shown.
+  const inTab = v === "agenda" || v === "text";
+  $("tabAgenda").setAttribute("aria-pressed", String(inTab && !monthMode));
+  $("tabMonth").setAttribute("aria-pressed", String(inTab && monthMode));
   $("tabText").setAttribute("aria-pressed", String(v === "text"));
-  for (const b of document.querySelectorAll("#bnav [data-bv]")) b.setAttribute("aria-pressed", String(b.dataset.bv === (v === "agenda" ? (monthMode ? "month" : "agenda") : v)));
+  for (const b of document.querySelectorAll("#bnav [data-bv]")) b.setAttribute("aria-pressed", String(b.dataset.bv === (inTab ? (monthMode ? "month" : "agenda") : v)));
   if (ME && v !== "text") endManual();
   if (v === "text") { if (!journals().includes(textJ)) textJ = ""; renderTextJ(); $("wc").value = visibleWc(textJ); }
   render();

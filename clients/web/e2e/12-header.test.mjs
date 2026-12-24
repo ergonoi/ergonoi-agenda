@@ -15,7 +15,9 @@ export default async function ({ svc, b }) {
   const tx = await A.evaluate(() => { const b = [...document.querySelectorAll("header .hbtns > button")].filter(x => x.offsetParent).map(x => x.id); return b.indexOf("tabText") === b.indexOf("btnSync") - 1 && !document.querySelector("header .vtabs #tabText"); });
   check(tx, "text is a symbol left of sync, not a view tab");
   await A.evaluate(() => $("tabMonth").click()); await sleep(150); await A.evaluate(() => $("tabText").click()); await sleep(200);
-  check(await A.evaluate(() => view === "text" && $("tabMonth").getAttribute("aria-pressed") === "false"), "the text symbol opens the text of the open tab");
+  check(await A.evaluate(() => view === "text" && $("tabMonth").getAttribute("aria-pressed") === "true" && $("tabText").getAttribute("aria-pressed") === "true"), "the text symbol opens the text of the open tab, which stays chosen");
+  const mk = await A.evaluate(() => { const c = getComputedStyle($("tabText")); return { b: c.borderBottomWidth, col: c.borderBottomColor, fg: getComputedStyle($("tabMonth")).borderBottomColor, ink: c.color === getComputedStyle($("btnSync")).color }; });
+  check(mk.b === "2px" && mk.col === mk.fg && mk.ink, "the open text is marked as a chosen tab, in the colour of the other symbols " + JSON.stringify(mk));
   await A.evaluate(() => $("tabText").click()); await sleep(200);
   check(await A.evaluate(() => monthMode && $("tabMonth").getAttribute("aria-pressed") === "true"), "and leads back to that tab");
   await A.evaluate(() => $("tabAgenda").click()); await sleep(150);
