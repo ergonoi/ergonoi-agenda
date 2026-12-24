@@ -14,9 +14,16 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 3; i++) { await A.evaluate(j => withJAsync(j, syncOne), old); await settled(A); }
   const oldBefore = await A.evaluate(j => withJ(j, () => S.snap), old);
 
-  const mv = await A.evaluate(async j => { try { return await moveToV4(j); } catch (err) { return { err: err.message }; } }, old);
-  check(!mv.err && mv.id, "the journal is moved: " + JSON.stringify(mv));
+  // The move asks for the owner's name in the journal; without it nothing moves.
+  await A.evaluate(j => openJournal(j), old); await sleep(200);
+  await A.evaluate(() => { $("jV4Name").value = ""; $("jMoveV4").click(); $("jMoveV4").click(); }); await sleep(300);
+  check(await A.evaluate(j => !extraJournals().some(x => x.id !== j && x.role === "own"), old) && /Enter your name/.test(await A.evaluate(() => $("jMsg").textContent)), "without a name the journal is not moved");
+  await A.evaluate(() => { $("jV4Name").value = "Markus"; $("jMoveV4").click(); $("jMoveV4").click(); });
+  let mv = {};
+  for (let i = 0; i < 40 && !mv.id; i++) { await sleep(250); mv = await A.evaluate(j => { const x = extraJournals().find(e => e.id !== j && e.role === "own"); return x ? { id: x.id } : {}; }, old); }
+  check(!!mv.id, "the journal is moved: " + JSON.stringify(mv));
   await settled(A);
+  check(await A.evaluate(n => v4Read.get(n).owner.name, mv.id) === "Markus", "the Owner: line carries the name given");
   const state = await A.evaluate(([o, n]) => ({
     keys: withJ(n, () => ({ v: S.keys.v, level: S.keys.level, epoch: S.keys.epoch })),
     texts: withJ(n, () => parseLines(S.snap).map(e => e.text)),

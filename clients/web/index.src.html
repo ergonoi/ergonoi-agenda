@@ -1461,6 +1461,8 @@
         <p class="hint">Copies this journal into one of version 3. The words stay the same, and so do the codes you gave: allies and guests of this journal are taken to the new one at their next sync. This journal stays on the server until you delete it; what is still written there is carried over.</p>
       </div>
       <div id="jV4Row" class="hidden">
+        <label for="jV4Name">Your name in the journal</label>
+        <input id="jV4Name" autocomplete="off" autocapitalize="words" maxlength="40">
         <div class="btnrow"><button type="button" class="sec" id="jV4Export">Export as plain text first</button><button type="button" class="sec" id="jMoveV4">Move to version 4</button></div>
         <p class="hint">Moves this journal into a new one of version 4, in which every line is signed by whoever wrote it. Allies and guests of this journal must be admitted anew in the new journal, with new codes; until then only you can read it. Export it as plain text first and keep the file. This journal stays unchanged on the server, and you can go back to it as long as you keep it.</p>
       </div>
@@ -9418,6 +9420,7 @@ function openJournal(j) {
   // Moving to version 4: the owner of a further journal of version 3,
   // one journal at a time; the hint says that allies and guests are admitted anew.
   const v4 = !adding && keys && keys.v === 4;
+  if ($("jV4Name") && !$("jV4Name").value) $("jV4Name").value = myV4Name();
   $("jV4Row").classList.toggle("hidden", adding || gone || !j || !keys || keys.v !== KEY_V3 || keys.level !== "owner" || codeKind(withJ(j, () => S.phrase) || "") !== "phrase" || S.cfg.mode === "local" || hiddenJournal(j));
   // A journal of version 4: its owner hands out codes of version 4 (ally edit, ally contribute,
   // guest); members pass on none. No handover and no projections yet.
@@ -9482,10 +9485,12 @@ twoTap($("jUpgrade"), "Upgrade to version 3", () => "Tap again: copy it into a j
 });
 $("jV4Export").onclick = () => withJAsync(jEditing, () => exportJournal(true));
 twoTap($("jMoveV4"), "Move to version 4", () => "Tap again: move it; allies and guests must be admitted anew", async () => {
-  const j = jEditing;
+  const j = jEditing, name = $("jV4Name").value.replace(/["#\n\r\t]/g, "").trim();
+  // The members of the new journal see this name with the owner's lines and invitations.
+  if (!name) { $("jMsg").textContent = "Enter your name in the journal: its members see it."; $("jV4Name").focus(); disarm(); return; }
   $("jMsg").textContent = "Moving the journal";
   try {
-    const r = await moveToV4(j);
+    const r = await moveToV4(j, name);
     $("dlgJournal").close();
     openJournal(r.id);
     $("jMsg").textContent = "Moved to version 4 with " + r.lines + " lines. Only you can read it until you admit allies and guests anew. The former journal stays unchanged on the server; you can go back to it here.";
@@ -9988,7 +9993,7 @@ async function copyInto(j, lines) {
 // Moves journal j of version 3 into a new journal of version 4: the
 // owner signs every current line as taken over; the old journal stays unchanged and hidden
 // here, and can be gone back to. Allies and guests are admitted anew.
-async function moveToV4(j) {
+async function moveToV4(j, ownerName = "") {
   if (!j) throw new Error("the default journal is not moved");
   await syncJournalNow(j);
   const src = withJ(j, () => ({ snap: S.snap, outbox: S.outbox, keys: S.keys, phrase: S.phrase }));
@@ -10009,7 +10014,7 @@ async function moveToV4(j) {
   const meta = [
     `Journal id: ${jid} #journal-agenda #type-meta`,
     `Journal version: ${V4_JOURNAL_VERSION} #type-meta`,
-    `Owner: ${me} ed25519:${b64u(k4.signPub)} x25519:${b64u(k4.boxPub)} "${(withJ("", () => S.cfg.name) || "Owner").replace(/"/g, "")}" #type-meta` + idRev(),
+    `Owner: ${me} ed25519:${b64u(k4.signPub)} x25519:${b64u(k4.boxPub)} "${(ownerName || "Owner").replace(/["#\n]/g, "").slice(0, 40)}" #type-meta` + idRev(),
     `Place: ${jid} 1 ${place.acct} #type-meta` + idRev(),
   ];
   const stored = [];
