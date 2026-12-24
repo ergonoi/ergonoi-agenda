@@ -1472,7 +1472,7 @@
       <div id="jV1Row" class="hidden">
         <label>The former journal of version 2</label>
         <div class="hint" id="jV1Members"></div>
-        <div class="btnrow"><button type="button" class="sec hidden" id="jV4Back">Back to the previous journal</button><button type="button" class="danger" id="jV1Remove">Remove it from my journals</button><button type="button" class="danger" id="jV1Delete">Delete the version 2 journal on server</button></div>
+        <div class="btnrow"><button type="button" class="sec hidden" id="jV4Back">Back to the previous journal</button><button type="button" class="danger" id="jV1Remove">Remove it from my journals</button><button type="button" class="danger" id="jV1Delete">Delete the old journal on server</button></div>
         <p class="hint">Removing takes the old journal out of your journals on all your devices; it stays on the server for whoever still uses its words, and what they write there no longer reaches this journal.</p>
       </div>
       </div>
@@ -1483,7 +1483,7 @@
         <p class="hint">Someone else becomes owner under their own words; you stay an ally of the new journal.</p>
         <p class="hint hidden" id="jHandDone" style="margin:4px 0 0"></p>
       </div>
-        <div class="jend" id="jStopRow"><button type="button" class="danger" id="jStop">Stop sharing for anybody</button><p class="hint">New words for the journal; everybody else loses access, and the old journal is deleted on the server.</p></div>
+        <div class="jend" id="jStopRow"><button type="button" class="danger" id="jStop">Stop sharing for anybody</button><p class="hint">The journal goes on under new words, and everybody else loses access to it. The old journal stays on the server until you delete it.</p></div>
         <div class="jend" id="jDeleteRow"><button type="button" class="danger" id="jDelete">Delete on server</button><p class="hint">Deletes it on the server with its backups. From then on nobody can open it, and every device that shares it removes its copy at its next synchronisation. For 7 days you can undo it.</p></div>
         <div class="jend" id="jRemoveRow"><button type="button" class="danger" id="jRemove">Remove from my journals</button><p class="hint">Takes it out of your journals on all your devices; the journal stays on the server.</p></div>
       </div>
@@ -2084,7 +2084,7 @@ const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal 
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
-const PRIVATE_RE = /^(Projection|Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Default journal moved|Facet colour|View order):/;
+const PRIVATE_RE = /^(Projection|Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Journal replaced|Default journal moved|Facet colour|View order):/;
 
 const TE = new TextEncoder(), TD = new TextDecoder();
 
@@ -4927,7 +4927,8 @@ async function sync() {
             log(jl(m.id) + ": deleted on the server; no longer read");
             continue;
           }
-          if (carryOver(m.id, m.upgraded)) resyncWanted = true;
+          // After stop sharing nothing of the old journal reaches the new one.
+          if (!m.stopped && carryOver(m.id, m.upgraded)) resyncWanted = true;
         } catch (err) { log(jl(m.id) + ": reading the version 2 journal failed: " + err.message); }
       }
     }
@@ -4935,6 +4936,7 @@ async function sync() {
     // only on the basis of a default journal that was just read from the server.
     if (S.cfg.mode !== "local" && !defaultFailed && await adoptJournals()) resyncWanted = true;
     if (S.cfg.mode !== "local" && !defaultFailed && followDefaultMove()) resyncWanted = true;
+    if (S.cfg.mode !== "local" && !defaultFailed && followReplaced()) resyncWanted = true;
     if (S.cfg.mode !== "local" && !defaultFailed) clipCheck();
     if (S.cfg.mode !== "local" && !defaultFailed) cleanOverlays();
     if (S.cfg.mode !== "local" && !errors.length) { restoreWrongTombstones(); healMoves(); }
@@ -5542,7 +5544,7 @@ function isKeyLine(l) { const e = parse(l); return !!(e && KEY_RE.test(e.text));
 // Lines bound to the account a journal belongs to (architecture 8.6, 8.11e): its identity and
 // version, key lines, upgrade pointers and handover lines. A plain-text export leaves them
 // out; brought into another journal by import or the text view, they are dropped.
-const ACCOUNT_LINE_RE = /^(Journal (id|version|upgraded|upgraded for allies|handover|handed over)|Account setting):/;
+const ACCOUNT_LINE_RE = /^(Journal (id|version|upgraded|upgraded for allies|handover|handed over|replaced)|Account setting):/;
 function accountBound(l) { const e = parse(l); return !!e && (KEY_RE.test(e.text) || ACCOUNT_LINE_RE.test(e.text)); }
 function visibleWc(j) { return withJ(j, () => S.wc.split("\n").filter(l => !isKeyLine(l)).join("\n")); }
 // Open key lines of the default journal by journal id.
@@ -10807,7 +10809,7 @@ function renderJournalList() {
     // The version of the journal (8.11e) and the level of access (audit U2): owner, ally
     // or guest.
     const k = withJ(j, () => S.keys) || {};
-    const level = (journalKind(j) !== "agenda" ? " · kind " + journalKind(j) : "") + " · version " + k.v + " · " + ({ owner: "owner", ally: "ally", guest: "guest, read only" })[k.level];
+    const level = " · " + journalKind(j) + " · version " + k.v + " · " + ({ owner: "owner", ally: "ally", guest: "guest, read only" })[k.level];
     const state = withJ(j, () => S.gone) ? ` · <span style="color:var(--scarlet)">deleted on the server</span>` : withJ(j, () => S.missing.length) ? ` · <span style="color:var(--scarlet)">lines vanished</span>` : j && handedOverTo(j) ? " · taken over by its new owner" : j && handoverLines().has(j) ? " · handover pending" : "";
     const role = level + state;
     // A journal just added has not been read yet: say so instead of describing it as empty.
@@ -11342,7 +11344,7 @@ function openJournal(j) {
   const v1 = !adding ? upgradedFrom(j) : "";
   const v1m = fromDefault ? { v4: true } : extraJournals().find(m => m.id === v1) || {};
   $("jV1Row").classList.toggle("hidden", !v1 && !fromDefault);
-  $("jV1Row").querySelector("label").textContent = v1m.handover ? "The journal you took over, until its former owner deletes it" : v1m.v4 ? "The former journal of version 3" : "The former journal of version 2";
+  $("jV1Row").querySelector("label").textContent = v1m.handover ? "The journal you took over, until its former owner deletes it" : v1m.stopped ? "The journal before you stopped sharing: whoever shared it still sees it as it was" : v1m.v4 ? "The former journal of version 3" : "The former journal of version 2";
   $("jV4Back").classList.toggle("hidden", !v1m.v4);
   $("jV1Delete").classList.toggle("hidden", !!v1m.handover || fromDefault);
   // The former default journal is the account: it is neither removed nor deleted from here.
@@ -11440,14 +11442,14 @@ $("jCodeOk").onclick = async () => {
     sync();
   } catch (err) { $("jMsg").textContent = err.message; }
 };
-twoTap($("jV1Delete"), "Delete the version 2 journal on server", () => "Tap again: delete the old journal; whoever has only its words loses access", async () => {
+twoTap($("jV1Delete"), "Delete the old journal on server", () => "Tap again: delete the old journal; whoever still uses it loses access", async () => {
   const v1 = upgradedFrom(jEditing);
   try {
     await sync();
     await deleteOnServer(v1);
     removeJournal(v1);
     $("jV1Row").classList.add("hidden");
-    $("jMsg").textContent = "The version 2 journal was deleted on the server.";
+    $("jMsg").textContent = "The old journal was deleted on the server.";
   } catch (err) { $("jMsg").textContent = "Deleting failed: " + err.message; disarm(); }
 });
 // The owner code is the phrase as a QR code: another device of the owner reads it with Scan QR code.
@@ -13068,27 +13070,107 @@ twoTap($("clipClear"), "Clear", () => "Tap again to clear", async () => {
   } catch (err) { clipMsg("Not cleared: " + err.message); }
 });
 
+// Stop sharing (8.11b): the content goes on in a new journal under new words, of the same
+// version and kind. The old journal stays on the server as the former journal of the new one
+// until its owner deletes it there; nothing written there reaches the new journal.
 async function stopSharing(j) {
   await withJAsync(j, syncOne);
-  const old = withJ(j, () => ({ snap: S.snap, outbox: S.outbox }));
+  const old = withJ(j, () => ({ snap: S.snap, outbox: S.outbox, keys: S.keys }));
   if (old.outbox.length) throw new Error("changes of this journal are not sent yet; try again when online");
-  const lines = [...currentOf(parseLines(old.snap)).values()].sort((a, b) => a.id.localeCompare(b.id)).map(toLine);
-  // The new journal is of the current version.
-  const n = await newOwnJournal();
-  try { await copyInto(n.id, lines); } catch (err) { forgetJournal(n.id); throw err; }
-  writeKeyLine(n.id, "own", n.phrase);
-  retargetJournal(j, n.id);
-  log(jl(j) + ": content moved to " + jl(n.id) + " (" + lines.length + " lines), stop sharing");
-  await deleteOnServer(j);
-  removeJournal(j);
-  return n.id;
+  let id, count;
+  if (old.keys && old.keys.v === 4) ({ id, count } = await stopSharingV4(j));
+  else {
+    const lines = [...currentOf(parseLines(old.snap)).values()].sort((a, b) => a.id.localeCompare(b.id)).map(toLine);
+    const n = await newOwnJournal();
+    try { await copyInto(n.id, lines); } catch (err) { forgetJournal(n.id); throw err; }
+    writeKeyLine(n.id, "own", n.phrase);
+    id = n.id; count = lines.length;
+  }
+  markReplaced(j, id);
+  log(jl(j) + ": content moved to " + jl(id) + " (" + count + " lines), stop sharing; the old journal stays on the server");
+  return id;
+}
+// Lines of a journal of version 4 that belong to the journal itself, not to its content: who
+// is in it, its keys and places, requests and invitations. Stop sharing does not take them over.
+const STOP_DROP_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Location|Place|Journal upgraded|Journal upgraded for allies|Journal handed over|Seq floor|Epoch stock|Seen|Key|Join|Invitation):/;
+async function stopSharingV4(j) {
+  const health = await netFetch(serverBackend.base() + "/health", { cache: "no-store" }).then(r => r.json()).catch(() => ({}));
+  if (!health.v4) throw new Error("the server does not take journals of version 4 yet");
+  const r = v4Read.get(j);
+  if (!r) throw new Error("the journal is not read yet");
+  const kind = journalKind(j), ownerName = (r.owner && r.owner.name) || "Owner";
+  // The owner signs every line taken over. Messages of a chat would then stand as the owner's:
+  // a chat takes over only its name and the lifetime of its messages.
+  const taken = [];
+  for (const [, x] of r.entries) {
+    if (x.removed) continue;
+    const e = parse(x.line);
+    if (!e || STOP_DROP_RE.test(e.text)) continue;
+    if (kind === "chat" && !/^(Journal name|Message lifetime):/.test(e.text)) continue;
+    taken.push(x.line);
+  }
+  const phrase = newPhrase(wordLangPref()), jid = crypto.randomUUID();
+  const k4 = await deriveKeysV4(phrase), me = hex(crypto.getRandomValues(new Uint8Array(8))), K1 = crypto.getRandomValues(new Uint8Array(32));
+  const W1 = await placeW(k4.P, 1), place = await placeOf(W1, k4.f), id = place.acct.slice(0, 12);
+  const sign = line => writeV4Line(K1, 1, k4.signSeed, me, jid, line);
+  const meta = [
+    `Journal id: ${jid} #journal-${kind} #type-meta`,
+    `Journal version: ${V4_JOURNAL_VERSION} #type-meta`,
+    `Owner: ${me} ed25519:${b64u(k4.signPub)} x25519:${b64u(k4.boxPub)} "${ownerName.replace(/["#\n]/g, "").slice(0, 40)}" #type-meta` + idRev(),
+    `Place: ${jid} 1 ${place.acct} #type-meta` + idRev(),
+  ];
+  const stored = [];
+  for (const l of meta.concat(taken)) { const c = await sign(l); if (!c) throw new Error("a line could not be stored: " + l.slice(0, 40)); stored.push(c); }
+  stored.push(await sealV4Line(k4.boxPub, k4.signSeed, me, 1, jid, `Key: ${me} 1 ${b64u(K1)} ${b64u(W1)}`));
+  const keys = { v: 4, level: "owner", jid, me, epoch: 1, ks: { 1: b64(K1) }, enc: b64(K1), w: place.w, r: place.r, f: k4.f, rh: place.rh, acct: place.acct, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
+  saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
+  freshJournal(id, keys, phrase);
+  try {
+    await withJAsync(id, async () => {
+      await backend().append(stored);
+      S.etag = "";
+      await fetchJournal();
+      rebuildWorkingCopy();
+      const got = currentOf(parseLines(S.snap)), missing = taken.map(l => parse(l)).filter(e => e && e.id && !got.has(e.id));
+      if (missing.length) throw new Error("the new journal shows " + (taken.length - missing.length) + " of " + taken.length + " lines");
+    });
+  } catch (err) { forgetJournal(id); throw err; }
+  writeKeyLine(id, "own4", phrase);
+  return { id, count: taken.length };
+}
+// Journal j was replaced by journal n (stop sharing): j is hidden as the former journal of n,
+// references follow n, and a private line of the default journal tells the other devices of
+// the account:
+//   Journal replaced: <old journal id> <new journal id> #type-meta
+const REPLACED_RE = /^Journal replaced:\s*([0-9a-f]{12})\s+([0-9a-f]{12})/;
+function markReplaced(j, n) {
+  const metas = extraJournals(), m = metas.find(x => x.id === j);
+  if (m) { m.upgraded = n; m.stopped = true; saveExtraJournals(metas); }
+  withJ("", () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Journal replaced: " + j + " " + n + " #type-meta"; });
+  retargetJournal(j, n);
+}
+// On the other devices of the account: a journal replaced elsewhere is hidden here too, once
+// the new journal is held. Returns true on a change.
+function followReplaced() {
+  const metas = extraJournals();
+  let changed = false;
+  for (const e of withJ("", () => currentOf(parseLines(S.snap + "\n" + S.wc))).values()) {
+    if (has(e, "done")) continue;
+    const r = REPLACED_RE.exec(e.text), m = r && metas.find(x => x.id === r[1]);
+    if (!m || m.upgraded !== undefined || !metas.some(x => x.id === r[2] && x.upgraded === undefined)) continue;
+    m.upgraded = r[2]; m.stopped = true; changed = true;
+    log(jl(r[1]) + ": replaced by " + jl(r[2]) + " on another device (stop sharing); hidden");
+  }
+  if (changed) saveExtraJournals(metas);
+  return changed;
 }
 twoTap($("jStop"), "Stop sharing for anybody", () => "Tap again: new words for this journal; everyone else loses access", async () => {
   const j = jEditing;
   $("jMsg").textContent = "Moving the journal to new words";
   try {
+    const chat = journalKind(j) === "chat";
     await stopSharing(j);
-    addNotice("Sharing stopped: the journal has new words, and the old journal was deleted on the server. To share it again, give its ally code or its guest code, in its dialog.");
+    addNotice("Sharing stopped: the journal goes on under new words, and nobody else has access to it." + (chat ? " The messages stay in the old chat." : "") + " The old journal is still on the server, and whoever shared it still sees it as it was. Delete it in the dialog of the new journal, under the former journal. To share the new one, invite people anew.");
     $("dlgJournal").close();
     sync();
   } catch (err) { $("jMsg").textContent = "Stopping failed: " + err.message; log(jl(j) + ": stop sharing failed: " + err.message); disarm(); }

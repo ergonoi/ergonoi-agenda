@@ -502,7 +502,7 @@ With logging on, the client writes what it did to the local log: lines before an
 
 ### 6.4a Deleted on the server
 
-Since 0.9.18 a deletion by the owner is answered with `410 Gone` (8.4b): every browser then removes its copy and its backups. What follows applies when the file is gone without that answer, for instance because the administrator removed it. A journal that had content and comes back empty from the server was deleted there. Every browser keeps its last state, shows it, and writes nothing into the journal, not even meta lines, so that the deletion is not undone by accident. A notice says so; the journal dialog explains it. Whoever may write the journal (owner and allies) is offered *Restore on the server*: the browser writes its last state back, every stored line with its id and revision, the lines it cannot read unchanged. The other browsers then see the journal again and add what they have that is missing, by the usual synchronisation; nothing is doubled. *Remove from my journals* takes it out of the browser instead. That any writer can restore a deleted journal is intended: in an asynchronous system every copy is a backup. A journal is gone for good only when nobody restores it, or after *Stop sharing* (8.11b), which makes the old codes void.
+Since 0.9.18 a deletion by the owner is answered with `410 Gone` (8.4b): every browser then removes its copy and its backups. What follows applies when the file is gone without that answer, for instance because the administrator removed it. A journal that had content and comes back empty from the server was deleted there. Every browser keeps its last state, shows it, and writes nothing into the journal, not even meta lines, so that the deletion is not undone by accident. A notice says so; the journal dialog explains it. Whoever may write the journal (owner and allies) is offered *Restore on the server*: the browser writes its last state back, every stored line with its id and revision, the lines it cannot read unchanged. The other browsers then see the journal again and add what they have that is missing, by the usual synchronisation; nothing is doubled. *Remove from my journals* takes it out of the browser instead. That any writer can restore a deleted journal is intended: in an asynchronous system every copy is a backup. A journal is gone for good only when nobody restores it, or after *Stop sharing* (8.11b) and the deletion of the old journal by its owner.
 
 **Vanished lines.** An open entry may leave the file only through a newer revision, and a closed one by compaction. If an open entry vanishes otherwise, the file was shortened on the server, by the administrator or by a faulty client of the owner. The client keeps what vanished, says so, and offers whoever may write *Restore these lines* (appending them again, with their ids and revisions) or *Let them go*. Lines that come back from another browser are no longer counted as missing. Lines the client cannot read are not compared, since compaction encrypts them anew.
 
@@ -1015,7 +1015,7 @@ account = SHA-256( F ‖ SHA-256(R) )
 | Show the phrase | yes | no | no | holds it or not |
 | Show the ally code | yes | yes | no | holds it or not |
 | Show the guest code | yes | yes | yes | holds it or not |
-| *Stop sharing* (new words, all codes void, 8.11b) | yes | no | no | client; old journal deleted with `D` |
+| *Stop sharing* (new words, all codes void, 8.11b) | yes | no | no | client; the owner deletes the old journal with `D` |
 | *Hand over* to another owner (8.11i) | yes | no | no | client |
 | Take over (with a handover code) | — | — | — | whoever holds the code |
 | Delete the journal on the server | yes | no | no | server (`D`) |
@@ -1039,18 +1039,18 @@ Journal id: <uuid> #type-meta
 - Carried along by every conversion and *Stop sharing*: the journal keeps its identity when it moves to a new account.
 - Not secret: knowing it gives no access.
 - References to a journal (overlays 8.11c, tombstones 8.11d, `name@journal`) use it instead of the account ID once it exists.
-- **Kind.** In a journal of version 4 the identity line names the journal's kind: `Journal id: <uuid> #journal-<kind> #type-meta`, with `agenda`, `map`, `files` or `chat`. The kind is set when the journal is created and is carried by every move. A journal of version 3, or of version 4 without the tag, is an agenda journal. The app shows agenda journals in List and Month and offers them for new entries; a journal of a kind it does not show appears in Text only and read only, with the notice *This journal is of kind … This version of the app shows it as text and does not change it.*, and is listed with its kind in the journal list.
+- **Kind.** In a journal of version 4 the identity line names the journal's kind: `Journal id: <uuid> #journal-<kind> #type-meta`, with `agenda`, `map`, `files` or `chat`. The kind is set when the journal is created and is carried by every move. A journal of version 3, or of version 4 without the tag, is an agenda journal. The app shows agenda journals in List and Month and offers them for new entries; a journal of a kind it does not show appears in Text only and read only, with the notice *This journal is of kind … This version of the app shows it as text and does not change it.*. The journal list names the kind of every journal (`agenda`, `chat`, `map`).
 
 ### 8.11b Stop sharing
 
-Everyone who shares a journal holds the same keys, so a journal cannot be withdrawn from others; it can only be replaced. *Stop sharing for anybody* (offered for `own` journals) does this in one step:
+A journal cannot be withdrawn from those who hold its keys; it can only be replaced. *Stop sharing for anybody* (offered to the owner of a further journal) does this in one step, for journals of version 3 and 4:
 
 1. The journal is synchronised, so that nothing of it is pending.
-2. A new journal with new words is created, and the current state of the old one is written into it as it is, with all ids and revisions (closed entries included, until compaction).
-3. Its key line is written into the default journal and the alias, if any, moves to it; every device of the account adopts the new journal (8.11a).
-4. The old journal is deleted on the server and its key line closed; every device of the account drops it.
+2. A new journal of the same version and kind is created with new words and, for version 4, a new journal id. Version 3: the current state of the old journal is written into it as it is, with all ids and revisions. Version 4: the owner signs every current line anew, under the owner's name of the old journal; lines that belong to the journal itself and not to its content (`Journal id`, `Journal version`, `Owner`, `Member`, `Member removed`, `Deputy`, `Deputy resigned`, `Reclaim waived`, `Location`, `Place`, `Journal upgraded`, `Journal handed over`, `Seq floor`, `Epoch stock`, `Seen` and the sealed `Key`, `Join` and `Invitation` lines) are not taken over. Since every line taken over is signed by the owner, a chat takes over only `Journal name` and `Message lifetime`, and no messages.
+3. Its key line is written into the default journal and the alias, if any, moves to it; every device of the account adopts the new journal (8.11a). The private line `Journal replaced: <old journal id> <new journal id> #type-meta` tells the other devices of the account to hide the old journal once they hold the new one.
+4. The old journal stays on the server. It is hidden and shown in the dialog of the new journal as the former journal, with *Delete the old journal on server* and *Remove it from my journals*. Nothing written in it is carried into the new journal.
 
-Whoever shared the old journal sees it as deleted by its owner (8.11a) and keeps the last state in their browser; what they have seen cannot be taken back. Individual members cannot be excluded: whoever should go on sharing gets the new words (or the QR code) again. Lines of the old journal that could not be decrypted are not carried over.
+Whoever shared the old journal keeps it in its old state until the owner deletes it; what they have seen cannot be taken back. Individual members cannot be excluded: whoever should go on sharing is invited or given a code of the new journal anew. Lines of the old journal that could not be decrypted are not carried over.
 
 ### 8.11c Tag overlays
 
@@ -1121,7 +1121,7 @@ Owner is whoever knows the words of a journal; whoever only passes them on stays
 
 ### 8.11j Another default journal
 
-The default journal is the account: its words set up a device, and it holds the private lines (`Journal key`, `Journal alias`, `Journal overlay`, `Tag overlay`, `Addon function`, `View`, `Journal handover`). Any journal of version 2 that the user owns can take its place (*Make this my default journal*):
+The default journal is the account: its words set up a device, and it holds the private lines (`Journal key`, `Journal alias`, `Journal overlay`, `Tag overlay`, `Addon function`, `View`, `Journal handover`, `Journal replaced`). Any journal of version 2 that the user owns can take its place (*Make this my default journal*):
 
 - The client sends both journals, copies the open private lines of the default into the chosen journal under new identities (except its own key line), adds a key line for the former default (`own`) and closes any earlier pointer there.
 - In the former default it closes these lines and appends the private line `Default journal moved: <journal id> #type-meta`; the key line of the new default stays open beside it.
