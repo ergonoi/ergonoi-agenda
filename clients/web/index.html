@@ -8675,13 +8675,14 @@ function setView(v) {
 }
 
 $("tabAgenda").onclick = () => setView("agenda");
-// The view before the memos, to which the bookmark leads back: List, Month or the text.
+// The view before the memos, to which the bookmark leads back: whichever view was open (List, Month, the text,
+// or any other view of a tab).
 let memoBack = "agenda";
 $("btnMemo").onclick = () => {
   const on = !memoMode;
   if (SEARCH.open) openSearch(false);
   if (!on) { setView(memoBack); return; }
-  memoBack = view === "text" ? "text" : monthMode ? "month" : "agenda";
+  memoBack = view === "agenda" ? (monthMode ? "month" : "agenda") : view;
   if (view !== "agenda") setView(monthMode ? "month" : "agenda");
   memoMode = true; setMode = "";
   $("btnMemo").setAttribute("aria-pressed", "true");

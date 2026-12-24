@@ -33,10 +33,10 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => $("dlgClip").close());
 
   await A.evaluate(() => { S.wc += "\nRecipe pancakes #facet-work #type-memo"; render(); });
-  for (const from of ["month", "text", "agenda"]) {
+  for (const from of ["month", "text", "settings", "agenda"]) {
     await A.evaluate(f => { setView(f); $("btnMemo").click(); }, from); await sleep(150);
     await A.evaluate(() => $("btnMemo").click()); await sleep(150);
-    check(await A.evaluate(f => (f === "text" ? view === "text" : view === "agenda" && monthMode === (f === "month")) && !memoMode, from), "the bookmark leads back to the view before the memos: " + from);
+    check(await A.evaluate(f => (f === "text" || f === "settings" ? view === f : view === "agenda" && monthMode === (f === "month")) && !memoMode, from), "the bookmark leads back to the view before the memos: " + from);
   }
   check(await A.evaluate(() => !/Recipe pancakes/.test($("agenda").textContent)), "a memo is not in the list");
   await A.evaluate(() => $("btnMemo").click()); await sleep(200);
