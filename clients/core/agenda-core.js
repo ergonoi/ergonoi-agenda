@@ -1236,7 +1236,11 @@ const MEMBER_REMOVED_RE = /^Member removed:\s+([0-9a-f]{16})\s+epoch\s+([1-9][0-
 const PLACE_RE = /^Place:\s+(\S+)\s+([1-9][0-9]*)\s+([0-9a-f]+)/;
 const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
 const KEY_LINE_RE = /^Key:\s+([0-9a-f]{16})\s+([1-9][0-9]*)\s+([A-Za-z0-9_-]{43})\s+([A-Za-z0-9_-]+)$/;
-const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)$/;
+const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)(?:\s+token:([0-9a-f]{32}))?$/;
+// An invitation to another journal (a chat), sealed for one member of this journal and signed by
+// its writer, a member of this journal: a one-time token, the name of the journal, the writer's
+// name there, and its code.
+const INVITATION_RE = /^Invitation:\s+([0-9a-f]{32})\s+"([^"]*)"\s+"([^"]*)"\s+(\S.*)$/;
 // Meta lines only the owner writes, and those an ally with edit may write too.
 const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock):/;
@@ -1302,7 +1306,7 @@ async function sealV4Line(recipientPub, seed, signer, epoch, journalId, line) {
 // Reads a journal of version 4. ctx: { journalId, ownerSignPub, keys: Map epoch -> K,
 // boxPriv }. See the specification for what it returns.
 async function readV4(stored, ctx) {
-  const out = { lines: [], owner: null, members: new Map(), removed: new Map(), place: null, keysFound: [], joins: [], entries: new Map(), gaps: [], invalid: [], raw: [], foreign: [], held: [] };
+  const out = { lines: [], owner: null, members: new Map(), removed: new Map(), place: null, keysFound: [], joins: [], invitations: [], entries: new Map(), gaps: [], invalid: [], raw: [], foreign: [], held: [] };
   const aes = [];
   for (const [ep, K] of [...ctx.keys.entries()].sort((a, b) => b[0] - a[0]))
     aes.push([ep, await crypto.subtle.importKey("raw", K, "AES-GCM", false, ["decrypt"])]);
@@ -1568,8 +1572,12 @@ async function readV4(stored, ctx) {
       else { L.reason = "not the owner"; if (!ctx.keys.has(Number(m[2]))) offered.set(Number(m[2]), unb64u(m[3])); }
     } else if ((m = JOIN_LINE_RE.exec(L.line))) {
       const sign = unb64u(m[3]);
-      if (await verifySigned(SEALED_CONTEXT, L, sign, ctx.journalId)) { L.valid = true; out.joins.push({ id: L.signer, role: m[1], name: m[2], sign, box: unb64u(m[4]) }); }
+      if (await verifySigned(SEALED_CONTEXT, L, sign, ctx.journalId)) { L.valid = true; out.joins.push({ id: L.signer, role: m[1], name: m[2], sign, box: unb64u(m[4]), token: m[5] || "" }); }
       else L.reason = "signature";
+    } else if ((m = INVITATION_RE.exec(L.line))) {
+      const sign = signKeyOf(L.signer);
+      if (sign && !out.removed.has(L.signer) && await verifySigned(SEALED_CONTEXT, L, sign, ctx.journalId)) { L.valid = true; out.invitations.push({ from: L.signer, token: m[1], name: m[2], by: m[3], code: m[4], stored: L.stored }); }
+      else L.reason = "not a member";
     }
   }
   if (offered.size && !ctx.retried) return readV4(stored, { ...ctx, keys: new Map([...ctx.keys, ...offered]), retried: true });
@@ -1848,7 +1856,7 @@ async function placeOf(W, f) {
 }
 
 export {
-  messageLifetime, MESSAGE_LIFETIME_RE,
+  messageLifetime, MESSAGE_LIFETIME_RE, INVITATION_RE,
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, changeKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
   isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, SET_RE, SET_ORDER_RE, setsOf, setOrderText, validFacetName, stockParts, stockFingerprint, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,

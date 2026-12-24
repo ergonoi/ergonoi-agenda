@@ -401,6 +401,13 @@
   #viewChat .cform { display:flex; gap:8px; align-items:flex-end; padding:12px 16px; border-top:.5px solid var(--line); position:sticky; bottom:0; background:var(--bg); }
   #viewChat .cform textarea { flex:1; font-family:inherit; font-size:17px; border:0; border-bottom:.5px solid var(--fg2); border-radius:0; background:transparent; min-height:var(--tap); max-height:40vh; resize:none; padding:10px 0; line-height:1.35; }
   #viewChat .cempty { padding:24px 16px; }
+  #viewChat .cinv { min-height:var(--bs); padding:0 12px; margin-left:8px; font-size:14px; }
+  #viewChat .chead .cmem + .cinv { margin-left:8px; }
+  #viewChat .creq { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:12px 16px; border-bottom:.5px solid var(--line); font-size:15px; color:var(--fg); }
+  #viewChat .creq > div:first-child { flex:1 1 220px; }
+  #viewChat .creq .mk { font-size:13px; color:var(--muted); margin-top:2px; }
+  #viewChat .creq .cbtns { display:flex; gap:8px; }
+  #viewChat .creq button { min-height:var(--bs); padding:0 12px; font-size:14px; }
   #viewChat .cnew { display:flex; flex-direction:column; padding:0 0 8px; }
   #viewChat .cmenu .cnew { padding:4px 18px 12px; }
   #viewChat .cnew label { display:block; font-size:13px; color:var(--muted); margin:14px 0 4px; }
@@ -6900,7 +6907,7 @@ function setView(v) {
 // is written: what is new is kept on this device only.
 // ---------------------------------------------------------------------------
 let lastTab = "agenda"; // the tab whose view or text is shown: agenda, month or chat
-const CHAT = { menu: false, naming: false, mark: new Map(), timer: null };
+const CHAT = { menu: false, naming: false, mark: new Map(), timer: null, prints: new Map() };
 const chatJournals = () => journals().filter(j => journalKind(j) === "chat");
 function curChat() {
   const js = chatJournals(), c = withJ("", () => LS.getItem(K("chatcur")) || "");
@@ -7003,13 +7010,19 @@ function keepChatFields(v, build) {
 function renderChat() { const v = $("viewChat"); keepChatFields(v, () => renderChatInner(v)); }
 function renderChatInner(v) {
   const js = chatJournals(), j = curChat();
+  const invs = chatInvitations();
+  const invHtml = invs.map(x => `<div class="creq"><div><b>${esc(x.from)}</b> invites you to the chat <b>${esc(x.name)}</b> · ${esc((INVITE_ROLES.find(r => r[0] === x.role) || [, x.role])[1])}</div><div class="cbtns"><button type="button" class="sec" data-iacc="${x.token}">Accept</button><button type="button" class="ghost" data-idec="${x.token}">Decline</button></div></div>`).join("");
+  const wireInv = () => {
+    for (const b of v.querySelectorAll("[data-iacc]")) b.onclick = async () => { b.disabled = true; const x = invs.find(i => i.token === b.dataset.iacc); if (x) await acceptInvitation(x); renderChat(); };
+    for (const b of v.querySelectorAll("[data-idec]")) b.onclick = () => { const x = invs.find(i => i.token === b.dataset.idec); if (x) declineInvitation(x); renderChat(); };
+  };
   if (!j) {
-    v.innerHTML = `<div class="chead"><span class="cname" style="cursor:default">Chat</span></div><div class="cempty"><p class="hint">No chat yet. A chat is a journal of its own: you invite people to it with its code, as to any journal.</p>${chatNameField()}</div>`;
-    wireChatName(); return;
+    v.innerHTML = `<div class="chead"><span class="cname" style="cursor:default">Chat</span></div>${invHtml}<div class="cempty"><p class="hint">No chat yet. Create one and invite people you share a journal with.</p>${chatNameField()}</div>`;
+    wireChatName(); wireInv(); return;
   }
   const r = v4Read.get(j), me = chatMe(j), mark = CHAT.mark.has(j) ? CHAT.mark.get(j) : chatShown(j), ro = readOnly(j);
   const owner = r && r.owner && r.owner.id === me;
-  let h = `<div class="chead"><button type="button" class="cname" id="chatName" aria-haspopup="true" aria-expanded="${CHAT.menu}">${esc(journalName(j))}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button type="button" class="cmem" id="chatMembers">${chatMembers(j)} member${chatMembers(j) === 1 ? "" : "s"}</button>`;
+  let h = `<div class="chead"><button type="button" class="cname" id="chatName" aria-haspopup="true" aria-expanded="${CHAT.menu}">${esc(journalName(j))}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button type="button" class="cmem" id="chatMembers">${chatMembers(j)} member${chatMembers(j) === 1 ? "" : "s"}</button>${owner ? `<button type="button" class="ghost cinv" id="chatInvite">Invite</button>` : ""}`;
   if (CHAT.menu) {
     h += `<div class="cmenu" id="chatMenu"><div class="vlbl">Chats</div>`
       + js.map(x => { const n = x === j ? 0 : chatNew(x); return `<button type="button" class="vrow${x === j ? " on" : ""}" data-chat="${esc(x)}">${esc(journalName(x))}<span class="cn">${n ? n + " new" : ""}</span></button>`; }).join("")
@@ -7017,7 +7030,12 @@ function renderChatInner(v) {
   }
   h += `</div>`;
   const msgs = chatMessages(j);
-  h += `<div class="cmsgs">`;
+  h += invHtml + `<div class="cmsgs">`;
+  if (owner && r) {
+    const refused = refusedJoins(j), label = { "ally-edit": "Can write, invite and remove people", "ally-contribute": "Can write", guest: "Can only read" };
+    for (const x of r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== me))
+      h += `<div class="creq"><div><b>${esc(x.name)}</b> asks to join · ${label[x.role] || x.role}<div class="mk">Key ${esc(CHAT.prints.get(x.sign) || "…")}: compare it with the person before you admit.</div></div><div class="cbtns"><button type="button" class="sec" data-cadmit="${x.id}">Admit</button><button type="button" class="ghost" data-crefuse="${x.id}">Refuse</button></div></div>`;
+  }
   if (!msgs.length) h += `<p class="hint cempty">No messages yet.</p>`;
   // The group New stands before the newest messages not shown here before; one not shown that
   // stands among shown ones keeps its place, marked as arrived late.
@@ -7042,7 +7060,7 @@ function renderChatInner(v) {
   const atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;
   v.innerHTML = h;
   if (atEnd) window.scrollTo(0, document.body.scrollHeight);
-  wireChat(j); wireChatName();
+  wireChat(j); wireChatName(); wireInv();
 }
 // The fields of a new chat: labelled single-line fields, one below the other, as in dialogs.
 function chatNameField() {
@@ -7080,7 +7098,108 @@ function wireChat(j) {
     $("chatIn").oninput = growChatIn;
     $("chatIn").onkeydown = ev => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); sendChat(j); } };
   }
-  for (const b of $("viewChat").querySelectorAll(".msg.mine")) b.onclick = () => chatMessageMenu(j, b);
+  // The click must not reach the handler that closes the menu.
+  for (const b of $("viewChat").querySelectorAll(".msg.mine")) b.onclick = ev => { ev.stopPropagation(); chatMessageMenu(j, b); };
+  if ($("chatInvite")) $("chatInvite").onclick = ev => { ev.stopPropagation(); chatInvite(j, $("chatInvite")); };
+  for (const b of $("viewChat").querySelectorAll("[data-cadmit]")) b.onclick = async () => { b.disabled = true; try { await admitV4(j, b.dataset.cadmit); } catch (err) { showInfo("Admitting failed: " + err.message); } renderChat(); };
+  for (const b of $("viewChat").querySelectorAll("[data-crefuse]")) b.onclick = () => { refuseV4(j, b.dataset.crefuse); renderChat(); };
+  // Fingerprints of the keys of requests, computed once.
+  const r = v4Read.get(j);
+  if (r) for (const x of r.joins) if (x.sign && !CHAT.prints.has(x.sign)) { CHAT.prints.set(x.sign, "…"); keyPrint(x.sign).then(fp => { CHAT.prints.set(x.sign, fp); if (view === "chat") renderChat(); }); }
+}
+// Invite (contract 33): a person known from another journal of version 4, where the inviter is owner
+// or ally with edit, gets a sealed invitation there: the chat's code and a one-time token. When the
+// person accepts, its device asks to join with the token, and the device that issued the token
+// admits it with the permission chosen, without asking.
+const INVITE_ROLES = [["ally-contribute", "Can write"], ["ally-edit", "Can write, invite and remove people"], ["guest", "Can only read"]];
+function knownPeople(chat) {
+  const out = [], seen = new Set();
+  for (const j of journals()) {
+    if (j === chat || journalKind(j) === "chat") continue;
+    const k = withJ(j, () => S.keys), r = v4Read.get(j);
+    if (!k || k.v !== 4 || !r || !k.sign) continue;
+    const mine = r.members.get(k.me), mayWrite = ownsV4(j) || (mine && mine.role === "ally" && mine.attr === "edit");
+    if (!mayWrite) continue;
+    const people = [...r.members.values()].filter(m => !r.removed.has(m.id) && m.id !== k.me && m.box);
+    if (r.owner && r.owner.id !== k.me && r.owner.box && !r.members.has(r.owner.id)) people.push({ id: r.owner.id, name: r.owner.name, box: r.owner.box });
+    for (const m of people) {
+      const key = (m.name || "").toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: m.name, via: j, box: m.box });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+function chatInvite(j, anchor) {
+  const people = knownPeople(j), inChat = new Set([...(v4Read.get(j) || { members: new Map() }).members.values()].map(m => (m.name || "").toLowerCase()));
+  openPop(anchor, pop => {
+    const list = people.filter(p => !inChat.has(p.name.toLowerCase()));
+    if (!list.length) { const h = document.createElement("p"); h.className = "hint"; h.style.padding = "0 18px"; h.textContent = "Nobody to invite: you can invite the members of journals you own or may edit."; pop.appendChild(h); return; }
+    for (const p of list) opt(pop, p.name, () => {
+      closePop();
+      openPop(anchor, p2 => {
+        for (const [role, label] of INVITE_ROLES) opt(p2, label, async () => {
+          closePop();
+          try { await sendInvitation(j, p, role); showInfo(p.name + " is invited to " + journalName(j) + "."); }
+          catch (err) { showInfo("The invitation could not be sent: " + err.message); }
+        });
+      }, "Invite " + p.name);
+    });
+  }, "Invite");
+}
+async function sendInvitation(chat, p, role) {
+  const k = withJ(p.via, () => S.keys);
+  const token = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const code = await memberCodeFor(chat, role);
+  const rc = v4Read.get(chat), me = withJ(chat, () => S.keys).me;
+  const by = (rc && rc.owner && rc.owner.id === me && rc.owner.name) || myV4Name() || "";
+  const line = await sealV4Line(p.box, unb64(k.sign), k.me, k.epoch, k.jid, `Invitation: ${token} "${journalName(chat).replace(/"/g, "")}" "${by.replace(/"/g, "")}" ${code}`);
+  if (!line) throw new Error("the invitation is too long");
+  // The token is kept with the chat; it admits one request, with this permission.
+  withJ(chat, () => { const t = JSON.parse(LS.getItem(K("invtok")) || "{}"); t[token] = { role, name: p.name, at: Date.now() }; LS.setItem(K("invtok"), JSON.stringify(t)); });
+  await withJAsync(p.via, async () => { await backend().append([line]); S.etag = ""; });
+  log(jl(chat) + ": invitation for " + p.name + " sent through " + jl(p.via));
+  sync();
+}
+// The owner's device admits a request that carries a token it issued, once, with its permission.
+async function chatAutoAdmit(j) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  if (!r || !k || k.v !== 4 || !ownsV4(j)) return;
+  const toks = withJ(j, () => { try { return JSON.parse(LS.getItem(K("invtok")) || "{}"); } catch { return {}; } });
+  for (const x of r.joins) {
+    const t = x.token && toks[x.token];
+    if (!t || t.role !== x.role || r.members.has(x.id)) continue;
+    delete toks[x.token];
+    withJ(j, () => LS.setItem(K("invtok"), JSON.stringify(toks)));
+    try { await admitV4(j, x.id); log(jl(j) + ": " + x.name + " admitted with an invitation"); } catch (err) { log(jl(j) + ": admission failed: " + err.message); }
+  }
+}
+// Invitations for this person, from all journals it holds: those for chats it does not hold yet and
+// has not declined.
+function chatInvitations() {
+  const held = new Set(journals()), declined = withJ("", () => { try { return new Set(JSON.parse(LS.getItem(K("invno")) || "[]")); } catch { return new Set(); } }), out = [];
+  for (const j of journals()) {
+    const r = v4Read.get(j);
+    if (!r || !r.invitations) continue;
+    for (const x of r.invitations) {
+      const c = parseMemberCode(x.code);
+      if (!c || held.has(c.id) || declined.has(x.token) || out.some(o => o.token === x.token)) continue;
+      out.push({ ...x, via: j, chat: c.id, role: c.role, from: x.by || chatNameOf(j, r, x.from) });
+    }
+  }
+  return out;
+}
+async function acceptInvitation(inv) {
+  const r = v4Read.get(inv.via), k = withJ(inv.via, () => S.keys) || {};
+  const mine = (r && r.members.get(k.me)) || (r && r.owner && r.owner.id === k.me ? r.owner : null);
+  const name = (mine && mine.name) || myV4Name() || "Member";
+  const err = await joinV4(inv.code, name, inv.token);
+  if (err) { showInfo(err); return; }
+  setCurChat(parseMemberCode(inv.code).id);
+}
+function declineInvitation(inv) {
+  withJ("", () => { const s = new Set(JSON.parse(LS.getItem(K("invno")) || "[]")); s.add(inv.token); LS.setItem(K("invno"), JSON.stringify([...s].slice(-500))); });
 }
 function sendChat(j) {
   let text = $("chatIn").value.replace(/\s+$/, "").replace(/^\s+/, "");
@@ -7128,7 +7247,7 @@ function deleteChatMessage(j, id, forGood) {
 function chatAfterRender() {
   const open = view === "chat" && !document.hidden ? curChat() : "";
   if (open && document.hasFocus()) addChatShown(open, chatMessages(open).filter(m => !m.pending).map(m => m.id));
-  const any = chatJournals().some(j => j !== open && chatNew(j) > 0);
+  const any = chatJournals().some(j => j !== open && chatNew(j) > 0) || (view !== "chat" && chatInvitations().length > 0);
   $("tabChat").classList.toggle("hasnew", any);
   const bb = document.querySelector('#bnav [data-bv="chat"]'); if (bb) bb.classList.toggle("hasnew", any);
   if (view === "chat") renderChat();
@@ -10003,7 +10122,7 @@ async function memberKeysOf(c) {
   return { v: 4, level: "pending", role: c.role, jid: c.jid, me: c.secret.me, epoch: c.epoch, ks: {}, enc: "", r: pl.r, rh: pl.rh, acct: pl.acct, f: c.f, sign: b64(c.secret.sign), box: b64(c.secret.box), owner: b64(c.ownerSign), ownerBox: b64(c.ownerBox), ownerId: c.ownerId };
 }
 // Joining with a code of version 4: the join request, then the journal waits for admission.
-async function joinV4(code, name) {
+async function joinV4(code, name, token = "") {
   const c = parseMemberCode(code);
   if (!c) return "Not a code of version 4.";
   name = (name || "").replace(/["\n\r\t]/g, "").trim();
@@ -10011,7 +10130,7 @@ async function joinV4(code, name) {
   if (TE.encode(name).length > 120) return "The name is too long.";
   if (extraJournals().some(x => x.id === c.id)) return "This journal is already in this browser.";
   const sign = await newKeyPair("Ed25519"), box = await newKeyPair("X25519"), me = hex(crypto.getRandomValues(new Uint8Array(8)));
-  const req = await sealV4Line(c.ownerBox, sign.priv, me, c.epoch, c.jid, `Join: ${c.role} "${name}" ed25519:${b64u(sign.pub)} x25519:${b64u(box.pub)}`);
+  const req = await sealV4Line(c.ownerBox, sign.priv, me, c.epoch, c.jid, `Join: ${c.role} "${name}" ed25519:${b64u(sign.pub)} x25519:${b64u(box.pub)}` + (token ? " token:" + token : ""));
   if (!req) return "The request cannot be written; choose a shorter name.";
   const pl = await placeOfR(unhex(c.r), c.f);
   let r;
@@ -10033,7 +10152,7 @@ async function joinV4(code, name) {
   writeKeyLine(c.id, "member4", full);
   freshJournal(c.id, keys, full);
   markFollowed(c.id);
-  addNotice("Your request to join was sent. The journal opens here once its owner admits you.", "pending4:" + c.id);
+  if (!token) addNotice("Your request to join was sent. The journal opens here once its owner admits you.", "pending4:" + c.id);
   sync();
   return "";
 }
@@ -10053,6 +10172,7 @@ async function adoptMember4(id, full) {
 async function afterV4Read(j) {
   const r = v4Read.get(j), k = withJ(j, () => S.keys);
   if (!r || !k || k.v !== 4) return;
+  if (journalKind(j) === "chat") chatAutoAdmit(j).catch(err => log(jl(j) + ": " + err.message));
   if (k.level === "owner") {
     const newer = r.keysFound.filter(x => x.member === k.me && x.epoch > k.epoch);
     if (newer.length) {

@@ -420,3 +420,19 @@ test("chat journal (014, 6–10): messages need no facet; delete by sender or ow
   assert.ok(!r2.entries.has(m1) && !r2.entries.has(m2), "messages past their lifetime go");
   assert.ok([...r2.entries.values()].some(x => /^Message lifetime:/.test(x.entry.text)), "the lifetime line stays");
 });
+
+test("invitation to a chat (sealed for one member) and the token of a join request", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const tok = "0123456789abcdef0123456789abcdef";
+  lines.push(await C.sealV4Line(p.contrib.box.pub, p.owner.sign.priv, OWNER, 1, J, `Invitation: ${tok} "Familie" "Markus" member-code words here`));
+  lines.push(await C.sealV4Line(p.contrib.box.pub, p.stranger.sign.priv, "00000000000000ee", 1, J, `Invitation: ${tok} "Forged" "X" other code`));
+  const r = await C.readV4(lines, ctx(p, new Map([[1, K1]]), p.contrib.box.priv));
+  assert.equal(r.invitations.length, 1);
+  assert.deepEqual({ token: r.invitations[0].token, name: r.invitations[0].name, by: r.invitations[0].by, code: r.invitations[0].code }, { token: tok, name: "Familie", by: "Markus", code: "member-code words here" });
+  const other = await C.readV4(lines, ctx(p, new Map([[1, K1]]), p.edit.box.priv));
+  assert.equal(other.invitations.length, 0, "only the recipient reads it");
+  const sign = await C.newKeyPair("Ed25519"), box = await C.newKeyPair("X25519");
+  const join = await C.sealV4Line(p.owner.box.pub, sign.priv, "00000000000000ff", 1, J, `Join: ally-contribute "Lena" ed25519:${b64u(sign.pub)} x25519:${b64u(box.pub)} token:${tok}`);
+  const ro = await C.readV4(lines.concat([join]), ctx(p, new Map([[1, K1]]), p.owner.box.priv));
+  assert.equal(ro.joins.find(x => x.name === "Lena").token, tok);
+});

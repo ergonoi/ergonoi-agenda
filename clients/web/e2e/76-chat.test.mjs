@@ -20,15 +20,40 @@ export default async function ({ svc, b }) {
   check(!!j && await A.evaluate(j => journalKind(j) === "chat" && journalName(j) === "Familie", j), "a chat journal of kind chat with its name");
   check(await A.evaluate(j => [...v4Read.get(j).entries.values()].some(x => /^Message lifetime: 30 days/.test(x.entry.text)), j), "the lifetime line is written");
   check(await A.evaluate(j => !viewJournals().includes(j), j), "the chat is not among the journals of List and Month");
-  // A member joins with the code and is admitted.
-  const code = await A.evaluate(j => journalCode(j, "ally-c"), j);
+  // Lena is known to Markus from a shared agenda journal (version 4), joined there once with its code.
+  const syncN = async (D, n = 3, jj = j) => { for (let i = 0; i < n; i++) { await D.evaluate(x => withJAsync(x, syncOne), jj); await sleep(250); await settled(D); } };
+  const ag = await A.evaluate(async () => { const ph = newPhrase("en"); await joinJournal(ph, true, "Home", true); return extraJournals().find(x => x.role === "own" && journalKind(x.id) !== "chat").id; });
+  await A.evaluate(async x => { await withJAsync(x, async () => { S.wc += "\nPlane the boards #facet-work"; }); await sync(); }, ag);
+  for (let i = 0; i < 2; i++) { await A.evaluate(x => withJAsync(x, syncOne), ag); await settled(A); }
+  const ag4 = (await A.evaluate(x => moveToV4(x), ag)).id; await settled(A);
   const C = await device(b, { phone: true });
   await newAccount(C, svc.url); await settled(C);
-  await C.evaluate(([c]) => joinV4(c, "Lena"), [code]); await settled(C);
-  const syncN = async (D, n = 3) => { for (let i = 0; i < n; i++) { await D.evaluate(j => withJAsync(j, syncOne), j); await sleep(250); await settled(D); } };
-  await syncN(A, 2);
-  const req = await A.evaluate(j => v4Read.get(j).joins[0].id, j);
-  await A.evaluate(([j, id]) => admitV4(j, id), [j, req]); await settled(A);
+  await C.evaluate(c => joinV4(c, "Lena"), await A.evaluate(x => journalCode(x, "ally-c"), ag4)); await settled(C);
+  await syncN(A, 2, ag4);
+  await A.evaluate(x => admitV4(x, v4Read.get(x).joins[0].id), ag4); await settled(A);
+  await syncN(C, 4, ag4);
+  // Invite: the people known from other journals, then the permission in plain words; no code.
+  await A.evaluate(() => { uiBusy = false; setView("chat"); $("chatInvite").click(); }); await sleep(200);
+  const people = await A.evaluate(() => [...document.querySelectorAll("#pop button")].map(b => b.textContent.trim()).filter(t => t && t !== "×"));
+  check(people.includes("Lena"), "Invite lists the people known from shared journals " + JSON.stringify(people));
+  await A.evaluate(() => [...document.querySelectorAll("#pop button")].find(b => b.textContent.trim() === "Lena").click()); await sleep(200);
+  const opts = await A.evaluate(() => [...document.querySelectorAll("#pop button")].map(b => b.textContent.trim()).filter(t => /^Can /.test(t)));
+  check(opts.join("|") === "Can write|Can write, invite and remove people|Can only read", "then the three permissions " + JSON.stringify(opts));
+  await A.evaluate(() => [...document.querySelectorAll("#pop button")].find(b => b.textContent.trim() === "Can write").click());
+  for (let i = 0; i < 20 && !(await A.evaluate(j => Object.keys(withJ(j, () => JSON.parse(LS.getItem(K("invtok")) || "{}"))).length, j)); i++) await sleep(200);
+  check(await A.evaluate(() => !document.querySelector("#pop:not(.hidden) .phrase") && !document.querySelector("#pop svg rect")), "no code and no QR code are shown");
+  // Lena's device finds the invitation in the shared journal and accepts it.
+  await syncN(C, 3, ag4);
+  await C.evaluate(() => { uiBusy = false; setView("chat"); renderChat(); }); await sleep(200);
+  const offer = await C.evaluate(() => (document.querySelector("#viewChat .creq") || {}).textContent || "");
+  check(/Markus invites you to the chat Familie · Can write/.test(offer), "the invitation stands in Lena's chat tab " + JSON.stringify(offer));
+  await C.evaluate(() => document.querySelector("#viewChat [data-iacc]").click());
+  for (let i = 0; i < 20 && !(await C.evaluate(j => journals().includes(j), j)); i++) await sleep(250);
+  await settled(C);
+  // Markus's device admits the request with the token, without asking.
+  for (let i = 0; i < 20 && !(await A.evaluate(j => [...v4Read.get(j).members.values()].some(m => m.name === "Lena"), j)); i++) { await sleep(300); await A.evaluate(j => withJAsync(j, syncOne), j); }
+  check(await A.evaluate(j => [...v4Read.get(j).members.values()].some(m => m.name === "Lena" && m.attr === "contribute"), j), "the invited person is admitted automatically, with write permission");
+  await settled(A);
   await syncN(C, 4);
   check(await C.evaluate(j => journalKind(j) === "chat", j), "the member holds the chat");
   // Messages.
