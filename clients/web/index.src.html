@@ -207,7 +207,7 @@
     #hdot .dot.ok { background:var(--teal); box-shadow:0 0 0 4px rgba(33,131,128,.18); }
     #hdot .dot.pending { background:var(--amber); box-shadow:0 0 0 4px rgba(255,180,0,.2); }
     #hdot.spin .dot { animation:syncpulse .8s ease-in-out infinite alternate; }
-    #bnav { display:grid; grid-template-columns:repeat(2, 1fr); position:fixed; left:0; right:0; bottom:0; z-index:14; background:var(--bg); border-top:.5px solid var(--line); padding:4px 0 calc(4px + env(safe-area-inset-bottom)); }
+    #bnav { display:grid; grid-template-columns:repeat(3, 1fr); position:fixed; left:0; right:0; bottom:0; z-index:14; background:var(--bg); border-top:.5px solid var(--line); padding:4px 0 calc(4px + env(safe-area-inset-bottom)); }
     #bnav button { border:0; border-radius:0; background:transparent; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font:500 12px "Inter", var(--font, sans-serif); color:var(--muted); }
     #bnav button svg { width:24px; height:24px; }
     #bnav button[aria-pressed="true"] { color:var(--teal); }
@@ -380,6 +380,34 @@
   #tabText { border-radius:0; border-top:2px solid transparent !important; border-bottom:2px solid transparent !important; }
   #tabText[aria-pressed="true"] { border-bottom-color:var(--fg) !important; }
   .rbreak { display:none; }
+  /* Chat (contract 33): the dot in the speech bubble marks new messages, in the memo orange. */
+  .cdot { display:none; }
+  .hasnew .cdot { display:inline; }
+  #viewChat { position:relative; }
+  html.chatview #appfoot { display:none; }
+  html.chatview #detail { visibility:hidden; }
+  #viewChat .chead { position:relative; display:flex; align-items:center; gap:8px; min-height:52px; border-bottom:.5px solid var(--line); padding:0 16px; }
+  #viewChat .chead .cname { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font:500 17px "Inter", var(--font, sans-serif); color:var(--fg); min-height:var(--tap); }
+  #viewChat .chead .cname:focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
+  #viewChat .chead .cmem { all:unset; cursor:pointer; margin-left:auto; font-size:13px; color:var(--muted); min-height:var(--tap); display:inline-flex; align-items:center; }
+  #viewChat h2 { font:500 12px "Inter", var(--font, sans-serif); letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); margin:20px 16px 4px; }
+  #viewChat .msg { display:block; width:100%; text-align:left; border:0; border-radius:0; background:transparent; padding:8px 16px 10px; min-height:0; font:inherit; color:inherit; }
+  #viewChat .msg.mine { cursor:pointer; }
+  #viewChat .msg .who { font-size:14px; font-weight:500; color:var(--fg2); }
+  #viewChat .msg .who span { font-weight:400; color:var(--muted); margin-left:8px; font-size:13px; }
+  #viewChat .msg .tx { font-size:17px; line-height:1.45; color:var(--fg); margin-top:2px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #viewChat .msg .tx.gone { color:var(--muted); font-style:italic; }
+  #viewChat .msg .mk { font-size:13px; color:var(--muted); margin-top:2px; }
+  #viewChat .cform { display:flex; gap:8px; align-items:flex-end; padding:12px 16px; border-top:.5px solid var(--line); position:sticky; bottom:0; background:var(--bg); }
+  #viewChat .cform textarea { flex:1; font-family:inherit; font-size:17px; border:0; border-bottom:.5px solid var(--fg2); border-radius:0; background:transparent; min-height:var(--tap); max-height:40vh; resize:none; padding:10px 0; line-height:1.35; }
+  #viewChat .cempty { padding:24px 16px; }
+  #viewChat .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.18); padding:6px 0; }
+  #viewChat .cmenu .vrow { display:flex; align-items:center; gap:12px; width:100%; min-height:var(--tap); padding:0 18px; border:0; border-radius:0; background:transparent; font-size:16px; color:var(--fg); text-align:left; cursor:pointer; }
+  #viewChat .cmenu .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
+  #viewChat .cmenu .vsep { border-top:.5px solid var(--line); margin:6px 0; }
+  #viewChat .cmenu .vlbl { padding:12px 18px 4px; font-size:12px; font-weight:500; letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); }
+  #viewChat .cmenu .vrow .cn { margin-left:auto; font-size:13px; color:var(--muted); }
+  @media (max-width: 600px) { #viewChat .cform { bottom:calc(var(--bn) + env(safe-area-inset-bottom)); } }
   @media (max-width: 430px) {
     header h1 { font-size:22px; }
     header .row { gap:0; padding-right:4px; }
@@ -1020,7 +1048,7 @@
     <div id="viewMenu" class="hidden" role="menu"></div>
     <div id="status"></div>
     <span class="rbreak" aria-hidden="true"></span>
-    <span class="vtabs"><button class="tab" id="tabAgenda" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>List</button><button class="tab" id="tabMonth" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Month</button></span>
+    <span class="vtabs"><button class="tab" id="tabAgenda" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>List</button><button class="tab" id="tabMonth" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Month</button><button class="tab" id="tabChat" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="overflow:visible"><path d="M4 5h16v11H9l-5 4z"/><circle class="cdot" cx="20" cy="4.5" r="4.5" fill="#F76707" stroke="none"/></svg>Chat</button></span>
     <span class="hbtns">
     <button id="btnClip" class="hidden" title="Clipboard: move a picture, a file or a text to your other devices" draggable="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path class="fill" fill="none" d="M3.5 13.5l2.5-7h12l2.5 7v5a1.5 1.5 0 0 1-1.5 1.5h-14a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M3.5 13.5h5l1 2h5l1-2h5"/></svg></button>
     <button id="btnMemo" title="Memos" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg></button>
@@ -1168,6 +1196,8 @@
     </section>
   </div>
 
+  <div id="viewChat" class="hidden"></div>
+
   <div id="viewText" class="hidden">
     <div class="jtabs" id="textJ"></div>
     <div class="jtabs mtitle hidden" id="mTitle"></div>
@@ -1199,6 +1229,7 @@
 <nav id="bnav" aria-label="View">
   <button type="button" data-bv="agenda" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>List</button>
   <button type="button" data-bv="month" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Month</button>
+  <button type="button" data-bv="chat" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="overflow:visible"><path d="M4 5h16v11H9l-5 4z"/><circle class="cdot" cx="20" cy="4.5" r="4.5" fill="#F76707" stroke="none"/></svg>Chat</button>
 </nav>
 <div id="fdim" class="hidden"></div>
 <aside id="fpanel" aria-label="Views and facets"></aside>
@@ -3319,6 +3350,7 @@ async function compactV4Now(force) {
   const cutoff = addDays(t0, -(Number(S.cfg.retention) || 90)), movedCut = addDays(t0, -MOVED_KEEP_DAYS);
   const out = await compactV4(r, {
     owner: ownsV4(CUR), cutoff, movedCut, epoch: k.epoch, discardRaw: discardedRaw(CUR), trace: m => log(jl(CUR) + ": " + m),
+    messageCut: journalKind(CUR) === "chat" ? addDays(t0, -messageLifetime(r)) : "",
     write: async (text, id) => { const rv = snow(); return encryptLine(text + " #id-" + (id || rv) + " #rev-" + rv); },
   });
   S.lastCompact = t0;
@@ -6796,6 +6828,7 @@ const addDictation = dictation($("btnMic"), $("addLine"), addClearShow);
 const noteDictation = dictation($("noteMic"), $("noteText"), () => noteCount());
 
 function render() {
+  try { chatAfterRender(); } catch (err) { log("chat: " + err.message); }
   clipShow();
   facetJournalsCache = null; facetColorCache = null; setsCache = null;
   renderStatus();
@@ -6817,14 +6850,21 @@ let memoMode = false;
 let setMode = "";
 function setView(v) {
   memoMode = false; setMode = "";
+  if (view === "chat" && v !== "chat") leaveChat();
   if (v === "month" || v === "agenda") {
     monthMode = v === "month";
     try { LS.setItem("agenda.month", monthMode ? "1" : "0"); } catch {}
     if (!monthMode) $("addLine").placeholder = "New item — talk or type";
     v = "agenda";
   }
+  if (v === "agenda") lastTab = monthMode ? "month" : "agenda";
+  if (v === "chat") lastTab = "chat";
+  // The text of the chat tab is the text of the open chat.
+  if (v === "text" && lastTab === "chat" && curChat()) textJ = curChat();
   view = v;
   $("viewAgenda").classList.toggle("hidden", v !== "agenda");
+  $("viewChat").classList.toggle("hidden", v !== "chat");
+  document.documentElement.classList.toggle("chatview", v === "chat");
   $("viewText").classList.toggle("hidden", v !== "text");
   $("viewSettings").classList.toggle("hidden", v !== "settings");
   $("btnSettings").setAttribute("aria-pressed", String(v === "settings"));
@@ -6832,14 +6872,258 @@ function setView(v) {
   $("btnMemo").setAttribute("aria-pressed", "false");
   if (v === "settings") { prepSettings(); window.scrollTo(0, 0); } else disarm();
   // The text belongs to the open tab: that tab stays chosen while its text is shown.
-  const inTab = v === "agenda" || v === "text";
-  $("tabAgenda").setAttribute("aria-pressed", String(inTab && !monthMode));
-  $("tabMonth").setAttribute("aria-pressed", String(inTab && monthMode));
+  const tabNow = v === "text" ? lastTab : v === "agenda" ? (monthMode ? "month" : "agenda") : v;
+  $("tabAgenda").setAttribute("aria-pressed", String(tabNow === "agenda"));
+  $("tabMonth").setAttribute("aria-pressed", String(tabNow === "month"));
+  $("tabChat").setAttribute("aria-pressed", String(tabNow === "chat"));
   $("tabText").setAttribute("aria-pressed", String(v === "text"));
-  for (const b of document.querySelectorAll("#bnav [data-bv]")) b.setAttribute("aria-pressed", String(b.dataset.bv === (inTab ? (monthMode ? "month" : "agenda") : v)));
+  for (const b of document.querySelectorAll("#bnav [data-bv]")) b.setAttribute("aria-pressed", String(b.dataset.bv === tabNow));
   if (ME && v !== "text") endManual();
   if (v === "text") { if (!journals().includes(textJ)) textJ = ""; renderTextJ(); $("wc").value = visibleWc(textJ); }
+  if (v === "chat") enterChat();
   render();
+  // The chat opens at its newest message.
+  if (v === "chat") window.scrollTo(0, document.body.scrollHeight);
+}
+
+// ---------------------------------------------------------------------------
+// Chat (014, items 6–11; contract 31): journals of kind chat, standing alone (own words,
+// members and codes). Messages are lines "<text> #type-message", ordered by #rev; a deleted
+// message is a revision without text (#deleted-<date>), removal for good as for every entry.
+// The tab opens the chat open last; its name opens the choice of chats. Nothing about reading
+// is written: what is new is kept on this device only.
+// ---------------------------------------------------------------------------
+let lastTab = "agenda"; // the tab whose view or text is shown: agenda, month or chat
+const CHAT = { menu: false, naming: false, mark: new Map(), timer: null };
+const chatJournals = () => journals().filter(j => journalKind(j) === "chat");
+function curChat() {
+  const js = chatJournals(), c = withJ("", () => LS.getItem(K("chatcur")) || "");
+  return js.includes(c) ? c : (js[0] || "");
+}
+function setCurChat(j) { withJ("", () => { try { LS.setItem(K("chatcur"), j); } catch {} }); }
+function chatSeen(j) { return withJ(j, () => LS.getItem(K("chatseen")) || ""); }
+function setChatSeen(j, rev) { withJ(j, () => { try { LS.setItem(K("chatseen"), rev); } catch {} }); }
+const chatMe = j => (withJ(j, () => S.keys) || {}).me || "";
+function chatNameOf(j, r, id) {
+  if (r && r.owner && r.owner.id === id && r.owner.name) return r.owner.name;
+  const m = r && r.members.get(id);
+  return (m && m.name) || (id && id === chatMe(j) ? "You" : "Unknown member");
+}
+// The name under which this person appears in journals of version 4 already, for a new chat:
+// the person's name in this browser, else its name in an Owner: or Member: line.
+function myV4Name() {
+  const p = Persons.me(); if (p && p.name && !/^Person \d+$/.test(p.name)) return p.name;
+  for (const j of journals()) {
+    const r = v4Read.get(j), me = chatMe(j);
+    if (!r || !me) continue;
+    if (r.owner && r.owner.id === me && r.owner.name && r.owner.name !== "Owner") return r.owner.name;
+    const m = r.members.get(me); if (m && m.name) return m.name;
+  }
+  return "";
+}
+// The messages of chat j that are within their lifetime, oldest first, with the lines of this
+// device not yet sent.
+function chatMessages(j) {
+  const r = v4Read.get(j), out = [];
+  if (!r) return out;
+  const cut = Date.now() - messageLifetime(r) * 864e5;
+  const isMsg = e => !isMeta(e) && !DEF_RE.test(e.text);
+  for (const [id, x] of r.entries) {
+    const e = x.entry;
+    if (!isMsg(e)) continue;
+    const t = snowTime(id).getTime();
+    if (t < cut) continue;
+    out.push({ id, rev: e.rev, t, text: e.note || e.text, author: x.author, deleted: has(e, "deleted"), removed: has(e, "removed"), byOther: x.signer !== x.author, late: isLate(j, e), pending: false });
+  }
+  const known = new Set(out.map(m => m.id)), me = chatMe(j);
+  withJ(j, () => {
+    for (const l of S.wc.split("\n")) {
+      const e = parse(l);
+      if (!e || !e.id || known.has(e.id) || get(e, "type") !== "message") continue;
+      out.push({ id: e.id, rev: e.rev || e.id, t: snowTime(e.id).getTime(), text: e.note || e.text, author: me, deleted: false, removed: false, byOther: false, late: false, pending: true });
+    }
+  });
+  return out.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+// New for this device: messages of others after the newest seen here.
+function chatNew(j) { const seen = chatSeen(j), me = chatMe(j); return chatMessages(j).filter(m => m.id > seen && m.author !== me && !m.deleted && !m.removed).length; }
+function chatMembers(j) {
+  const r = v4Read.get(j);
+  if (!r) return 1;
+  const ids = new Set([...r.members.values()].filter(m => !r.removed.has(m.id)).map(m => m.id));
+  if (r.owner) ids.add(r.owner.id);
+  return Math.max(1, ids.size);
+}
+function enterChat() { const j = curChat(); if (j && !CHAT.mark.has(j)) CHAT.mark.set(j, chatSeen(j)); chatFast(true); }
+function leaveChat() {
+  CHAT.menu = false; CHAT.naming = false; chatFast(false);
+  // Late marks count as seen once the chat has been open.
+  for (const j of CHAT.mark.keys()) { const set = lateSet(j); if (set.size) saveLate(j, new Set()); }
+  CHAT.mark.clear();
+}
+// While the chat is shown, it syncs every 5 seconds (014, 11).
+function chatFast(on) {
+  if (CHAT.timer) { clearInterval(CHAT.timer); CHAT.timer = null; }
+  if (on) CHAT.timer = setInterval(() => { if (view === "chat" && !document.hidden && !uiBusy && Date.now() >= syncPause) sync(); }, 5000);
+}
+function dayHead(t) {
+  const d = new Date(t), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  return iso === today() ? "Today" : iso === addDays(today(), -1) ? "Yesterday" : fmtDate(iso);
+}
+function renderChat() {
+  const v = $("viewChat"), js = chatJournals(), j = curChat();
+  if (!j) {
+    v.innerHTML = `<div class="chead"><span class="cname" style="cursor:default">Chat</span></div><div class="cempty"><p class="hint">No chat yet. A chat is a journal of its own: you invite people to it with its code, as to any journal.</p>${chatNameField()}</div>`;
+    wireChatName(); return;
+  }
+  const r = v4Read.get(j), me = chatMe(j), mark = CHAT.mark.has(j) ? CHAT.mark.get(j) : chatSeen(j), ro = readOnly(j);
+  const owner = r && r.owner && r.owner.id === me;
+  let h = `<div class="chead"><button type="button" class="cname" id="chatName" aria-haspopup="true" aria-expanded="${CHAT.menu}">${esc(journalName(j))}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button type="button" class="cmem" id="chatMembers">${chatMembers(j)} member${chatMembers(j) === 1 ? "" : "s"}</button>`;
+  if (CHAT.menu) {
+    h += `<div class="cmenu" id="chatMenu"><div class="vlbl">Chats</div>`
+      + js.map(x => { const n = x === j ? 0 : chatNew(x); return `<button type="button" class="vrow${x === j ? " on" : ""}" data-chat="${esc(x)}">${esc(journalName(x))}<span class="cn">${n ? n + " new" : ""}</span></button>`; }).join("")
+      + `<div class="vsep"></div>${CHAT.naming ? chatNameField() : `<button type="button" class="vact" id="chatNew">+ New chat</button>`}</div>`;
+  }
+  h += `</div>`;
+  const msgs = chatMessages(j);
+  h += `<div class="cmsgs">`;
+  if (!msgs.length) h += `<p class="hint cempty">No messages yet.</p>`;
+  let day = "", inNew = false;
+  for (const m of msgs) {
+    const d = dayHead(m.t);
+    const isNew = !inNew && m.id > mark && m.author !== me && !m.deleted && !m.removed;
+    if (isNew) { inNew = true; h += `<h2>New</h2>`; day = d; }
+    else if (d !== day && !inNew) { day = d; h += `<h2>${esc(d)}</h2>`; }
+    const mine = !m.removed && !m.pending && (m.author === me || owner) && !ro && !m.deleted;
+    const body = m.removed ? `<div class="tx gone">removed</div>` : m.deleted ? `<div class="tx gone">deleted${m.byOther ? " by the owner" : ""}</div>` : `<div class="tx">${esc(m.text)}</div>`;
+    const marks = [m.pending ? "not synced" : "", m.late ? "arrived late" : ""].filter(Boolean).join(" · ");
+    h += `<${mine ? 'button type="button"' : "div"} class="msg${mine ? " mine" : ""}" data-mid="${m.id}"><div class="who">${esc(chatNameOf(j, r, m.author))}<span>${esc(fmtDT(new Date(m.t), { hour: "2-digit", minute: "2-digit" }))}</span></div>${body}${marks ? `<div class="mk">${marks}</div>` : ""}</${mine ? "button" : "div"}>`;
+  }
+  h += `</div>`;
+  h += ro ? `<p class="hint cempty">You can only read this chat.</p>`
+    : `<form class="cform" id="chatForm"><textarea id="chatIn" rows="1" maxlength="${NOTE_MAX}" placeholder="Message to ${esc(journalName(j))}" aria-label="Message"></textarea><button type="submit" class="primary">Send</button></form>`;
+  const keep = $("chatIn") ? { v: $("chatIn").value, f: document.activeElement === $("chatIn") } : null;
+  const atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;
+  v.innerHTML = h;
+  if (keep && $("chatIn")) { $("chatIn").value = keep.v; growChatIn(); if (keep.f) $("chatIn").focus(); }
+  if (atEnd) window.scrollTo(0, document.body.scrollHeight);
+  wireChat(j); wireChatName();
+}
+function chatNameField() {
+  const known = myV4Name();
+  return `<div class="vname" style="padding:8px 18px; flex-wrap:wrap"><input id="chatNewName" placeholder="Name of the new chat" maxlength="40" autocomplete="off">${known ? "" : `<input id="chatMyName" placeholder="Your name in the chat" maxlength="40" autocomplete="off" autocapitalize="words">`}<button type="button" class="primary" id="chatCreate">Create</button></div>`;
+}
+function wireChatName() {
+  const b = $("chatCreate");
+  if (!b) return;
+  const go = async () => {
+    const name = $("chatNewName").value.trim(), mine = $("chatMyName") ? $("chatMyName").value.trim() : myV4Name();
+    if (!name) { $("chatNewName").focus(); return; }
+    if (!mine) { $("chatMyName").focus(); return; }
+    b.disabled = true;
+    try { const id = await createChatV4(name, mine); setCurChat(id); CHAT.menu = false; CHAT.naming = false; CHAT.mark.set(id, ""); renderChat(); }
+    catch (err) { b.disabled = false; showInfo("The chat could not be created: " + err.message); }
+  };
+  b.onclick = go;
+  $("chatNewName").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } };
+}
+function growChatIn() { const t = $("chatIn"); if (!t) return; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
+function wireChat(j) {
+  $("chatName").onclick = () => { CHAT.menu = !CHAT.menu; CHAT.naming = false; renderChat(); };
+  $("chatMembers").onclick = () => openJournal(j);
+  const menu = $("chatMenu");
+  if (menu) {
+    for (const b of menu.querySelectorAll("[data-chat]")) b.onclick = () => { leaveChat(); setCurChat(b.dataset.chat); enterChat(); renderChat(); window.scrollTo(0, document.body.scrollHeight); };
+    if ($("chatNew")) $("chatNew").onclick = () => { CHAT.naming = true; renderChat(); $("chatNewName").focus(); };
+  }
+  const f = $("chatForm");
+  if (f) {
+    f.onsubmit = ev => { ev.preventDefault(); sendChat(j); };
+    $("chatIn").oninput = growChatIn;
+    $("chatIn").onkeydown = ev => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); sendChat(j); } };
+  }
+  for (const b of $("viewChat").querySelectorAll(".msg.mine")) b.onclick = () => chatMessageMenu(j, b);
+}
+function sendChat(j) {
+  let text = $("chatIn").value.replace(/\s+$/, "").replace(/^\s+/, "");
+  if (!text) return;
+  if (text.length > NOTE_MAX) { text = text.slice(0, NOTE_MAX); showInfo("The message was cut to " + NOTE_MAX + " characters."); }
+  // A message of one line is the text of its line. One with line breaks, or ending in a word that
+  // begins with # (it would read as a tag), keeps its whole wording in the note, as a note of an
+  // entry does; the text then shows its first line.
+  const one = text.replace(/\s+/g, " ");
+  const asNote = /\n/.test(text) || / #\S+$|^#\S+$/.test(one);
+  const head = one.length > 80 ? one.slice(0, 80) : (text.split("\n")[0].trim() || one);
+  const line = toLine({ text: asNote ? head + " …" : one, note: asNote ? text : "", tags: [{ dim: "type", val: "message" }], ...(id => ({ id, rev: id }))(snow()) });
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line; });
+  $("chatIn").value = ""; growChatIn();
+  renderChat(); window.scrollTo(0, document.body.scrollHeight);
+  sync();
+}
+function chatMessageMenu(j, b) {
+  const id = b.dataset.mid;
+  openPop(b, pop => {
+    opt(pop, "Delete", () => { closePop(); deleteChatMessage(j, id, false); });
+    opt(pop, "Delete immediately", () => {
+      closePop();
+      openPop(b, p2 => {
+        const t = document.createElement("p"); t.className = "hint"; t.style.padding = "0 18px"; t.textContent = "The text goes from every device as soon as it syncs. This cannot be undone.";
+        p2.appendChild(t);
+        opt(p2, "Delete immediately", () => { closePop(); deleteChatMessage(j, id, true); }, "danger");
+      }, "Delete immediately");
+    }, "danger");
+  }, "Message");
+}
+// Delete (014, 10): a revision without text, shown as "deleted"; Delete immediately: the
+// removal for good (014, 13). Both go through the outbox, as lines without text.
+function deleteChatMessage(j, id, forGood) {
+  const r = v4Read.get(j), x = r && r.entries.get(id);
+  if (!x) return;
+  withJ(j, () => {
+    const rev = snow();
+    madeOn(id + "/" + rev, x.entry.rev);
+    S.outbox = S.outbox.concat([toLine({ text: "", note: "", tags: [{ dim: forGood ? "removed" : "deleted", val: today() }], id, rev }).trim()]);
+  });
+  renderChat(); sync();
+}
+// After every render: the dot for new messages, and the open chat.
+function chatAfterRender() {
+  const open = view === "chat" && !document.hidden ? curChat() : "";
+  if (open && document.hasFocus()) { const ms = chatMessages(open); if (ms.length) { const top = ms[ms.length - 1].id; if (top > chatSeen(open)) setChatSeen(open, top); } }
+  const any = chatJournals().some(j => j !== open && chatNew(j) > 0);
+  $("tabChat").classList.toggle("hasnew", any);
+  const bb = document.querySelector('#bnav [data-bv="chat"]'); if (bb) bb.classList.toggle("hasnew", any);
+  if (view === "chat") renderChat();
+}
+// A new chat: a journal of version 4 of kind chat, created here with new words; this device is
+// its owner. Members join with its code, as for any journal.
+async function createChatV4(name, myName) {
+  const health = await netFetch(serverBackend.base() + "/health", { cache: "no-store" }).then(r => r.json()).catch(() => ({}));
+  if (!health.v4) throw new Error("the server does not take journals of version 4 yet");
+  const phrase = newPhrase(wordLangPref()), jid = crypto.randomUUID();
+  const k4 = await deriveKeysV4(phrase), me = hex(crypto.getRandomValues(new Uint8Array(8))), K1 = crypto.getRandomValues(new Uint8Array(32));
+  const W1 = await placeW(k4.P, 1), place = await placeOf(W1, k4.f), id = place.acct.slice(0, 12);
+  const sign = line => writeV4Line(K1, 1, k4.signSeed, me, jid, line);
+  const meta = [
+    `Journal id: ${jid} #journal-chat #type-meta`,
+    `Journal version: ${V4_JOURNAL_VERSION} #type-meta`,
+    `Owner: ${me} ed25519:${b64u(k4.signPub)} x25519:${b64u(k4.boxPub)} "${(myName || "Owner").replace(/["#\n]/g, "").slice(0, 40)}" #type-meta` + idRev(),
+    `Place: ${jid} 1 ${place.acct} #type-meta` + idRev(),
+    `Journal name: ${name.replace(/[#\n]/g, " ").trim()} #type-meta` + idRev(),
+    `Message lifetime: 30 days #type-meta` + idRev(),
+  ];
+  const stored = [];
+  for (const l of meta) { const c = await sign(l); if (!c) throw new Error("a line could not be stored"); stored.push(c); }
+  stored.push(await sealV4Line(k4.boxPub, k4.signSeed, me, 1, jid, `Key: ${me} 1 ${b64u(K1)} ${b64u(W1)}`));
+  const keys = { v: 4, level: "owner", jid, me, epoch: 1, ks: { 1: b64(K1) }, enc: b64(K1), w: place.w, r: place.r, f: k4.f, rh: place.rh, acct: place.acct, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
+  saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
+  freshJournal(id, keys, phrase);
+  try {
+    await withJAsync(id, async () => { await backend().append(stored); S.etag = ""; await fetchJournal(); rebuildWorkingCopy(); });
+  } catch (err) { forgetJournal(id); throw err; }
+  writeKeyLine(id, "own4", phrase);
+  log(jl(id) + ": chat created");
+  return id;
 }
 
 $("tabAgenda").onclick = () => setView("agenda");
@@ -6859,7 +7143,8 @@ $("btnMemo").onclick = () => {
   render(); window.scrollTo(0, 0);
 };
 $("tabMonth").onclick = () => setView("month");
-$("tabText").onclick = () => setView(view === "text" ? (monthMode ? "month" : "agenda") : "text");
+$("tabText").onclick = () => setView(view === "text" ? lastTab : "text");
+$("tabChat").onclick = () => setView("chat");
 $("btnSync").onclick = () => sync();
 $("hdot").onclick = () => sync();
 $("setBack").onclick = () => { setView("agenda"); openPanel(true); };
@@ -6872,7 +7157,7 @@ function renderTextJ() {
   const js = journals();
   $("textJ").classList.toggle("hidden", js.length < 2);
   $("textJ").innerHTML = js.map(j => `<button type="button" data-j="${esc(j)}" aria-pressed="${j === textJ}">${esc(journalName(j))}</button>`).join("");
-  const kind = journalKind(textJ), other = !shownKind(textJ);
+  const kind = journalKind(textJ), other = !shownKind(textJ) && kind !== "chat";
   $("wcKind").classList.toggle("hidden", !other);
   $("wcKind").textContent = other ? "This journal is of kind " + kind + ". This version of the app shows it as text and does not change it." : "";
   $("btnImportText").classList.toggle("hidden", other);
@@ -6897,7 +7182,7 @@ function startManual() {
   if (readOnly(textJ)) { showInfo(READ_ONLY_MSG); return; }
   // A journal of a kind this app does not show is read only here: saving would give its
   // lines the defaults of an agenda (a date, a review flag).
-  if (!shownKind(textJ)) { showInfo("This journal is of kind " + journalKind(textJ) + ". This version of the app shows it as text and does not change it."); return; }
+  if (!shownKind(textJ) && journalKind(textJ) !== "chat") { showInfo("This journal is of kind " + journalKind(textJ) + ". This version of the app shows it as text and does not change it."); return; }
   const j = textJ, base = visibleWc(j).split("\n").filter(l => l.trim());
   ME = { j, base, bad: new Map() };
   $("wc").value = base.join("\n");
@@ -11462,7 +11747,7 @@ function showImportStep(step) {
   $("impPreview").classList.toggle("hidden", step !== "preview");
 }
 // ---------------------------------------------------------------------------
-// Calendar files (contract 31): events become entries; #cal-<hash> recognises them on re-import
+// Calendar files (contract 33): events become entries; #cal-<hash> recognises them on re-import
 // ---------------------------------------------------------------------------
 
 let icsItems = null; // null: plain text import; else [{line, cal, note, ref, facet}]
@@ -11677,7 +11962,7 @@ $("impKeep").onclick = () => {
   sync();
 };
 
-// Export of a calendar file (contract 31), from the local copy of all journals.
+// Export of a calendar file (contract 33), from the local copy of all journals.
 $("btnIcs").onclick = () => {
   const fl = filterState().facet;
   $("icsFacets").innerHTML = togHtml(facetKeys().map(k => ({ v: k, on: !fl.includes(k), col: facetColor(k), label: facetKeyLabel(k) })));

@@ -1,0 +1,65 @@
+// Chat (014, 6–11): a chat journal is created from the Chat tab; members join with its code as
+// for any journal. Messages in order with sender and time, a day group, the group New, the dot
+// on the tab for new messages, Delete and Delete immediately of one's own message, line breaks
+// and a trailing word with # kept, and the text of the chat tab.
+import { device, newAccount, check, sleep, settled } from "./lib.mjs";
+export default async function ({ svc, b }) {
+  const A = await device(b, { width: 1440, height: 900 });
+  await newAccount(A, svc.url); await settled(A);
+  await A.evaluate(() => $("tabChat").click()); await sleep(200);
+  check(await A.evaluate(() => view === "chat" && !!$("chatCreate") && $("tabChat").getAttribute("aria-pressed") === "true"), "the Chat tab opens; without a chat it offers to create one");
+  check(await A.evaluate(() => !!$("chatMyName")), "without a known name it asks for one's name in the chat");
+  await A.evaluate(() => { $("chatNewName").value = "Familie"; $("chatMyName").value = "Markus"; $("chatCreate").click(); });
+  for (let i = 0; i < 40 && !(await A.evaluate(() => chatJournals().length)); i++) await sleep(200);
+  await settled(A);
+  const j = await A.evaluate(() => curChat());
+  check(!!j && await A.evaluate(j => journalKind(j) === "chat" && journalName(j) === "Familie", j), "a chat journal of kind chat with its name");
+  check(await A.evaluate(j => [...v4Read.get(j).entries.values()].some(x => /^Message lifetime: 30 days/.test(x.entry.text)), j), "the lifetime line is written");
+  check(await A.evaluate(j => !viewJournals().includes(j), j), "the chat is not among the journals of List and Month");
+  // A member joins with the code and is admitted.
+  const code = await A.evaluate(j => journalCode(j, "ally-c"), j);
+  const C = await device(b, { phone: true });
+  await newAccount(C, svc.url); await settled(C);
+  await C.evaluate(([c]) => joinV4(c, "Lena"), [code]); await settled(C);
+  const syncN = async (D, n = 3) => { for (let i = 0; i < n; i++) { await D.evaluate(j => withJAsync(j, syncOne), j); await sleep(250); await settled(D); } };
+  await syncN(A, 2);
+  const req = await A.evaluate(j => v4Read.get(j).joins[0].id, j);
+  await A.evaluate(([j, id]) => admitV4(j, id), [j, req]); await settled(A);
+  await syncN(C, 4);
+  check(await C.evaluate(j => journalKind(j) === "chat", j), "the member holds the chat");
+  // Messages.
+  const send = async (D, t) => { await D.evaluate(t => { setView("chat"); $("chatIn").value = t; $("chatForm").requestSubmit(); }, t); await sleep(150); };
+  await send(A, "Who picks Paul up today?");
+  check(await A.evaluate(() => [...document.querySelectorAll("#viewChat .msg")].some(m => /Who picks Paul up today\?/.test(m.textContent) && /not synced|Markus/.test(m.textContent))), "a message shows at once");
+  await syncN(A); await syncN(C);
+  await C.evaluate(() => setView("agenda")); await sleep(100);
+  await send(A, "Second line\nwith a break, see #3");
+  await syncN(A); await syncN(C);
+  const dot = await C.evaluate(() => { render(); return { tab: document.querySelector('#bnav [data-bv="chat"]').classList.contains("hasnew"), vis: getComputedStyle(document.querySelector('#bnav [data-bv="chat"] .cdot')).display }; });
+  check(dot.tab && dot.vis !== "none", "the member sees the dot on Chat " + JSON.stringify(dot));
+  await C.evaluate(() => { setView("chat"); window.focus(); }); await sleep(200);
+  const cv = await C.evaluate(() => ({ heads: [...document.querySelectorAll("#viewChat h2")].map(h => h.textContent), msgs: [...document.querySelectorAll("#viewChat .msg")].map(m => ({ who: m.querySelector(".who").firstChild.textContent, tx: m.querySelector(".tx").textContent })) }));
+  check(cv.heads.includes("New") && cv.msgs.length === 2 && cv.msgs.every(m => m.who === "Markus"), "the member sees both messages under New, with the sender " + JSON.stringify(cv));
+  check(cv.msgs[1].tx === "Second line\nwith a break, see #3", "line breaks and a trailing #word are kept " + JSON.stringify(cv.msgs[1].tx));
+  await C.evaluate(() => { document.hasFocus = () => true; render(); }); await sleep(100);
+  check(await C.evaluate(() => !document.querySelector('#bnav [data-bv="chat"]').classList.contains("hasnew")), "the dot goes once the chat is open");
+  await send(C, "I can at half past seven.");
+  await syncN(C); await syncN(A);
+  check(await A.evaluate(() => { setView("chat"); return [...document.querySelectorAll("#viewChat .msg .who")].some(w => w.firstChild.textContent === "Lena"); }), "the owner sees the member's message with the member's name");
+  // Delete and Delete immediately of one's own message; others cannot.
+  check(await A.evaluate(() => { const m = [...document.querySelectorAll("#viewChat .msg")].find(x => /half past seven/.test(x.textContent)); return m.classList.contains("mine"); }), "the owner may delete the member's message (decision 5)");
+  check(await C.evaluate(() => { setView("chat"); const m = [...document.querySelectorAll("#viewChat .msg")].find(x => /Who picks/.test(x.textContent)); return !m.classList.contains("mine"); }), "the member cannot touch the owner's message");
+  const del = async (D, re, forGood) => { await D.evaluate(([src, f]) => { const id = [...document.querySelectorAll("#viewChat .msg")].find(x => new RegExp(src).test(x.textContent)).dataset.mid; deleteChatMessage(curChat(), id, f); }, [re, forGood]); };
+  await del(C, "half past seven", false);
+  await del(A, "Who picks", true);
+  await syncN(C); await syncN(A); await syncN(C);
+  const after = await C.evaluate(j => ({ view: [...document.querySelectorAll("#viewChat .msg .tx")].map(x => x.textContent), file: [...v4Read.get(j).entries.values()].map(x => x.entry.text) }), j);
+  check(after.view.includes("deleted") && after.view.includes("removed") && !after.view.some(t => /half past seven|Who picks/.test(t)), "deleted and removed messages keep their place without text " + JSON.stringify(after.view));
+  // The text of the chat tab is the text of the chat.
+  await A.evaluate(() => { setView("chat"); $("tabText").click(); }); await sleep(150);
+  check(await A.evaluate(j => view === "text" && textJ === j && $("tabChat").getAttribute("aria-pressed") === "true", j), "the text symbol opens the text of the chat; Chat stays chosen");
+  await A.evaluate(() => $("tabText").click()); await sleep(100);
+  check(await A.evaluate(() => view === "chat"), "and leads back to the chat");
+  check(!A.errors.length && !C.errors.length, "no page errors " + A.errors.concat(C.errors).join(" | "));
+  await A.close(); await C.close();
+}

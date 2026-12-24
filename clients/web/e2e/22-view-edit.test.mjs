@@ -9,6 +9,8 @@ const fac = (p, n) => p.evaluate(n => [...document.querySelectorAll("#fpanel .fa
 export default async function ({ svc, b }) {
   const A = await device(b, { phone: true });
   await newAccount(A, svc.url);
+  // The measures checked below are those of the standard density; phones start compact.
+  await A.evaluate(() => { document.documentElement.classList.remove("compact"); try { LS.setItem("agenda.compact", "0"); } catch {} });
   for (const l of ["Call the plumber #facet-home", "Order boards #facet-work", "Ride #facet-sport"]) await addLine(A, l);
   await A.evaluate(() => { const f = filterState(); f.facet = valuesOf("facet").filter(k => facetName(k) !== "home"); saveFilter(f); writeView("Home");
     const g = filterState(); g.facet = valuesOf("facet").filter(k => facetName(k) !== "work"); saveFilter(g); writeView("Work"); applyView("Home"); });
