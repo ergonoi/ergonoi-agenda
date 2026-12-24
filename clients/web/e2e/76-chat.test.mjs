@@ -46,6 +46,16 @@ export default async function ({ svc, b }) {
   await send(C, "I can at half past seven.");
   await syncN(C); await syncN(A);
   check(await A.evaluate(() => { setView("chat"); return [...document.querySelectorAll("#viewChat .msg .who")].some(w => w.firstChild.textContent === "Lena"); }), "the owner sees the member's message with the member's name");
+  // A message written offline (its id lies before what the member has shown) still counts as new.
+  await C.evaluate(() => setView("agenda")); await sleep(100);
+  await A.evaluate(j => { const first = chatMessages(j)[0].id, id = (BigInt(first) + 1n).toString().padStart(19, "0"); withJ(j, () => { S.wc += "\nWritten offline earlier #type-message #id-" + id + " #rev-" + snow(); }); sync(); }, j);
+  await syncN(A); await syncN(C);
+  const off = await C.evaluate(() => { render(); return document.querySelector('#bnav [data-bv="chat"]').classList.contains("hasnew"); });
+  check(off, "a message written offline earlier still shows the dot");
+  await C.evaluate(() => setView("chat")); await sleep(150);
+  check(await C.evaluate(() => { const m = [...document.querySelectorAll("#viewChat .msg")].find(x => /Written offline earlier/.test(x.textContent)); return !!m && /arrived late/.test(m.textContent); }), "it stands at its place, marked arrived late");
+  await C.evaluate(() => { render(); }); await sleep(100);
+  check(await C.evaluate(() => !document.querySelector('#bnav [data-bv="chat"]').classList.contains("hasnew")), "once shown, the dot goes");
   // Delete and Delete immediately of one's own message; others cannot.
   check(await A.evaluate(() => { const m = [...document.querySelectorAll("#viewChat .msg")].find(x => /half past seven/.test(x.textContent)); return m.classList.contains("mine"); }), "the owner may delete the member's message (decision 5)");
   check(await C.evaluate(() => { setView("chat"); const m = [...document.querySelectorAll("#viewChat .msg")].find(x => /Who picks/.test(x.textContent)); return !m.classList.contains("mine"); }), "the member cannot touch the owner's message");
@@ -53,8 +63,8 @@ export default async function ({ svc, b }) {
   await del(C, "half past seven", false);
   await del(A, "Who picks", true);
   await syncN(C); await syncN(A); await syncN(C);
-  const after = await C.evaluate(j => ({ view: [...document.querySelectorAll("#viewChat .msg .tx")].map(x => x.textContent), file: [...v4Read.get(j).entries.values()].map(x => x.entry.text) }), j);
-  check(after.view.includes("deleted") && after.view.includes("removed") && !after.view.some(t => /half past seven|Who picks/.test(t)), "deleted and removed messages keep their place without text " + JSON.stringify(after.view));
+  const after = await C.evaluate(j => ({ r: render(), view: [...document.querySelectorAll("#viewChat .msg .tx")].map(x => x.textContent), file: [...v4Read.get(j).entries.values()].map(x => x.entry.text) }), j);
+  check(after.view.includes("deleted") && after.view.includes("removed") && !after.view.some(t => /half past seven|Who picks/.test(t)), "deleted and removed messages keep their place without text " + JSON.stringify(after));
   // The text of the chat tab is the text of the chat.
   await A.evaluate(() => { setView("chat"); $("tabText").click(); }); await sleep(150);
   check(await A.evaluate(j => view === "text" && textJ === j && $("tabChat").getAttribute("aria-pressed") === "true", j), "the text symbol opens the text of the chat; Chat stays chosen");

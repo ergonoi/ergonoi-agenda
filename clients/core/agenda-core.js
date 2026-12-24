@@ -1833,11 +1833,12 @@ async function compactV4(r, opt) {
   return { stored: out.map(L => L.stored).concat(added), dropped: r.lines.length - out.length, restocked: added.length, retained };
 }
 // Lifetime of the messages of a chat journal in days, from its "Message lifetime: <n> days" line
-// (014, 8); 30 when the line is missing or unreadable.
+// (014, 8), the one with the newest revision when there are several; 30 when none is readable.
 const MESSAGE_LIFETIME_RE = /^Message lifetime:\s+([1-9][0-9]*)\s+days?\b/;
 function messageLifetime(r) {
-  for (const x of r.entries.values()) { const m = MESSAGE_LIFETIME_RE.exec(x.entry.text); if (m) return Number(m[1]); }
-  return 30;
+  let best = null;
+  for (const x of r.entries.values()) { const m = MESSAGE_LIFETIME_RE.exec(x.entry.text); if (m && (!best || x.entry.rev > best.rev)) best = { rev: x.entry.rev, days: Number(m[1]) }; }
+  return best ? best.days : 30;
 }
 // The place of an epoch the owner opens: its write token, read token and account.
 const placeW = (P, epoch) => hmac256(P, lab(KEY_V4).pre + "place" + epoch);

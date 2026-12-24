@@ -395,6 +395,9 @@ test("chat journal (014, 6–10): messages need no facet; delete by sender or ow
   lines.push(await W("guest", GUEST, `A guest writes #type-message #id-${m3} #rev-${m3}`).catch(() => null));
   let r = await C.readV4(lines.filter(Boolean), ctx(p));
   assert.equal(C.messageLifetime(r), 30);
+  // A second lifetime line with an id of its own: the newer one counts.
+  const r7 = await C.readV4(lines.filter(Boolean).concat([await W("owner", OWNER, `Message lifetime: 7 days #type-meta #id-${rev()} #rev-${rev()}`)]), ctx(p));
+  assert.equal(C.messageLifetime(r7), 7);
   assert.equal(r.entries.get(m1).entry.text, "Hello all");
   assert.ok(!C.has(r.entries.get(m1).entry, "review"), "a message needs no facet");
   // The edit ally may not delete the contributor's message; the owner may; the sender may delete its own.

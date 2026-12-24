@@ -6901,8 +6901,17 @@ function curChat() {
   return js.includes(c) ? c : (js[0] || "");
 }
 function setCurChat(j) { withJ("", () => { try { LS.setItem(K("chatcur"), j); } catch {} }); }
-function chatSeen(j) { return withJ(j, () => LS.getItem(K("chatseen")) || ""); }
-function setChatSeen(j, rev) { withJ(j, () => { try { LS.setItem(K("chatseen"), rev); } catch {} }); }
+// What this device has shown of chat j: the ids of the messages (not their time of writing, which
+// may lie before what was seen already: written offline, or on a clock behind).
+function chatShown(j) { return withJ(j, () => { try { return new Set(JSON.parse(LS.getItem(K("chatshown")) || "[]")); } catch { return new Set(); } }); }
+function addChatShown(j, ids) {
+  const set = chatShown(j), n = set.size;
+  for (const id of ids) set.add(id);
+  if (set.size === n) return;
+  // Messages past their lifetime leave the list with the messages.
+  const live = new Set(chatMessages(j).map(m => m.id)), keep = [...set].filter(id => live.has(id));
+  withJ(j, () => { try { LS.setItem(K("chatshown"), JSON.stringify(keep.slice(-3000))); } catch {} });
+}
 const chatMe = j => (withJ(j, () => S.keys) || {}).me || "";
 function chatNameOf(j, r, id) {
   if (r && r.owner && r.owner.id === id && r.owner.name) return r.owner.name;
@@ -6945,8 +6954,9 @@ function chatMessages(j) {
   });
   return out.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
-// New for this device: messages of others after the newest seen here.
-function chatNew(j) { const seen = chatSeen(j), me = chatMe(j); return chatMessages(j).filter(m => m.id > seen && m.author !== me && !m.deleted && !m.removed).length; }
+// New for this device: messages of others it has not shown yet.
+const isNewMsg = (m, shown, me) => !shown.has(m.id) && m.author !== me && !m.deleted && !m.removed && !m.pending;
+function chatNew(j) { const shown = chatShown(j), me = chatMe(j); return chatMessages(j).filter(m => isNewMsg(m, shown, me)).length; }
 function chatMembers(j) {
   const r = v4Read.get(j);
   if (!r) return 1;
@@ -6954,7 +6964,7 @@ function chatMembers(j) {
   if (r.owner) ids.add(r.owner.id);
   return Math.max(1, ids.size);
 }
-function enterChat() { const j = curChat(); if (j && !CHAT.mark.has(j)) CHAT.mark.set(j, chatSeen(j)); chatFast(true); }
+function enterChat() { const j = curChat(); if (j && !CHAT.mark.has(j)) CHAT.mark.set(j, chatShown(j)); chatFast(true); }
 function leaveChat() {
   CHAT.menu = false; CHAT.naming = false; chatFast(false);
   // Late marks count as seen once the chat has been open.
@@ -6976,7 +6986,7 @@ function renderChat() {
     v.innerHTML = `<div class="chead"><span class="cname" style="cursor:default">Chat</span></div><div class="cempty"><p class="hint">No chat yet. A chat is a journal of its own: you invite people to it with its code, as to any journal.</p>${chatNameField()}</div>`;
     wireChatName(); return;
   }
-  const r = v4Read.get(j), me = chatMe(j), mark = CHAT.mark.has(j) ? CHAT.mark.get(j) : chatSeen(j), ro = readOnly(j);
+  const r = v4Read.get(j), me = chatMe(j), mark = CHAT.mark.has(j) ? CHAT.mark.get(j) : chatShown(j), ro = readOnly(j);
   const owner = r && r.owner && r.owner.id === me;
   let h = `<div class="chead"><button type="button" class="cname" id="chatName" aria-haspopup="true" aria-expanded="${CHAT.menu}">${esc(journalName(j))}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button type="button" class="cmem" id="chatMembers">${chatMembers(j)} member${chatMembers(j) === 1 ? "" : "s"}</button>`;
   if (CHAT.menu) {
@@ -6988,15 +6998,21 @@ function renderChat() {
   const msgs = chatMessages(j);
   h += `<div class="cmsgs">`;
   if (!msgs.length) h += `<p class="hint cempty">No messages yet.</p>`;
+  // The group New stands before the newest messages not shown here before; one not shown that
+  // stands among shown ones keeps its place, marked as arrived late.
+  let from = msgs.length;
+  while (from > 0 && (isNewMsg(msgs[from - 1], mark, me) || (from < msgs.length && (msgs[from - 1].author === me || msgs[from - 1].pending || msgs[from - 1].deleted || msgs[from - 1].removed)))) from--;
+  while (from < msgs.length && !isNewMsg(msgs[from], mark, me)) from++;
   let day = "", inNew = false;
-  for (const m of msgs) {
+  for (const [i, m] of msgs.entries()) {
     const d = dayHead(m.t);
-    const isNew = !inNew && m.id > mark && m.author !== me && !m.deleted && !m.removed;
+    const isNew = !inNew && i === from;
     if (isNew) { inNew = true; h += `<h2>New</h2>`; day = d; }
     else if (d !== day && !inNew) { day = d; h += `<h2>${esc(d)}</h2>`; }
     const mine = !m.removed && !m.pending && (m.author === me || owner) && !ro && !m.deleted;
     const body = m.removed ? `<div class="tx gone">removed</div>` : m.deleted ? `<div class="tx gone">deleted${m.byOther ? " by the owner" : ""}</div>` : `<div class="tx">${esc(m.text)}</div>`;
-    const marks = [m.pending ? "not synced" : "", m.late ? "arrived late" : ""].filter(Boolean).join(" · ");
+    const lateHere = m.late || (i < from && isNewMsg(m, mark, me));
+    const marks = [m.pending ? "not synced" : "", lateHere ? "arrived late" : ""].filter(Boolean).join(" · ");
     h += `<${mine ? 'button type="button"' : "div"} class="msg${mine ? " mine" : ""}" data-mid="${m.id}"><div class="who">${esc(chatNameOf(j, r, m.author))}<span>${esc(fmtDT(new Date(m.t), { hour: "2-digit", minute: "2-digit" }))}</span></div>${body}${marks ? `<div class="mk">${marks}</div>` : ""}</${mine ? "button" : "div"}>`;
   }
   h += `</div>`;
@@ -7021,7 +7037,7 @@ function wireChatName() {
     if (!name) { $("chatNewName").focus(); return; }
     if (!mine) { $("chatMyName").focus(); return; }
     b.disabled = true;
-    try { const id = await createChatV4(name, mine); setCurChat(id); CHAT.menu = false; CHAT.naming = false; CHAT.mark.set(id, ""); renderChat(); }
+    try { const id = await createChatV4(name, mine); setCurChat(id); CHAT.menu = false; CHAT.naming = false; CHAT.mark.set(id, new Set()); renderChat(); }
     catch (err) { b.disabled = false; showInfo("The chat could not be created: " + err.message); }
   };
   b.onclick = go;
@@ -7089,7 +7105,7 @@ function deleteChatMessage(j, id, forGood) {
 // After every render: the dot for new messages, and the open chat.
 function chatAfterRender() {
   const open = view === "chat" && !document.hidden ? curChat() : "";
-  if (open && document.hasFocus()) { const ms = chatMessages(open); if (ms.length) { const top = ms[ms.length - 1].id; if (top > chatSeen(open)) setChatSeen(open, top); } }
+  if (open && document.hasFocus()) addChatShown(open, chatMessages(open).filter(m => !m.pending).map(m => m.id));
   const any = chatJournals().some(j => j !== open && chatNew(j) > 0);
   $("tabChat").classList.toggle("hasnew", any);
   const bb = document.querySelector('#bnav [data-bv="chat"]'); if (bb) bb.classList.toggle("hasnew", any);
