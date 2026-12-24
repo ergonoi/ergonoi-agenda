@@ -1463,6 +1463,7 @@
         <p class="hint">Copies this journal into one of version 3. The words stay the same, and so do the codes you gave: allies and guests of this journal are taken to the new one at their next sync. This journal stays on the server until you delete it; what is still written there is carried over.</p>
       </div>
       <div id="jV4Row" class="hidden">
+        <p class="hint hidden" id="jV4Default">This is your first journal: it is also your account. Its entries move to the new journal, which takes its place in your lists. The account (the keys of your other journals, your views and aliases) stays in this journal for now, and its words go on signing you in.</p>
         <label for="jV4Name">Your name in the journal</label>
         <input id="jV4Name" autocomplete="off" autocapitalize="words" maxlength="40">
         <div class="btnrow"><button type="button" class="sec" id="jV4Export">Export as plain text first</button><button type="button" class="sec" id="jMoveV4">Move to version 4</button></div>
@@ -5146,6 +5147,31 @@ function journalUuid(j) {
 function journalWritable() { return canWrite(S.keys); }
 // Journals kept only to carry over from them (architecture 8.11h).
 function hiddenJournal(j) { return upgradedJournals().some(m => m.id === j); }
+// The default journal moved to version 4 (plan 017, stage 1): its entries live on in a journal of
+// version 4 with its journal id; the default journal goes on as the account (key lines, private
+// lines, views) and is no longer a journal of entries. Kept in this browser, and found again on
+// every device from the journal id (defaultMovedCheck).
+function defaultMoved() {
+  const id = withJ("", () => { try { return LS.getItem(K("moved4")) || ""; } catch { return ""; } });
+  return id && extraJournals().some(m => m.id === id && m.upgraded === undefined) ? id : "";
+}
+function setDefaultMoved(id) { withJ("", () => { try { id ? LS.setItem(K("moved4"), id) : LS.removeItem(K("moved4")); } catch {} }); }
+function defaultJournalId() {
+  const t = withJ("", () => (S.snap || "") + "\n" + (S.wc || ""));
+  const m = /^Journal id:\s*([0-9a-f-]{36})/m.exec(t.split("\n").map(l => (parse(l) || { text: "" }).text).join("\n"));
+  return m ? m[1] : "";
+}
+function defaultMovedCheck() {
+  if (defaultMoved() || S.cfg.mode === "local") return;
+  const jid = defaultJournalId();
+  if (!jid) return;
+  for (const m of extraJournals()) {
+    const k = withJ(m.id, () => S.keys);
+    if (m.upgraded === undefined && k && k.v === 4 && k.jid === jid && k.level === "owner") { setDefaultMoved(m.id); log("default journal: moved to version 4 on another device as " + jl(m.id)); render(); return; }
+  }
+}
+// The journals whose entries are shown and written: every journal but a moved default journal.
+const entryJournal = j => !(j === "" && defaultMoved());
 async function adoptLinesWithoutId() {
   // Version 4 shows such lines for adoption instead (renderRawV4).
   if (S.outbox.length || !canReplace(S.keys) || S.keys.v === 4) return false;
@@ -6195,13 +6221,13 @@ function targetFor(facet, res = reservations()) {
 // Journals that declare or use a facet name, in journal order.
 function facetOwners(f, res = reservations()) {
   const used = facetJournals().get(f) || new Set(), dec = res.get(f) || [];
-  return journals().filter(j => used.has(j) || dec.includes(j));
+  return journals().filter(j => (used.has(j) || dec.includes(j)) && entryJournal(j));
 }
 // The facets to choose from: one per name and journal, with an explicit key
 // ("name@journal") wherever there are several journals (contract 30).
 function facetChoices() {
   const multi = journals().length > 1, res = reservations(), out = [];
-  for (const f of facetValues()) for (const j of facetOwners(f, res)) if (!readOnly(j) && shownKind(j)) out.push({ f, j, k: multi ? f + "@" + j : f, label: multi ? journalName(j) : "" });
+  for (const f of facetValues()) for (const j of facetOwners(f, res)) if (!readOnly(j) && shownKind(j) && entryJournal(j)) out.push({ f, j, k: multi ? f + "@" + j : f, label: multi ? journalName(j) : "" });
   // Own facets first (contract 17): the default journal, then the other own journals, then
   // shared ones; within each group the order stays.
   const rank = j => j === "" ? 0 : isOwner(j) ? 1 : 2;
@@ -7244,7 +7270,7 @@ function heldProjections() {
 // once, from the source (architecture 8.11j).
 function viewJournals() {
   const hidden = new Set(heldProjections().map(x => x.p));
-  return journals().filter(j => !hidden.has(j) && journalKind(j) === "agenda");
+  return journals().filter(j => !hidden.has(j) && journalKind(j) === "agenda" && entryJournal(j));
 }
 // The kind of a journal (plan 001): the tag #journal-<kind> on the identity line of a journal
 // of version 4; journals of version 3, and of version 4 without the tag, are agenda journals.
@@ -11297,7 +11323,8 @@ function openJournal(j) {
   // one journal at a time; the hint says that allies and guests are admitted anew.
   const v4 = !adding && keys && keys.v === 4;
   if ($("jV4Name") && !$("jV4Name").value) $("jV4Name").value = myV4Name();
-  $("jV4Row").classList.toggle("hidden", adding || gone || !j || !keys || keys.v !== KEY_V3 || keys.level !== "owner" || codeKind(withJ(j, () => S.phrase) || "") !== "phrase" || S.cfg.mode === "local" || hiddenJournal(j));
+  $("jV4Default").classList.toggle("hidden", !!j);
+  $("jV4Row").classList.toggle("hidden", adding || gone || (!j && !!defaultMoved()) || !keys || keys.v !== KEY_V3 || keys.level !== "owner" || codeKind(withJ(j, () => S.phrase) || "") !== "phrase" || S.cfg.mode === "local" || hiddenJournal(j));
   // A journal of version 4: its owner hands out codes of version 4 (ally edit, ally contribute,
   // guest); members pass on none. No handover and no projections yet.
   const v4own = v4 && ownsV4(j);
@@ -11311,12 +11338,16 @@ function openJournal(j) {
   $("jCodeRow").classList.toggle("hidden", adding || gone || keys.level !== "guest");
   $("jCodeLabel").textContent = "Ally code or phrase of this journal";
   $("jCode").value = "";
+  const fromDefault = !adding && j && defaultMoved() === j;
   const v1 = !adding ? upgradedFrom(j) : "";
-  const v1m = extraJournals().find(m => m.id === v1) || {};
-  $("jV1Row").classList.toggle("hidden", !v1);
+  const v1m = fromDefault ? { v4: true } : extraJournals().find(m => m.id === v1) || {};
+  $("jV1Row").classList.toggle("hidden", !v1 && !fromDefault);
   $("jV1Row").querySelector("label").textContent = v1m.handover ? "The journal you took over, until its former owner deletes it" : v1m.v4 ? "The former journal of version 3" : "The former journal of version 2";
   $("jV4Back").classList.toggle("hidden", !v1m.v4);
-  $("jV1Delete").classList.toggle("hidden", !!v1m.handover);
+  $("jV1Delete").classList.toggle("hidden", !!v1m.handover || fromDefault);
+  // The former default journal is the account: it is neither removed nor deleted from here.
+  $("jV1Remove").classList.toggle("hidden", fromDefault);
+  if (fromDefault) $("jV1Row").querySelector("label").textContent = "Your first journal of version 3: it keeps your account and goes on for allies and guests until they are admitted here";
   if (v1) showMembers(v1, $("jV1Members"));
   // Handing over (architecture 8.11i): the owner of a further journal.
   const handed = !adding && j ? handedOverTo(j) : "";
@@ -11870,7 +11901,7 @@ async function copyInto(j, lines) {
 // owner signs every current line as taken over; the old journal stays unchanged and hidden
 // here, and can be gone back to. Allies and guests are admitted anew.
 async function moveToV4(j, ownerName = "") {
-  if (!j) throw new Error("the default journal is not moved");
+  if (!j && defaultMoved()) throw new Error("the default journal is moved already");
   await syncJournalNow(j);
   const src = withJ(j, () => ({ snap: S.snap, outbox: S.outbox, keys: S.keys, phrase: S.phrase }));
   if (src.outbox.length) throw new Error("changes of this journal are not sent yet; try again when online");
@@ -11883,7 +11914,11 @@ async function moveToV4(j, ownerName = "") {
   const wcCur = withJ(j, () => [...currentOf(parseLines(S.snap + "\n" + S.wc)).values()].concat(parseLines(S.wc)));
   const jid = ((cur.concat(wcCur).find(e => /^Journal id:/.test(e.text)) || {}).text || "").replace(/^Journal id:\s*/, "").split(/\s/)[0] || crypto.randomUUID();
   const taken = cur.map(toLine).filter(l => accountBound(l) === false && !isPrivate(l));
-  const k4 = await deriveKeysV4(src.phrase), me = hex(crypto.getRandomValues(new Uint8Array(8))), K1 = crypto.getRandomValues(new Uint8Array(32));
+  // New words: whoever ever held the words of the old journal (journals were shared by their words
+  // before allies and guests had codes of their own) must not derive the new owner's keys. The
+  // account keeps them in its key line; other devices of the account adopt the journal from there.
+  const phrase = newPhrase(wordLangPref());
+  const k4 = await deriveKeysV4(phrase), me = hex(crypto.getRandomValues(new Uint8Array(8))), K1 = crypto.getRandomValues(new Uint8Array(32));
   const W1 = await placeW(k4.P, 1), place = await placeOf(W1, k4.f), id = place.acct.slice(0, 12);
   if (extraJournals().some(x => x.id === id)) throw new Error("its journal of version 4 is in this browser already");
   const sign = (line) => writeV4Line(K1, 1, k4.signSeed, me, jid, line);
@@ -11898,7 +11933,7 @@ async function moveToV4(j, ownerName = "") {
   stored.push(await sealV4Line(k4.boxPub, k4.signSeed, me, 1, jid, `Key: ${me} 1 ${b64u(K1)} ${b64u(W1)}`));
   const keys = { v: 4, level: "owner", jid, me, epoch: 1, ks: { 1: b64(K1) }, enc: b64(K1), w: place.w, r: place.r, f: k4.f, rh: place.rh, acct: place.acct, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
   saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
-  freshJournal(id, keys, src.phrase);
+  freshJournal(id, keys, phrase);
   try {
     await withJAsync(id, async () => {
       await backend().append(stored);
@@ -11909,10 +11944,10 @@ async function moveToV4(j, ownerName = "") {
       if (n < taken.length) throw new Error("the new journal shows " + n + " of " + taken.length + " lines");
     });
   } catch (err) { forgetJournal(id); throw err; }
-  writeKeyLine(id, "own4", src.phrase);
+  writeKeyLine(id, "own4", phrase);
   const metas = extraJournals(), m = metas.find(x => x.id === j);
   if (m) { m.upgraded = id; m.v4 = true; saveExtraJournals(metas); }
-  retargetJournal(j, id);
+  if (j === "") { setDefaultMoved(id); retargetDefault(id, true); } else retargetJournal(j, id);
   log(jl(j) + ": moved to version 4 as " + jl(id) + " (" + taken.length + " lines)");
   return { id, lines: taken.length };
 }
@@ -11923,6 +11958,7 @@ async function moveToV4(j, ownerName = "") {
 // by its owner on another device: it is hidden, as on the device that moved it. Checked
 // after each adoption and after each fetch, since the old journal may arrive later.
 function hideMovedV3() {
+  defaultMovedCheck();
   const metas = extraJournals(), v4 = new Map();
   for (const m of metas) { const k = withJ(m.id, () => S.keys); if (k && k.v === 4 && k.jid) v4.set(k.jid, m.id); }
   if (!v4.size) return;
@@ -12628,6 +12664,14 @@ $("jDeputy").addEventListener("click", async ev => {
 //: the old one is shown again, the new one leaves this account and
 // stays on the server. Returns the texts of entries written only in the new one.
 function backFromV4(id) {
+  if (defaultMoved() === id) {
+    const oldIds = new Set(parseLines(withJ("", () => S.snap)).map(e => e.id).filter(Boolean));
+    const only = parseLines(withJ(id, () => S.wc)).filter(e => e.id && !oldIds.has(e.id) && !/^(Owner|Place|Member|Member removed|Journal (id|version|name)|Message lifetime):/.test(e.text)).map(e => e.text);
+    setDefaultMoved(""); retargetDefault(id, false);
+    removeJournal(id);
+    log("default journal: back from version 4 (" + only.length + " entries only there)");
+    return { only };
+  }
   const old = upgradedFrom(id);
   if (!old) throw new Error("no former journal");
   const oldIds = new Set(parseLines(withJ(old, () => S.snap)).map(e => e.id).filter(Boolean));
@@ -12649,6 +12693,24 @@ async function newOwnJournal() {
 // References to a journal that has been replaced by another (audit K3): overlays, tag
 // overlays, the alias, facet keys in add-on lines of the default journal, and the facet
 // filter of this browser follow it to the new journal.
+// The default journal moved (plan 017): facet keys of the default journal ("work@", with nothing
+// after the @) in add-on lines and in this browser's filter follow it, and back again.
+function retargetDefault(id, forth) {
+  const from = forth ? /(@)(?=[\s|,]|$)/g : new RegExp("@" + id + "\\b", "g"), to = forth ? "@" + id : "@";
+  let n = 0;
+  withJ("", () => {
+    const lines = S.wc.split("\n").map(l => {
+      const e = parse(l);
+      if (!e || has(e, "done") || !isMeta(e) || !/^(View|Projection|Addon function|View order):/.test(e.text)) return l;
+      const t = e.text.replace(from, to);
+      if (t === e.text) return l;
+      n++; e.text = t; return toLine(e);
+    });
+    if (n) S.wc = lines.join("\n");
+  });
+  try { const f = LS.getItem("agenda.filter"); if (f) LS.setItem("agenda.filter", f.replace(from, to)); } catch {}
+  if (n) log("default journal: " + n + " reference(s) moved " + (forth ? "to " + jl(id) : "back"));
+}
 function retargetJournal(oldId, newId) {
   if (!oldId || !newId || oldId === newId) return;
   let n = 0;
