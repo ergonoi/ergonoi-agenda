@@ -7108,7 +7108,8 @@ function wireChat(j) {
   if (r) for (const x of r.joins) if (x.sign && !CHAT.prints.has(x.sign)) { CHAT.prints.set(x.sign, "…"); keyPrint(x.sign).then(fp => { CHAT.prints.set(x.sign, fp); if (view === "chat") renderChat(); }); }
 }
 // Invite (contract 33): a person known from another journal of version 4, where the inviter is owner
-// or ally with edit, gets a sealed invitation there: the chat's code and a one-time token. When the
+// or ally with edit, gets a sealed invitation there: the chat's code and a one-time token. An ally
+// with contribute invites through such a journal only its owner. When the
 // person accepts, its device asks to join with the token, and the device that issued the token
 // admits it with the permission chosen, without asking.
 const INVITE_ROLES = [["ally-contribute", "Can write"], ["ally-edit", "Can write, invite and remove people"], ["guest", "Can only read"]];
@@ -7118,9 +7119,10 @@ function knownPeople(chat) {
     if (j === chat || journalKind(j) === "chat") continue;
     const k = withJ(j, () => S.keys), r = v4Read.get(j);
     if (!k || k.v !== 4 || !r || !k.sign) continue;
-    const mine = r.members.get(k.me), mayWrite = ownsV4(j) || (mine && mine.role === "ally" && mine.attr === "edit");
-    if (!mayWrite) continue;
-    const people = [...r.members.values()].filter(m => !r.removed.has(m.id) && m.id !== k.me && m.box);
+    const mine = r.members.get(k.me), all = ownsV4(j) || (mine && mine.role === "ally" && mine.attr === "edit");
+    const ownerOnly = !all && mine && mine.role === "ally" && mine.attr === "contribute" && !r.removed.has(k.me);
+    if (!all && !ownerOnly) continue;
+    const people = all ? [...r.members.values()].filter(m => !r.removed.has(m.id) && m.id !== k.me && m.box) : [];
     if (r.owner && r.owner.id !== k.me && r.owner.box && !r.members.has(r.owner.id)) people.push({ id: r.owner.id, name: r.owner.name, box: r.owner.box });
     for (const m of people) {
       const key = (m.name || "").toLowerCase();
@@ -7183,6 +7185,9 @@ function chatInvitations() {
     const r = v4Read.get(j);
     if (!r || !r.invitations) continue;
     for (const x of r.invitations) {
+      // An ally with contribute may invite through this journal only its owner.
+      const w = r.members.get(x.from), byOwner = r.owner && r.owner.id === x.from;
+      if (!byOwner && !(w && w.role === "ally" && (w.attr === "edit" || (w.attr === "contribute" && ownsV4(j))))) continue;
       const c = parseMemberCode(x.code);
       if (!c || held.has(c.id) || declined.has(x.token) || out.some(o => o.token === x.token)) continue;
       out.push({ ...x, via: j, chat: c.id, role: c.role, from: x.by || chatNameOf(j, r, x.from) });
