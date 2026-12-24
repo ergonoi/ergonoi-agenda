@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","review","source","link","decision","cal","base","seq","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","deleted","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -226,7 +226,8 @@ function checkTag(dim, v) {
     case "decision": return ["open", "accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
     // Kind of entry (architecture 3.2); "fix" and "flex" are the older spelling of #anchor.
-    case "type": return ["event", "task", "memo", "meta", "fix", "flex"].includes(v);
+    // "message": a line of a chat journal (014, 6).
+    case "type": return ["event", "task", "memo", "meta", "message", "fix", "flex"].includes(v);
     case "anchor": return v === "fix" || v === "flex";
     // Colour of a facet on its Tag definition or in a Facet colour line (architecture 3.4).
     case "color": return /^[0-9a-f]{6}$/.test(v);
@@ -241,6 +242,8 @@ function checkTag(dim, v) {
     case "base": return /^\d{19}$/.test(v);
     case "seq": return /^[1-9]\d{0,15}$/.test(v);
     case "removed": return validDate(v);
+    // A message deleted by its sender or the owner (014, 10): a revision without text.
+    case "deleted": return validDate(v);
   }
   return false;
 }
@@ -293,12 +296,12 @@ function validate(e) {
   if (bad.length) { e.text += " " + bad.join(" "); addTag(e, "review", "needed"); }
   // Tag definitions, journal names, learned rules (spec 3.4, 8.12), other meta lines such as
   // sets (4.10f) and comments need no facet; a review flag set for that reason alone is dropped.
-  if (DEF_RE.test(e.text) || COMMENT_RE.test(e.text) || get(e, "type") === "meta") { if (!bad.length && !has(e, "facet")) e.tags = e.tags.filter(t => t.dim !== "review"); }
+  if (DEF_RE.test(e.text) || COMMENT_RE.test(e.text) || get(e, "type") === "meta" || get(e, "type") === "message" || has(e, "deleted")) { if (!bad.length && !has(e, "facet")) e.tags = e.tags.filter(t => t.dim !== "review"); }
   else if (!has(e, "facet") && !has(e, "review")) addTag(e, "review", "needed");
 }
 
 // Version 4 adds the lines of owner and members: they need no facet either.
-const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored|Journal state|Epoch stock):/;
+const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal name|Journal alias|Journal key|Journal version|Message lifetime|Journal examples|Journal type|Addon function|Learned Rule|Facet colour|View order|Owner|Member|Member removed|Deputy|Deputy resigned|Reclaim waived|Seen|Location|Place|Seq floor|Journal restored|Journal state|Epoch stock):/;
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
@@ -1261,17 +1264,17 @@ const revMs = rev => { try { return Number((BigInt(rev) >> 22n) + EPOCH); } catc
 // A short fingerprint of a stored line: its last 16 characters, from the authentication tag.
 const lineFingerprint = stored => stored.trim().slice(-16);
 const isGovLine = l => [OWNER_RE, MEMBER_RE, MEMBER_REMOVED_RE, DEPUTY_RE, DEPUTY_RESIGNED_RE, RECLAIM_WAIVED_RE].some(re => re.test(l || ""));
-const REMOVED_LINE_RE = /^#removed-(\d{4}-\d{2}-\d{2})((?:\s+#[a-z]+-[0-9a-z-]+)*)$/;
+const REMOVED_LINE_RE = /^#(removed|deleted)-(\d{4}-\d{2}-\d{2})((?:\s+#[a-z]+-[0-9a-z-]+)*)$/;
 
-// Content of an agenda line of version 4: the parsed entry, also for a removal revision,
-// which has no text (014, 13).
+// Content of an agenda line of version 4: the parsed entry, also for a removal revision (014, 13)
+// or a deleted message (014, 10), which have no text.
 function parseV4(line) {
   const e = parse(line);
   if (e) return e;
   const m = REMOVED_LINE_RE.exec(line.trim());
   if (!m) return null;
-  const r = { text: "", note: "", tags: [{ dim: "removed", val: m[1] }], id: "", rev: "" };
-  for (const t of m[2].trim().split(/\s+/).filter(Boolean)) {
+  const r = { text: "", note: "", tags: [{ dim: m[1], val: m[2] }], id: "", rev: "" };
+  for (const t of m[3].trim().split(/\s+/).filter(Boolean)) {
     const body = t.slice(1), d = body.indexOf("-"), dim = body.slice(0, d), val = body.slice(d + 1);
     if (dim === "id" || dim === "rev") r[dim] = normSnowflake(val) || "";
     else r.tags.push({ dim, val });
@@ -1582,6 +1585,8 @@ async function readV4(stored, ctx) {
   // #link-refer to the entry it would change. Its author writes it open; the author of that
   // entry or the owner decides; after the owner's rejection the author cannot accept.
   const isProposal = revs => revs.some(L => get(L.entry, "decision")) && revs.some(L => /^refer-/.test(get(L.entry, "link") || ""));
+  // The kind of the journal, from its identity line (only the owner's counts, OWNER_META_RE).
+  const chat = out.lines.some(L => L.valid && L.entry && /^Journal id:/.test(L.entry.text) && get(L.entry, "journal") === "chat");
   for (const [id, revs] of byId) {
     const byRev = new Map(revs.map(L => [L.entry.rev, L]));
     const first = firstOf(revs);
@@ -1605,6 +1610,9 @@ async function readV4(stored, ctx) {
         continue;
       }
       if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "foreign entry"; continue; }
+      // In a chat journal a message is changed only by its sender and the owner (014, 10; decision 5
+      // of 014): edit there admits and removes people, it does not touch the messages of others.
+      if (chat && L.signer !== author && role !== "owner") { L.valid = false; L.reason = "foreign message"; continue; }
       if (removal && !(role === "owner" || L.signer === author || role === "edit")) { L.valid = false; L.reason = "removal not allowed"; continue; }
       ok.push(L);
     }
@@ -1765,12 +1773,15 @@ async function compactV4(r, opt) {
     const x = r.entries.get(id);
     if (!x) continue;
     const winner = revs.find(L => L.entry.rev === x.entry.rev && L.signer === x.signer);
-    const stay = new Set([winner, firstOf(revs)]);
+    // A removed entry or a deleted message keeps only the revision without text: every earlier
+    // revision, the first included, goes at once (014, 10 and 13).
+    const gone = has(x.entry, "removed") || has(x.entry, "deleted");
+    const stay = new Set(gone ? [winner] : [winner, firstOf(revs)]);
     // Concurrent heads stay until somebody resolves them.
     for (const alt of x.alternatives || []) for (const L of revs) if (L.entry.rev === alt.rev) stay.add(L);
     // A revision held after a removal stays until it is decided.
     for (const h of r.held || []) if (h.id === id) for (const L of revs) if (L.entry.rev === h.entry.rev) stay.add(L);
-    if (x.changedBy) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
+    if (x.changedBy && !gone) { const own = revs.filter(L => L.signer === x.author).sort((a, b) => a.entry.rev < b.entry.rev ? 1 : -1)[0]; if (own) stay.add(own); }
     const e = x.entry, decided = has(e, "decision") && ["accepted", "rejected"].includes(get(e, "decision")) && has(e, "done");
     // Retention counts from the valid rev of the revision that closed the entry, not from the
     // #done date written into it (plan 010, rule 7): a device whose clock runs behind writes
@@ -1782,7 +1793,10 @@ async function compactV4(r, opt) {
     if (has(e, "done") && !isArchived(e) && !x.changedBy && (get(e, "done") < cut) !== stale) retained.push({ id, text: e.text, done: get(e, "done"), closedOn, kept: !stale });
     // Lines that make up the chain of owners, members and deputies stay all: the
     // reader replays them in order, and an older Deputy: line can be what made a claim valid.
-    for (const L of revs) if (mayTouch(L) && !isGovLine(L.line) && (decided || stale || !stay.has(L))) keep.delete(L);
+    // Messages of a chat journal past their lifetime go with every revision (014, 8): sent before
+    // opt.messageCut (a date), counted from the first revision.
+    const expired = !!opt.messageCut && (get(e, "type") === "message" || has(e, "deleted")) && snowTime(firstOf(revs).entry.rev).toISOString().slice(0, 10) < opt.messageCut;
+    for (const L of revs) if (mayTouch(L) && !isGovLine(L.line) && (decided || stale || expired || !stay.has(L))) keep.delete(L);
   }
   for (const L of r.lines) {
     if (L.kind === "raw" && opt.discardRaw && opt.discardRaw.has(L.stored.trim())) keep.delete(L);
@@ -1818,6 +1832,13 @@ async function compactV4(r, opt) {
   }
   return { stored: out.map(L => L.stored).concat(added), dropped: r.lines.length - out.length, restocked: added.length, retained };
 }
+// Lifetime of the messages of a chat journal in days, from its "Message lifetime: <n> days" line
+// (014, 8); 30 when the line is missing or unreadable.
+const MESSAGE_LIFETIME_RE = /^Message lifetime:\s+([1-9][0-9]*)\s+days?\b/;
+function messageLifetime(r) {
+  for (const x of r.entries.values()) { const m = MESSAGE_LIFETIME_RE.exec(x.entry.text); if (m) return Number(m[1]); }
+  return 30;
+}
 // The place of an epoch the owner opens: its write token, read token and account.
 const placeW = (P, epoch) => hmac256(P, lab(KEY_V4).pre + "place" + epoch);
 async function placeOf(W, f) {
@@ -1826,6 +1847,7 @@ async function placeOf(W, f) {
 }
 
 export {
+  messageLifetime, MESSAGE_LIFETIME_RE,
   BIP39, BIP39_SET, WORDLISTS, wordlistOf, DIM_ORDER, DIM_RANK, LIST_MARKERS, normalizeSpace, normSnowflake, NOTE_MAX, encodeNote, decodeNote, parse, get, has, contentKey, changeKey, toLine, addTag, referOf, retag,
   EPOCH, makeSnow, snowTime, today, parseLines, currentOf, sortKey,
   isArchived, validDate, checkTag, validate, TAG_MAX, facetsOf, LINK_COUNTER, linksOf, SET_RE, SET_ORDER_RE, setsOf, setOrderText, validFacetName, stockParts, stockFingerprint, DEF_RE, PRIVATE_RE, COMMENT_RE, NAME_RE, VOCAB, RE_FACET, RE_TOPIC, RE_TIME,

@@ -371,3 +371,49 @@ test("a code of version 4 may name the host of the owner's primary location", as
   assert.equal(p.loc, "no.shodo.jp"); assert.equal(p.jid, base.jid); assert.equal(p.role, "guest");
   assert.equal(C.parseMemberCode(C.memberCodeOf({ ...base, loc: "evil/path" })), null);
 });
+
+test("removal for good: compaction drops every earlier revision, the first included (014, 13)", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  const a = rev();
+  lines.push(await W("contrib", CONTRIB, `Secret text #facet-x #id-${a} #rev-${a}`));
+  lines.push(await W("contrib", CONTRIB, `#removed-2026-12-13 #id-${a} #rev-${rev()} #base-${a}`));
+  const r = await C.readV4(lines, ctx(p));
+  const out = await C.compactV4(r, { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 1, write: async () => "" });
+  assert.equal(out.dropped, 1);
+  const r2 = await C.readV4(out.stored, ctx(p));
+  assert.ok(!r2.lines.some(L => /Secret text/.test(L.line || "")), "the text is gone from the file");
+  assert.equal(r2.entries.get(a).removed, "2026-12-13");
+});
+
+test("chat journal (014, 6–10): messages need no facet; delete by sender or owner only; lifetime", async () => {
+  const p = await people(), { W, lines } = await base(p);
+  lines[0] = await W("owner", OWNER, `Journal id: ${J} #journal-chat #type-meta`);
+  lines.push(await W("owner", OWNER, `Message lifetime: 30 days #type-meta #id-${rev()} #rev-${rev()}`));
+  const m1 = rev(), m2 = rev(), m3 = rev();
+  lines.push(await W("contrib", CONTRIB, `Hello all #type-message #id-${m1} #rev-${m1}`));
+  lines.push(await W("edit", EDIT, `Hi #type-message #id-${m2} #rev-${m2}`));
+  lines.push(await W("guest", GUEST, `A guest writes #type-message #id-${m3} #rev-${m3}`).catch(() => null));
+  let r = await C.readV4(lines.filter(Boolean), ctx(p));
+  assert.equal(C.messageLifetime(r), 30);
+  assert.equal(r.entries.get(m1).entry.text, "Hello all");
+  assert.ok(!C.has(r.entries.get(m1).entry, "review"), "a message needs no facet");
+  // The edit ally may not delete the contributor's message; the owner may; the sender may delete its own.
+  lines.push(await W("edit", EDIT, `#deleted-2026-12-24 #id-${m1} #rev-${rev()} #base-${m1}`));
+  r = await C.readV4(lines.filter(Boolean), ctx(p));
+  assert.equal(r.entries.get(m1).entry.text, "Hello all");
+  assert.ok(r.invalid.some(L => L.reason === "foreign message"));
+  lines.push(await W("owner", OWNER, `#deleted-2026-12-24 #id-${m1} #rev-${rev()} #base-${m1}`));
+  lines.push(await W("edit", EDIT, `#deleted-2026-12-24 #id-${m2} #rev-${rev()} #base-${m2}`));
+  r = await C.readV4(lines.filter(Boolean), ctx(p));
+  assert.equal(r.entries.get(m1).entry.text, ""); assert.equal(C.get(r.entries.get(m1).entry, "deleted"), "2026-12-24");
+  assert.equal(r.entries.get(m2).entry.text, "");
+  // Compaction keeps only the deleted revisions; with a cut after the messages, they go entirely.
+  let out = await C.compactV4(r, { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 1, write: async () => "" });
+  let r2 = await C.readV4(out.stored, ctx(p));
+  assert.ok(!r2.lines.some(L => /Hello all|^Hi /.test(L.line || "")));
+  assert.equal(r2.entries.get(m1).entry.text, "");
+  out = await C.compactV4(r2, { owner: true, cutoff: "2026-09-17", movedCut: "2026-12-10", epoch: 1, messageCut: "2999-01-01", write: async () => "" });
+  r2 = await C.readV4(out.stored, ctx(p));
+  assert.ok(!r2.entries.has(m1) && !r2.entries.has(m2), "messages past their lifetime go");
+  assert.ok([...r2.entries.values()].some(x => /^Message lifetime:/.test(x.entry.text)), "the lifetime line stays");
+});
