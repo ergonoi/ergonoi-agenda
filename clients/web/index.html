@@ -11940,8 +11940,10 @@ async function moveToV4(j, ownerName = "") {
       S.etag = "";
       await fetchJournal();
       rebuildWorkingCopy();
-      const n = parseLines(S.wc).length;
-      if (n < taken.length) throw new Error("the new journal shows " + n + " of " + taken.length + " lines");
+      // Every line taken over must be readable in the new journal, done and removed entries
+      // included (the working copy leaves those out).
+      const got = currentOf(parseLines(S.snap)), missing = taken.map(l => parse(l)).filter(e => e && e.id && !got.has(e.id));
+      if (missing.length) throw new Error("the new journal shows " + (taken.length - missing.length) + " of " + taken.length + " lines");
     });
   } catch (err) { forgetJournal(id); throw err; }
   writeKeyLine(id, "own4", phrase);

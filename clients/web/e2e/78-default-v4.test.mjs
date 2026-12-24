@@ -5,8 +5,12 @@ import { device, newAccount, joinAccount, check, sleep, settled } from "./lib.mj
 export default async function ({ svc, b }) {
   const A = await device(b, { width: 1440, height: 900 });
   await newAccount(A, svc.url); await settled(A);
-  await A.evaluate(async () => { withJ("", () => { S.wc += "\nPlane the boards #facet-work\nCall the joiner #facet-work #date-" + today(); }); await sync(); });
+  await A.evaluate(async () => { withJ("", () => { S.wc += "\nPlane the boards #facet-work\nCall the joiner #facet-work #date-" + today() + "\nSharpen the plane #facet-work"; }); await sync(); });
   for (let i = 0; i < 2; i++) { await A.evaluate(() => withJAsync("", syncOne)); await settled(A); }
+  // A done entry: the working copy leaves it out, the move takes it over all the same.
+  await A.evaluate(async () => { withJ("", () => { S.wc = S.wc.split("\n").map(l => /Sharpen the plane/.test(l) ? l + " #done-" + today() : l).join("\n"); }); await sync(); });
+  for (let i = 0; i < 2; i++) { await A.evaluate(() => withJAsync("", syncOne)); await settled(A); }
+  check(await A.evaluate(() => withJ("", () => /Sharpen the plane.*#done/.test(S.snap))), "a done entry in the default journal");
   await A.evaluate(() => { withJ("", () => { S.wc += "\nView: Work only | on work@ #type-meta"; }); });
   await A.evaluate(() => openJournal("")); await sleep(300);
   const shown = await A.evaluate(() => ({ row: !$("jV4Row").classList.contains("hidden"), hint: !$("jV4Default").classList.contains("hidden") }));
