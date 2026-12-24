@@ -179,8 +179,8 @@
     header .hbtns { display:flex; align-items:center; }
     header #btnClip:not(.hidden), header #btnMemo, header #btnSearch, header #tabText { display:inline-flex !important; align-items:center; justify-content:center; height:var(--tap); border:0 !important; padding-top:0 !important; padding-bottom:0 !important; }
     #btnClip svg, #btnMemo svg, #btnSearch svg, #tabText svg { display:block; }
-    header #tabText { border-top:2px solid transparent !important; border-bottom:2px solid transparent !important; border-radius:0; }
-    header #tabText[aria-pressed="true"] { border-bottom-color:var(--fg) !important; } /* the open text, marked as a chosen tab (contract 8) */
+    header #tabText, header #btnMemo { border-top:2px solid transparent !important; border-bottom:2px solid transparent !important; border-radius:0; }
+    header #tabText[aria-pressed="true"], header #btnMemo[aria-pressed="true"] { border-bottom-color:var(--fg) !important; } /* the open text, marked as a chosen tab (contract 8) */
     #btnClip svg { transform:translateY(-1px); } /* the tray is drawn low in its box */
     :root { --bn:64px; }
     /* Two rows: menu, the whole wordmark and the sync dot; below, the magnifier on the left,
@@ -391,9 +391,9 @@
   /* All symbols of the header on one centre line, that of the view tabs (contract 16). */
   header .hbtns > button { display:inline-flex; align-items:center; justify-content:center; height:var(--tap); }
   header .hbtns > button > svg { display:block; }
-  /* Shown memos: the bookmark filled with Amber, outline in the ink colour. */
-  #btnMemo[aria-pressed="true"] { color:var(--fg); }
-  #btnMemo[aria-pressed="true"] svg { stroke-width:2; fill:#F76707; }
+  /* Shown memos: the bookmark marked as a chosen tab, as the open search and the open text (contract 16). */
+  #btnMemo { border-radius:0; border-top:2px solid transparent !important; border-bottom:2px solid transparent !important; }
+  #btnMemo[aria-pressed="true"] { border-bottom-color:var(--fg) !important; }
   #agenda .memotop h2 { display:flex; align-items:center; justify-content:space-between; }
   #agenda .setview .sethead { display:flex; align-items:center; gap:10px; min-height:var(--tap); border-bottom:.5px solid var(--line); }
   #agenda .setview .sethead .sw { width:6px; height:28px; border-radius:2px; flex:none; }
@@ -6843,11 +6843,14 @@ function setView(v) {
 }
 
 $("tabAgenda").onclick = () => setView("agenda");
+// The view before the memos, to which the bookmark leads back: List, Month or the text.
+let memoBack = "agenda";
 $("btnMemo").onclick = () => {
   const on = !memoMode;
   if (SEARCH.open) openSearch(false);
+  if (!on) { setView(memoBack); return; }
+  memoBack = view === "text" ? "text" : monthMode ? "month" : "agenda";
   if (view !== "agenda") setView(monthMode ? "month" : "agenda");
-  if (!on) { setView(monthMode ? "month" : "agenda"); return; }
   memoMode = true; setMode = "";
   $("btnMemo").setAttribute("aria-pressed", "true");
   // The memos are not one of the views: no view tab is chosen while they are shown.

@@ -1,7 +1,7 @@
 // Memos as a scratchpad: the memo changed last stands on top with its note in a large field;
 // the other memos follow, the latest change first; the note button of a memo in the list brings
 // it to the top; while the field is written, a change of another memo does not take it away;
-// + makes a new memo; the bookmark of the shown memos is filled with Orange.
+// + makes a new memo; the bookmark of the shown memos carries the line of a chosen tab.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 
 export default async function ({ svc, b }) {
@@ -21,12 +21,12 @@ export default async function ({ svc, b }) {
       note: $("memoNote") && $("memoNote").value,
       rest: [...document.querySelectorAll('section[data-g="memo"] .item .text')].map(x => x.textContent),
       h: $("memoNote") && $("memoNote").getBoundingClientRect().height,
-      fill: getComputedStyle($("btnMemo").querySelector("svg")).fill,
+      fill: getComputedStyle($("btnMemo").querySelector("svg")).fill, line: getComputedStyle($("btnMemo")).borderBottomWidth + " " + (getComputedStyle($("btnMemo")).borderBottomColor !== "rgba(0, 0, 0, 0)"),
     }));
     check(pad.top === "New memo" && pad.note === "first text", `${tag}: the memo changed last is on top with its note ` + JSON.stringify(pad));
     check(pad.rest.length === 1 && pad.rest[0] === "Old memo", `${tag}: the other memos follow ` + JSON.stringify(pad.rest));
     check(pad.h >= 200, `${tag}: the field is large from the start (${Math.round(pad.h)} px)`);
-    check(pad.fill === "rgb(247, 103, 7)", `${tag}: the bookmark is filled with Orange (${pad.fill})`);
+    check(pad.fill === "none" && pad.line === "2px true", `${tag}: the bookmark carries the tab line, no fill (${pad.fill}, ${pad.line})`);
 
     // Typing keeps the text in the line; a change of another memo while typing leaves the field.
     await A.evaluate(() => { const t = $("memoNote"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
