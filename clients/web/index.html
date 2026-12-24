@@ -401,6 +401,12 @@
   #viewChat .cform { display:flex; gap:8px; align-items:flex-end; padding:12px 16px; border-top:.5px solid var(--line); position:sticky; bottom:0; background:var(--bg); }
   #viewChat .cform textarea { flex:1; font-family:inherit; font-size:17px; border:0; border-bottom:.5px solid var(--fg2); border-radius:0; background:transparent; min-height:var(--tap); max-height:40vh; resize:none; padding:10px 0; line-height:1.35; }
   #viewChat .cempty { padding:24px 16px; }
+  #viewChat .cnew { display:flex; flex-direction:column; padding:0 0 8px; }
+  #viewChat .cmenu .cnew { padding:4px 18px 12px; }
+  #viewChat .cnew label { display:block; font-size:13px; color:var(--muted); margin:14px 0 4px; }
+  #viewChat .cnew input { font:inherit; font-size:17px; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
+  #viewChat .cnew input:focus { border-bottom-color:var(--fg); }
+  #viewChat .cnew .cbtns { display:flex; justify-content:flex-end; margin-top:16px; }
   #viewChat .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.18); padding:6px 0; }
   #viewChat .cmenu .vrow { display:flex; align-items:center; gap:12px; width:100%; min-height:var(--tap); padding:0 18px; border:0; border-radius:0; background:transparent; font-size:16px; color:var(--fg); text-align:left; cursor:pointer; }
   #viewChat .cmenu .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
@@ -8879,9 +8885,12 @@ function renderChat() {
   if (atEnd) window.scrollTo(0, document.body.scrollHeight);
   wireChat(j); wireChatName();
 }
+// The fields of a new chat: labelled single-line fields, one below the other, as in dialogs.
 function chatNameField() {
   const known = myV4Name();
-  return `<div class="vname" style="padding:8px 18px; flex-wrap:wrap"><input id="chatNewName" placeholder="Name of the new chat" maxlength="40" autocomplete="off">${known ? "" : `<input id="chatMyName" placeholder="Your name in the chat" maxlength="40" autocomplete="off" autocapitalize="words">`}<button type="button" class="primary" id="chatCreate">Create</button></div>`;
+  return `<div class="cnew"><label for="chatNewName">Name of the chat</label><input id="chatNewName" maxlength="40" autocomplete="off" autocapitalize="words">`
+    + (known ? "" : `<label for="chatMyName">Your name in the chat</label><input id="chatMyName" maxlength="40" autocomplete="off" autocapitalize="words">`)
+    + `<div class="cbtns"><button type="button" class="primary" id="chatCreate">Create</button></div></div>`;
 }
 function wireChatName() {
   const b = $("chatCreate");
