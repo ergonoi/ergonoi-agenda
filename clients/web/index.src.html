@@ -153,16 +153,23 @@
   @media (min-width: 1240px) {
     #fpanel { transform:none; z-index:4; top:var(--hh, 61px); width:280px; background:var(--side, var(--bg)); transition:none; }
     /* 100 % of the page, not 100vw: with scrollbars that take room (Windows) 100vw is wider than the page and shifts it sideways */
-    html main, html header .row { margin-left:max(280px, calc((100% - 1200px) / 2)); margin-right:auto; max-width:min(1200px, calc(100% - 280px)); }
+    html main { margin-left:max(280px, calc((100% - 1200px) / 2)); margin-right:auto; max-width:min(1200px, calc(100% - 280px)); }
     #fdim { display:none; }
     #tabFilter { display:none; }
     html #btnSide { display:inline-flex; position:absolute; left:8px; top:50%; transform:translateY(-50%); align-items:center; justify-content:center; width:var(--tap); height:var(--tap); padding:0; border:0; border-radius:6px; background:transparent; color:var(--fg); cursor:pointer; }
     html #btnSide:hover { background:rgba(26,26,26,.06); }
     html.panelhide #fpanel { display:none; }
     /* Hidden panel: the list gains its room on the left, from a fixed 64 px (the width of the panel button) */
-    html.panelhide main, html.panelhide header .row { margin-left:64px; margin-right:auto; max-width:min(1480px, calc(100% - 128px)); }
+    html.panelhide main { margin-left:64px; margin-right:auto; max-width:min(1480px, calc(100% - 128px)); }
   }
   #btnSide { display:none; }
+  /* From 1240 px the header row spans the window above all columns: title and sync status on
+     the left, view tabs and symbols on the right (contract 16). */
+  @media (min-width: 1240px) {
+    html header .row, html.panelhide header .row { margin:0; max-width:none; padding:4px 16px 4px 64px; }
+    header #status { position:static; width:auto; flex:1; padding:0 12px 0 24px; }
+    header .row .vtabs { margin:0 32px 0 auto; }
+  }
 
   /* Phone layout (contract 16): a header with one task (menu, the view as title, search,
      tray, sync dot), List / Month / Text at the bottom, everything else behind the menu. */
@@ -170,24 +177,35 @@
   @media (max-width: 600px) {
     /* The icons of the header share one centre line (menu, tray, magnifier, sync dot). */
     header .hbtns { display:flex; align-items:center; }
-    header #btnClip:not(.hidden), header #btnMemo, header #btnSearch { display:inline-flex !important; align-items:center; justify-content:center; height:var(--tap); border:0 !important; padding-top:0 !important; padding-bottom:0 !important; }
-    #btnClip svg, #btnMemo svg, #btnSearch svg { display:block; }
+    header #btnClip:not(.hidden), header #btnMemo, header #btnSearch, header #tabText { display:inline-flex !important; align-items:center; justify-content:center; height:var(--tap); border:0 !important; padding-top:0 !important; padding-bottom:0 !important; }
+    #btnClip svg, #btnMemo svg, #btnSearch svg, #tabText svg { display:block; }
     #btnClip svg { transform:translateY(-1px); } /* the tray is drawn low in its box */
     :root { --bn:64px; }
-    header .row { flex-wrap:nowrap; min-height:56px; padding:0 4px; gap:0; }
-    header h1 { flex:1; order:0; min-width:0; text-align:center; }
+    /* Two rows: menu, the whole wordmark and the sync dot; below, the magnifier on the left,
+       the search field beside it, memos and text on the right. */
+    header .row { flex-wrap:wrap; min-height:0; padding:0 4px; gap:0; }
+    header .hbtns { display:contents !important; }
+    #btnMenu { order:0; }
+    header h1 { flex:1; order:1; min-width:0; text-align:center; min-height:52px; display:flex; align-items:center; justify-content:center; }
+    #hdot { order:2; }
+    header .rbreak { display:block; order:3; flex:0 0 100%; height:0; }
+    header #btnSearch { order:4; }
+    header #hsearch { order:5; flex:1 1 0; }
+    html:not(.searching) header #btnClip:not(.hidden), html:not(.searching) header #btnClip.hidden + #btnMemo { margin-left:auto; } /* closed search: the symbols stand on the right */
+    #searchBack { display:none !important; }
+    header #btnClip, header #btnMemo, header #tabText, header #btnLock { order:6; }
     header h1 button#homeLink { max-width:100%; }
     header h1 .vwrap { align-items:center; min-width:0; }
     header h1.hasview .vwrap { align-items:flex-start; text-align:left; } /* the view's name under the wordmark, both from the left */
-    #viewName, header h1 .brand { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:52vw; }
+    header h1 .brand { white-space:nowrap; }
+    #viewName { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:52vw; }
     header .row::after, #status, header .vtabs, #tabFilter, #btnSync, #btnSettings { display:none !important; }
-    header .hbtns { order:2; }
     #btnMenu, #hdot { display:inline-flex; align-items:center; justify-content:center; border:0; min-width:var(--tap); min-height:var(--tap); padding:0; background:transparent; color:var(--fg); }
     #hdot .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); box-shadow:0 0 0 4px rgba(127,127,127,.15); }
     #hdot .dot.ok { background:var(--teal); box-shadow:0 0 0 4px rgba(33,131,128,.18); }
     #hdot .dot.pending { background:var(--amber); box-shadow:0 0 0 4px rgba(255,180,0,.2); }
     #hdot.spin .dot { animation:syncpulse .8s ease-in-out infinite alternate; }
-    #bnav { display:grid; grid-template-columns:repeat(3, 1fr); position:fixed; left:0; right:0; bottom:0; z-index:14; background:var(--bg); border-top:.5px solid var(--line); padding:4px 0 calc(4px + env(safe-area-inset-bottom)); }
+    #bnav { display:grid; grid-template-columns:repeat(2, 1fr); position:fixed; left:0; right:0; bottom:0; z-index:14; background:var(--bg); border-top:.5px solid var(--line); padding:4px 0 calc(4px + env(safe-area-inset-bottom)); }
     #bnav button { border:0; border-radius:0; background:transparent; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font:500 12px "Inter", var(--font, sans-serif); color:var(--muted); }
     #bnav button svg { width:24px; height:24px; }
     #bnav button[aria-pressed="true"] { color:var(--teal); }
@@ -217,14 +235,9 @@
   select.wsel { font:inherit; font-size:16px; min-height:var(--tap); padding:0 8px; border:0; border-bottom:.5px solid var(--line); background:transparent; color:var(--fg); max-width:280px; }
   #detail { display:none; }
   @media (min-width: 1440px) {
-    html main, html header .row { margin-left:280px; margin-right:400px; max-width:none; }
-    /* The sync block stands over the right column, its dot flush with the column's text; view tabs and
-       symbols close the middle column on the right (contract 16). */
-    header #status { position:absolute; left:calc(100% + 24px); top:0; bottom:0; width:352px; padding:0 0 0 16px; align-content:center; flex:none; row-gap:0; line-height:1.35; }
-    header .row .vtabs { margin:0 40px 0 auto; }
+    html main { margin-left:280px; margin-right:400px; max-width:none; }
     /* Hidden panel with the detail column: the list stops at 1480 px, the header still runs to the column, so the sync block stays over it */
     html.panelhide main { margin-left:64px; margin-right:auto; max-width:min(1480px, calc(100% - 464px)); }
-    html.panelhide header .row { margin-left:64px; margin-right:400px; max-width:none; }
     #detail { display:block; position:fixed; z-index:4; top:var(--hh, 61px); right:0; bottom:0; width:400px; overflow:auto; padding:0 24px 24px; background:var(--side, var(--bg)); border-left:.5px solid var(--line); }
     #detail .dhead { display:flex; align-items:center; justify-content:space-between; min-height:52px; border-bottom:.5px solid var(--line); margin-bottom:12px; font:500 13px "Inter", var(--font, sans-serif); color:var(--muted); letter-spacing:.4px; }
     #detail .dx { border:0; background:transparent; font-size:24px; min-height:var(--tap); padding:0 4px; color:var(--fg2); }
@@ -313,11 +326,8 @@
   #hsearch .qwrap { flex:1; display:flex; align-items:center; position:relative; min-width:0; }
   #hsearch #searchQ { flex:1; padding-right:28px; background:transparent; font-size:17px; border-bottom-color:var(--fg2); }
   #searchBack { border:0; background:transparent; min-width:var(--tap); min-height:var(--tap); padding:0; display:inline-flex; align-items:center; justify-content:center; color:var(--fg); }
-  html.searching header h1, html.searching header #status, html.searching header .vtabs { display:none !important; }
-  @media (max-width: 600px) {
-    html.searching #add { display:none !important; }
-    html.searching #btnMenu, html.searching #btnClip, html.searching #btnMemo, html.searching #btnSearch, html.searching #tabFilter, html.searching #hdot { display:none !important; }
-  }
+  @media (min-width: 601px) { html.searching header h1, html.searching header #status, html.searching header .vtabs { display:none !important; } }
+  @media (max-width: 600px) { html.searching #add { display:none !important; } }
   /* Clears the search field in one tap, as search fields on most systems do. */
   .qclear { position:absolute; right:0; top:50%; transform:translateY(-50%); border:0; background:none; padding:6px; min-height:0; color:var(--muted); cursor:pointer; line-height:0; }
   .qclear:hover { color:var(--fg); }
@@ -365,14 +375,17 @@
   header .vtabs { margin-right:16px; }
   #btnSearch { border-radius:0; border-top:2px solid transparent !important; border-bottom:2px solid transparent !important; }
   #btnSearch[aria-pressed="true"] { border-bottom-color:var(--fg) !important; }
+  #tabText { border-radius:0; border-top:2px solid transparent !important; border-bottom:2px solid transparent !important; }
+  #tabText[aria-pressed="true"] { border-bottom-color:var(--fg) !important; }
+  .rbreak { display:none; }
   @media (max-width: 430px) {
     header h1 { font-size:22px; }
     header .row { gap:0; padding-right:4px; }
     button.tab { padding:0 5px; }
     #tabFilter { padding:0 5px !important; }
-    #btnClip, #btnMemo, #btnSearch, #btnSync, #btnSettings { padding:0 4px !important; min-width:38px !important; }
+    #btnClip, #btnMemo, #btnSearch, #tabText, #btnSync, #btnSettings { padding:0 4px !important; min-width:38px !important; }
   }
-  #btnClip, #btnMemo, #btnSearch, #btnSync, #btnSettings, #btnLock { border:0; min-width:var(--tap); padding:0 10px; color:var(--fg2); }
+  #btnClip, #btnMemo, #btnSearch, #tabText, #btnSync, #btnSettings, #btnLock { border:0; min-width:var(--tap); padding:0 10px; color:var(--fg2); }
   /* All symbols of the header on one centre line, that of the view tabs (contract 16). */
   header .hbtns > button { display:inline-flex; align-items:center; justify-content:center; height:var(--tap); }
   header .hbtns > button > svg { display:block; }
@@ -462,11 +475,6 @@
   /* Narrow screens: title and the four icons in the first row; below, the status on the
      left and the views (List, Text) on the right (contract 16). */
   @media (max-width: 600px) {
-    header h1 { flex:1; order:1; }
-    header .hbtns { order:2; }
-    header .row::after { content:""; order:3; flex:0 0 100%; }
-    #status { order:4; flex:1 1 50%; padding:0 0 8px 16px; }
-    header .vtabs { order:5; margin:0; align-self:flex-start; }
     button.tab { padding:0 8px; }
   }
   .imp { margin:10px 0; max-height:45vh; overflow:auto; border-top:.5px solid var(--line); border-bottom:.5px solid var(--line); }
@@ -1009,12 +1017,14 @@
     <div id="hsearch" class="hidden"><button type="button" id="searchBack" aria-label="Close the search" title="Close the search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="qwrap"><input id="searchQ" type="text" inputmode="search" placeholder="Search text, notes, #tags" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search"><button type="button" id="searchClear" class="qclear hidden" aria-label="Clear the search"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--bg)" stroke-width="1.5" stroke-linecap="round"/></svg></button></span></div>
     <div id="viewMenu" class="hidden" role="menu"></div>
     <div id="status"></div>
-    <span class="vtabs"><button class="tab" id="tabAgenda" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>List</button><button class="tab" id="tabMonth" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Month</button><button class="tab" id="tabText" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h10M5 18h8"/></svg>Text</button></span>
+    <span class="rbreak" aria-hidden="true"></span>
+    <span class="vtabs"><button class="tab" id="tabAgenda" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>List</button><button class="tab" id="tabMonth" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Month</button></span>
     <span class="hbtns">
     <button id="btnClip" class="hidden" title="Clipboard: move a picture, a file or a text to your other devices" draggable="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path class="fill" fill="none" d="M3.5 13.5l2.5-7h12l2.5 7v5a1.5 1.5 0 0 1-1.5 1.5h-14a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M3.5 13.5h5l1 2h5l1-2h5"/></svg></button>
     <button id="btnMemo" title="Memos" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg></button>
     <button id="btnSearch" title="Search" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg></button>
     <button class="tab" id="tabFilter" aria-pressed="false" title="Filter"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 5h17l-6.5 7.5V19l-4 1.5v-8z"/></svg></button>
+    <button id="tabText" title="Text of the journals of this tab" aria-label="Text" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h10M5 18h8"/></svg></button>
     <button id="hdot" title="Sync" aria-label="Sync"><span class="dot"></span></button>
     <button id="btnSync" title="Sync"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></svg></button>
     <button id="btnSettings" title="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -1187,7 +1197,6 @@
 <nav id="bnav" aria-label="View">
   <button type="button" data-bv="agenda" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>List</button>
   <button type="button" data-bv="month" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Month</button>
-  <button type="button" data-bv="text" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 6h14M5 10h14M5 14h10M5 18h8"/></svg>Text</button>
 </nav>
 <div id="fdim" class="hidden"></div>
 <aside id="fpanel" aria-label="Views and facets"></aside>
@@ -6822,7 +6831,7 @@ function setView(v) {
   if (v === "settings") { prepSettings(); window.scrollTo(0, 0); } else disarm();
   $("tabAgenda").setAttribute("aria-pressed", v === "agenda" && !monthMode);
   $("tabMonth").setAttribute("aria-pressed", v === "agenda" && monthMode);
-  $("tabText").setAttribute("aria-pressed", v === "text");
+  $("tabText").setAttribute("aria-pressed", String(v === "text"));
   for (const b of document.querySelectorAll("#bnav [data-bv]")) b.setAttribute("aria-pressed", String(b.dataset.bv === (v === "agenda" ? (monthMode ? "month" : "agenda") : v)));
   if (ME && v !== "text") endManual();
   if (v === "text") { if (!journals().includes(textJ)) textJ = ""; renderTextJ(); $("wc").value = visibleWc(textJ); }
@@ -6842,7 +6851,7 @@ $("btnMemo").onclick = () => {
   render(); window.scrollTo(0, 0);
 };
 $("tabMonth").onclick = () => setView("month");
-$("tabText").onclick = () => setView("text");
+$("tabText").onclick = () => setView(view === "text" ? (monthMode ? "month" : "agenda") : "text");
 $("btnSync").onclick = () => sync();
 $("hdot").onclick = () => sync();
 $("setBack").onclick = () => { setView("agenda"); openPanel(true); };

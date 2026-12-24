@@ -7,14 +7,27 @@ export default async function ({ b }) {
   await p.goto(DUMMY); await sleep(2000);
   const shown = sel => p.evaluate(s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== "none" && e.offsetParent !== null; }, sel);
 
-  // Header: one task, icons on one centre line, no tabs.
-  check(await shown("#btnMenu") && await shown("#btnSearch") && await shown("#hdot") && !(await shown(".vtabs")) && !(await shown("#btnSettings")), "header: menu, search, sync dot; no tabs or gear");
-  const centres = await p.evaluate(() => ["btnMenu", "btnClip", "btnSearch", "hdot"].map(id => document.getElementById(id)).filter(e => e && e.offsetParent)
-    .map(e => { const g = (e.querySelector("svg, .dot") || e).getBoundingClientRect(); return Math.round((g.top + g.height / 2) * 2) / 2; }));
-  check(Math.max(...centres) - Math.min(...centres) <= 1, "header icons on one centre line (" + centres.join(", ") + ")");
+  // Header: two rows; menu, wordmark and sync dot; below, the magnifier on the left, memos and text on the right.
+  check(await shown("#btnMenu") && await shown("#btnSearch") && await shown("#hdot") && await shown("#tabText") && !(await shown(".vtabs")) && !(await shown("#btnSettings")), "header: menu, search, text, sync dot; no tabs or gear");
+  const line = ids => p.evaluate(ids => ids.map(id => document.getElementById(id)).filter(e => e && e.offsetParent)
+    .map(e => { const g = (e.querySelector("svg, .dot") || e).getBoundingClientRect(); return Math.round((g.top + g.height / 2) * 2) / 2; }), ids);
+  const r1 = await line(["btnMenu", "hdot"]), r2 = await line(["btnSearch", "btnClip", "btnMemo", "tabText"]);
+  check(Math.max(...r1) - Math.min(...r1) <= 1 && Math.max(...r2) - Math.min(...r2) <= 1 && r2[0] > r1[0], "header icons on one centre line per row (" + r1.join(", ") + " / " + r2.join(", ") + ")");
+  const brand = await p.evaluate(() => { const e = document.querySelector("header h1 .brand"); return e.scrollWidth <= e.clientWidth && getComputedStyle(e).textOverflow !== "ellipsis"; });
+  check(brand, "the wordmark stands in full");
+  const lay = await p.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(); return { s: r("btnSearch").left, m: r("btnMemo").left, t: r("tabText").right, w: innerWidth }; });
+  check(lay.s < 20 && lay.m > lay.w / 2 && lay.w - lay.t < 20, "magnifier on the left, memos and text on the right " + JSON.stringify(lay));
+  await p.evaluate(() => $("btnSearch").click()); await sleep(200);
+  const sf = await p.evaluate(() => { const q = $("searchQ").getBoundingClientRect(), s = $("btnSearch").getBoundingClientRect(); return { q: q.left - s.right, top: Math.abs((q.top + q.bottom) / 2 - (s.top + s.bottom) / 2), menu: !!$("btnMenu").offsetParent }; });
+  check(sf.q >= 0 && sf.q < 16 && sf.top < 4 && sf.menu, "the search field opens beside the magnifier " + JSON.stringify(sf));
+  await p.evaluate(() => openSearch(false)); await sleep(100);
+  await p.evaluate(() => $("tabText").click()); await sleep(200);
+  check(await p.evaluate(() => view === "text" && $("tabText").getAttribute("aria-pressed") === "true"), "the text symbol opens the text of the open tab");
+  await p.evaluate(() => $("tabText").click()); await sleep(200);
+  check(await p.evaluate(() => view === "agenda" && !monthMode), "and closes it again");
 
   // Bottom bar.
-  for (const v of ["month", "text", "agenda"]) {
+  for (const v of ["month", "agenda"]) {
     await p.evaluate(v => document.querySelector(`#bnav [data-bv="${v}"]`).click(), v); await sleep(200);
     const ok = await p.evaluate(v => document.querySelector(`#bnav [data-bv="${v}"]`).getAttribute("aria-pressed") === "true"
       && (v === "month" ? monthMode && !!document.querySelector("#agenda .cal") : v === "agenda" ? view === "agenda" && !monthMode : view === v), v);
@@ -46,10 +59,10 @@ export default async function ({ b }) {
   // Search in the header.
   await p.evaluate(() => setView("agenda")); await sleep(200);
   await p.click("#btnSearch"); await sleep(200);
-  check(await shown("#hsearch") && !(await shown("header h1")) && !(await shown("#add")), "search takes the place of the title; add field hidden");
+  check(await shown("#hsearch") && await shown("header h1") && !(await shown("#add")), "search opens in the second row, the title stays; add field hidden");
   await p.type("#searchQ", "a"); await sleep(300);
   check(await p.evaluate(() => /Search: /.test(document.getElementById("sline").textContent) && !!document.querySelector("#sline [data-sdone]")), "result line with include done");
-  await p.click("#searchBack"); await sleep(200);
-  check(await shown("header h1") && await shown("#add") && await p.evaluate(() => !SEARCH.open), "back arrow closes the search");
+  await p.click("#btnSearch"); await sleep(200);
+  check(await shown("#add") && await p.evaluate(() => !SEARCH.open && $("btnSearch").getAttribute("aria-pressed") === "false"), "the magnifier closes the search");
   check(!p.errors.length, "no page errors " + p.errors.join(" | "));
 }

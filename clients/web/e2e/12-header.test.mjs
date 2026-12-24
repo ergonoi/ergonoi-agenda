@@ -9,14 +9,16 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => document.documentElement.classList.add("minimal"));
   const tab = await A.evaluate(() => { const t = getComputedStyle($("tabMonth")); return { svg: !!$("tabMonth").querySelector("svg"), border: t.borderTopWidth === "0px" || t.borderTopColor === "rgba(0, 0, 0, 0)" ? "none" : t.borderTopColor + " " + t.borderTopWidth, side: t.borderLeftWidth, bg: t.backgroundColor }; });
   check(tab.svg && tab.border === "none" && tab.side === "0px" && /rgba\(0, 0, 0, 0\)|transparent/.test(tab.bg), "view tabs with a symbol, no frame, no fill " + JSON.stringify(tab));
-  const pos = await A.evaluate(() => {
-    const dot = document.querySelector("#status .dot").getBoundingClientRect(), det = $("detail");
-    const txt = [...det.querySelectorAll("*")].find(x => /^Choose/.test(x.textContent.trim()) && !x.children.length).getBoundingClientRect();
-    return { dot: dot.left, text: txt.left, top: dot.top, hh: document.querySelector("header").getBoundingClientRect().bottom };
-  });
-  check(Math.abs(pos.dot - pos.text) < 2 && pos.top < pos.hh, "the sync dot stands over the right column, flush with its text " + JSON.stringify(pos));
-  const right = await A.evaluate(() => { const s = [...document.querySelectorAll("header .hbtns > button")].filter(x => x.offsetParent).pop().getBoundingClientRect(), a = document.querySelector("#add > button:last-child").getBoundingClientRect(); return { s: s.right, a: a.right }; });
-  check(Math.abs(right.s - right.a) < 12, "the symbols close the middle column above Add " + JSON.stringify(right));
+  const hdr = await A.evaluate(() => { const r = document.querySelector("header .row").getBoundingClientRect(), dot = document.querySelector("#status .dot").getBoundingClientRect(), h1 = document.querySelector("header h1").getBoundingClientRect(), last = [...document.querySelectorAll("header .hbtns > button")].filter(x => x.offsetParent).pop().getBoundingClientRect();
+    return { l: r.left, w: r.width, win: innerWidth, dot: dot.left - h1.right, last: innerWidth - last.right }; });
+  check(hdr.l === 0 && hdr.w === hdr.win && hdr.dot > 0 && hdr.dot < 40 && hdr.last < 24, "the header spans the window, the sync status beside the title " + JSON.stringify(hdr));
+  const tx = await A.evaluate(() => { const b = [...document.querySelectorAll("header .hbtns > button")].filter(x => x.offsetParent).map(x => x.id); return b.indexOf("tabText") === b.indexOf("btnSync") - 1 && !document.querySelector("header .vtabs #tabText"); });
+  check(tx, "text is a symbol left of sync, not a view tab");
+  await A.evaluate(() => $("tabMonth").click()); await sleep(150); await A.evaluate(() => $("tabText").click()); await sleep(200);
+  check(await A.evaluate(() => view === "text" && $("tabMonth").getAttribute("aria-pressed") === "false"), "the text symbol opens the text of the open tab");
+  await A.evaluate(() => $("tabText").click()); await sleep(200);
+  check(await A.evaluate(() => monthMode && $("tabMonth").getAttribute("aria-pressed") === "true"), "and leads back to that tab");
+  await A.evaluate(() => $("tabAgenda").click()); await sleep(150);
   await A.evaluate(() => $("btnMic").classList.remove("hidden"));
   const mic = await A.evaluate(() => { const c = r => (r.top + r.bottom) / 2; return Math.abs(c($("btnMic").querySelector("svg").getBoundingClientRect()) - c(document.querySelector("#add > button:last-child").getBoundingClientRect())); });
   check(mic < 1, "the microphone on the middle line of Add (" + mic + ")");

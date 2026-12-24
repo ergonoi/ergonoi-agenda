@@ -62,13 +62,14 @@ function audit(screen) {
       if (fg && fg.a > 0.5) { const a = lum(fg), b2 = lum(bg), cr = (Math.max(a, b2) + 0.05) / (Math.min(a, b2) + 0.05); if (cr < 4.5) out.add(`contrast|${where(e)}|${c.color} on rgb(${bg.r}, ${bg.g}, ${bg.b})`); }
     }
   }
-  // 6. Symbols of the header on one centre line.
+  // 6. Symbols of the header on one centre line per row (the phone header has two rows).
   const hd = document.querySelector("header");
   if (hd && vis(hd)) {
     // The sync dot stands in the first line of the status text and follows that line; the caret
     // after the title follows the name of the view.
     const mids = [...hd.querySelectorAll("button:not(#homeLink) svg")].filter(vis).map(e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; });
-    if (mids.length > 1 && Math.max(...mids) - Math.min(...mids) > 1.5) out.add(`centre|header|${(Math.max(...mids) - Math.min(...mids)).toFixed(1)}px`);
+    const rows = []; for (const m of mids.sort((a, b) => a - b)) { const r = rows.find(r => m - r[0] < 20); r ? r.push(m) : rows.push([m]); }
+    for (const r of rows) if (r.length > 1 && Math.max(...r) - Math.min(...r) > 1.5) out.add(`centre|header|${(Math.max(...r) - Math.min(...r)).toFixed(1)}px`);
   }
   return [...out].map(x => screen + "|" + x);
 }
@@ -78,6 +79,8 @@ export default async function ({ svc, b }) {
   for (const [kind, opts] of [["desktop", { width: 1440, height: 900 }], ["phone", { phone: true }]]) {
     const A = await device(b, opts);
     await newAccount(A, svc.url);
+    // The contract's sizes hold for the standard density; phones start compact, so the audit switches that off.
+    await A.evaluate(() => { document.documentElement.classList.remove("compact"); try { LS.setItem("agenda.compact", "0"); } catch {} });
     await A.evaluate(() => { writeView("Home"); writeView("Work"); applyView("Home"); });
     await A.evaluate(s => { window.SCALE_LIST = s; }, SCALE);
     const run = async name => { await sleep(250); for (const v of await A.evaluate(`(${audit})(${JSON.stringify(kind + ":" + name)})`)) found.add(v); };
