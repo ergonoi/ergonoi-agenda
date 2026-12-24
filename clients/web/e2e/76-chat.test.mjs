@@ -9,6 +9,10 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => $("tabChat").click()); await sleep(200);
   check(await A.evaluate(() => view === "chat" && !!$("chatCreate") && $("tabChat").getAttribute("aria-pressed") === "true"), "the Chat tab opens; without a chat it offers to create one");
   check(await A.evaluate(() => !!$("chatMyName")), "without a known name it asks for one's name in the chat");
+  // Typing keeps the focus, also across renders and syncs.
+  await A.focus("#chatNewName"); await A.keyboard.type("Fam", { delay: 120 }); await A.evaluate(() => { render(); sync(); }); await sleep(1200); await A.keyboard.type("ilie", { delay: 120 });
+  const typed = await A.evaluate(() => ({ v: $("chatNewName").value, f: document.activeElement === $("chatNewName") }));
+  check(typed.v === "Familie" && typed.f, "the name field keeps focus and text while typing " + JSON.stringify(typed));
   await A.evaluate(() => { $("chatNewName").value = "Familie"; $("chatMyName").value = "Markus"; $("chatCreate").click(); });
   for (let i = 0; i < 40 && !(await A.evaluate(() => chatJournals().length)); i++) await sleep(200);
   await settled(A);
@@ -62,7 +66,11 @@ export default async function ({ svc, b }) {
   const del = async (D, re, forGood) => { await D.evaluate(([src, f]) => { const id = [...document.querySelectorAll("#viewChat .msg")].find(x => new RegExp(src).test(x.textContent)).dataset.mid; deleteChatMessage(curChat(), id, f); }, [re, forGood]); };
   await del(C, "half past seven", false);
   await del(A, "Who picks", true);
-  await syncN(C); await syncN(A); await syncN(C);
+  // Both deletions travel through the outbox; sync until they are on the member's device.
+  for (let i = 0; i < 6; i++) {
+    await syncN(C); await syncN(A); await syncN(C);
+    if (await C.evaluate(j => { const ms = chatMessages(j); return ms.some(m => m.deleted) && ms.some(m => m.removed); }, j)) break;
+  }
   const after = await C.evaluate(j => ({ r: render(), view: [...document.querySelectorAll("#viewChat .msg .tx")].map(x => x.textContent), file: [...v4Read.get(j).entries.values()].map(x => x.entry.text) }), j);
   check(after.view.includes("deleted") && after.view.includes("removed") && !after.view.some(t => /half past seven|Who picks/.test(t)), "deleted and removed messages keep their place without text " + JSON.stringify(after));
   // The text of the chat tab is the text of the chat.

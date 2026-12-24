@@ -8840,8 +8840,23 @@ function dayHead(t) {
   const d = new Date(t), iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   return iso === today() ? "Today" : iso === addDays(today(), -1) ? "Yesterday" : fmtDate(iso);
 }
-function renderChat() {
-  const v = $("viewChat"), js = chatJournals(), j = curChat();
+// The fields of the chat view keep what is typed, the focus and the cursor across a new render
+// (a sync renders every few seconds).
+function keepChatFields(v, build) {
+  const was = {}, act = document.activeElement;
+  for (const f of v.querySelectorAll("input[id], textarea[id]")) was[f.id] = { v: f.value, focus: f === act, a: f.selectionStart, b: f.selectionEnd };
+  build();
+  for (const [id, x] of Object.entries(was)) {
+    const f = $(id);
+    if (!f || !v.contains(f)) continue;
+    f.value = x.v;
+    if (x.focus) { f.focus(); try { f.setSelectionRange(x.a, x.b); } catch {} }
+  }
+  growChatIn();
+}
+function renderChat() { const v = $("viewChat"); keepChatFields(v, () => renderChatInner(v)); }
+function renderChatInner(v) {
+  const js = chatJournals(), j = curChat();
   if (!j) {
     v.innerHTML = `<div class="chead"><span class="cname" style="cursor:default">Chat</span></div><div class="cempty"><p class="hint">No chat yet. A chat is a journal of its own: you invite people to it with its code, as to any journal.</p>${chatNameField()}</div>`;
     wireChatName(); return;
@@ -8878,10 +8893,8 @@ function renderChat() {
   h += `</div>`;
   h += ro ? `<p class="hint cempty">You can only read this chat.</p>`
     : `<form class="cform" id="chatForm"><textarea id="chatIn" rows="1" maxlength="${NOTE_MAX}" placeholder="Message to ${esc(journalName(j))}" aria-label="Message"></textarea><button type="submit" class="primary">Send</button></form>`;
-  const keep = $("chatIn") ? { v: $("chatIn").value, f: document.activeElement === $("chatIn") } : null;
   const atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;
   v.innerHTML = h;
-  if (keep && $("chatIn")) { $("chatIn").value = keep.v; growChatIn(); if (keep.f) $("chatIn").focus(); }
   if (atEnd) window.scrollTo(0, document.body.scrollHeight);
   wireChat(j); wireChatName();
 }
