@@ -475,6 +475,9 @@
   #viewMenu .person .pstick { display:inline-block; width:4px; height:18px; }
   .srvlist .joinreq { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .srvlist .joinreq .btnrow { margin:0; flex:none; }
+  .srvlist .joinreq small { color:var(--muted); font-size:12px; margin-left:6px; }
+  .srvlist label.permgrp { display:block; margin-top:10px; }
+  .srvlist .permpick { padding:2px 0 6px; border-bottom:.5px solid var(--line); }
   .proposals { margin-top:6px; }
   .proposal { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .proposal .dl { color:var(--fg2); }
@@ -9612,6 +9615,16 @@ $("jJoins").addEventListener("click", async ev => {
   const a = ev.target.closest("[data-admit]"), f = ev.target.closest("[data-refuse]");
   if (a) { a.disabled = true; try { await admitV4(jEditing, a.dataset.admit); $("jMsg").textContent = "Admitted. The member's device opens the journal at its next synchronisation."; } catch (err) { $("jMsg").textContent = "Admitting failed: " + err.message; } renderJoinsV4(jEditing); showMembers(jEditing); }
   else if (f) { refuseV4(jEditing, f.dataset.refuse); renderJoinsV4(jEditing); }
+  const chb = ev.target.closest("[data-change]");
+  if (chb) { jJoinsOpen.set(jEditing, jJoinsOpen.get(jEditing) === chb.dataset.change ? null : chb.dataset.change); renderJoinsV4(jEditing); return; }
+  const pb = ev.target.closest("[data-perm]");
+  if (pb) {
+    if (pb.getAttribute("aria-checked") === "true") return;
+    try { await changeMemberV4(jEditing, pb.dataset.member, pb.dataset.perm); jJoinsOpen.delete(jEditing); $("jMsg").textContent = "Changed: " + PERMISSION_NAME[pb.dataset.perm].toLowerCase() + "."; }
+    catch (err) { $("jMsg").textContent = "Changing failed: " + err.message; }
+    renderJoinsV4(jEditing); showMembers(jEditing);
+    return;
+  }
   const rmb = ev.target.closest("[data-remove]");
   if (rmb) {
     if (rmb.dataset.armed !== "1") { rmb.dataset.armed = "1"; rmb.textContent = "Tap again: remove"; return; }
@@ -10267,7 +10280,8 @@ async function afterV4Read(j) {
     const pl = k.role === "guest" ? await placeOfR(tok, k.f) : await placeOf(tok, k.f);
     next.r = pl.r; next.rh = pl.rh; next.acct = pl.acct; if (pl.w && k.role !== "guest") next.w = pl.w; else delete next.w;
   }
-  if (level === "removed") delete next.w;
+  // Whoever can only read, or was removed, has no way to write here any more.
+  if (level === "removed" || level === "guest") delete next.w;
   const changed = JSON.stringify(next) !== JSON.stringify(k);
   if (!changed) return;
   const moved = next.acct !== k.acct, opened = !k.enc && next.enc;
@@ -10286,6 +10300,11 @@ async function afterV4Read(j) {
   }
   if (opened) { dropNotice("pending4:" + j); log(jl(j) + ": admitted by the owner (" + (m ? m.role + (m.attr ? " " + m.attr : "") : "key") + ")"); }
   if (moved) log(jl(j) + ": follows the journal to the place of epoch " + epoch);
+  // Set to reading only: changes not sent yet are dropped; nobody else would accept them.
+  if (level === "guest" && k.w && !next.w) {
+    const dropped = withJ(j, () => { const n = S.outbox.length + (S.wc.trim() !== S.snap.trim() ? 1 : 0); S.outbox = []; rebuildWorkingCopy(); return n; });
+    addNotice("The owner of the journal " + journalName(j) + " set your permission to reading only." + (dropped ? " Your changes not sent yet were dropped." : ""), "guest4:" + j);
+  }
   if (level === "removed" && k.level !== "removed") addNotice("The owner of the journal " + journalName(j) + " removed you from it. What you had stays readable here; you no longer receive changes.", "removed4:" + j);
   if (moved || opened) scheduleSync();
   render();
@@ -10636,15 +10655,48 @@ async function renderJoinsV4(j) {
   if (!r || !k || k.v !== 4 || !ownsV4(j)) { box.classList.add("hidden"); return; }
   const refused = refusedJoins(j);
   const open = r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me);
-  const roleName = { "ally-edit": "ally, may edit", "ally-contribute": "ally, may contribute", guest: "guest, may read" };
+  const roleName = PERMISSION_NAME;
   const rows = [];
   for (const x of open) rows.push(`<div class="joinreq" data-id="${x.id}"><span>${esc(x.name)} · ${roleName[x.role]} · key ${await keyPrint(x.sign)}</span><span class="btnrow"><button type="button" class="sec" data-admit="${x.id}">Admit</button><button type="button" class="ghost" data-refuse="${x.id}">Refuse</button></span></div>`);
-  const members = [...r.members.values()].filter(m => !r.removed.has(m.id));
-  const canRemove = id => id !== k.me && !(r.formers || []).some(f => f.id === id);
-  const mrows = members.map(m => `<div class="joinreq"><span>${esc(m.name)} · ${m.role === "ally" ? "ally, may " + m.attr : "guest, may read"}${r.deputy === m.id ? " · deputy" : ""}</span><span class="btnrow">${canRemove(m.id) ? `<button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button>` : ""}</span></div>`);
+  // Members grouped by permission; the owner first. Change opens the permissions of one member.
+  const members = [...r.members.values()].filter(m => !r.removed.has(m.id) && m.id !== k.me && !(r.owner && r.owner.id === m.id));
+  const canRemove = id => !(r.formers || []).some(f => f.id === id);
+  const permOf = m => m.role === "guest" ? "guest" : "ally-" + m.attr;
+  const open4 = jJoinsOpen.get(j);
+  const mrows = members.length ? [`<div class="joinreq"><span>${esc((r.owner && r.owner.name) || "Owner")} <small>you · owner</small></span></div>`] : [];
+  for (const p of ["ally-edit", "ally-contribute", "guest"]) {
+    const ms = members.filter(m => permOf(m) === p);
+    if (!ms.length) continue;
+    mrows.push(`<label class="permgrp">${PERMISSION_NAME[p]}</label>`);
+    for (const m of ms) {
+      const change = p !== "guest" ? `<button type="button" class="sec" data-change="${m.id}">Change</button>` : "";
+      const remove = canRemove(m.id) ? `<button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button>` : "";
+      mrows.push(`<div class="joinreq"><span>${esc(m.name)}${r.deputy === m.id ? " <small>deputy</small>" : ""}</span><span class="btnrow">${change}${remove}</span></div>`);
+      if (open4 === m.id) mrows.push(`<div class="tog permpick" role="radiogroup" aria-label="Permission of ${esc(m.name)}">${["ally-edit", "ally-contribute", "guest"].map(v => `<button type="button" role="radio" data-perm="${v}" data-member="${m.id}" aria-checked="${v === p}" class="${v === p ? "" : "off"}"><span class="ck" aria-hidden="true">✓</span>${PERMISSION_NAME[v]}</button>`).join("")}</div>`);
+    }
+    if (p === "guest") mrows.push(`<p class="hint">Whoever can only read writes after joining anew with a code that allows writing.</p>`);
+  }
   box.innerHTML = (rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "")
-    + (mrows.length ? `<label>Members</label>${mrows.join("")}<p class="hint">Removing moves the journal to a new place with a new key; the others follow at their next synchronisation. What the removed member has read stays with it.</p>` : "");
-  box.classList.toggle("hidden", !rows.length && !mrows.length);
+    + (members.length ? `<label>Members</label>${mrows.join("")}<p class="hint">A change of permission takes effect at everybody's next synchronisation. Removing moves the journal to a new place with a new key; the others follow. What the removed member has read stays with it.</p>` : "");
+  box.classList.toggle("hidden", !rows.length && !members.length);
+}
+// The member whose permissions are open in the journal dialog, per journal.
+const jJoinsOpen = new Map();
+// The three permissions as the interface names them.
+const PERMISSION_NAME = { "ally-edit": "Can write, invite and remove people", "ally-contribute": "Can write", guest: "Can only read" };
+// The owner changes the permission of a member: a new Member: line, signed by the owner, with the
+// same keys and name. From writing to reading only, and between the two ways of writing; whoever
+// can only read has published no key to sign with. The deputy must be able to edit.
+async function changeMemberV4(j, id, perm) {
+  const r = v4Read.get(j), m = r && r.members.get(id);
+  if (!m || !ownsV4(j) || r.removed.has(id)) throw new Error("the member is not there any more");
+  if (m.role === "guest") throw new Error("whoever can only read joins anew with a code that allows writing");
+  if (r.deputy === id && perm !== "ally-edit") throw new Error("name another deputy first");
+  const name = m.name.replace(/"/g, "");
+  const line = perm === "guest" ? `Member: guest ${id} x25519:${b64u(m.box)} "${name}"` : `Member: ally ${id} ${perm === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(m.sign)} x25519:${b64u(m.box)} "${name}"`;
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + idRev(); });
+  log(jl(j) + ": permission of " + id + " set to " + perm);
+  await sync();
 }
 function membersTextV4(j) {
   const r = v4Read.get(j);
