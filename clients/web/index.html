@@ -1805,7 +1805,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","deleted","review","source","link","decision","cal","base","seq","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","deleted","revoked","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -2026,6 +2026,7 @@ function checkTag(dim, v) {
     case "removed": return validDate(v);
     // A message deleted by its sender or the owner (014, 10): a revision without text.
     case "deleted": return validDate(v);
+    case "revoked": return validDate(v);
   }
   return false;
 }
@@ -3013,7 +3014,9 @@ const V4_JOURNAL_VERSION = "0.10.0";
 // too, as written by 0.9.72.
 const V4_MIN_BLOCKS = 2;
 const OWNER_RE = /^Owner:\s+([0-9a-f]{16})\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
-const MEMBER_RE = /^Member:\s+(ally\s+([0-9a-f]{16})\s+(edit|contribute)\s+ed25519:([A-Za-z0-9_-]+)|guest\s+([0-9a-f]{16}))\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
+// A guest's signing key follows the name, so that readers that know no key for guests read the
+// line unchanged; with it the owner can later let the guest write.
+const MEMBER_RE = /^Member:\s+(ally\s+([0-9a-f]{16})\s+(edit|contribute)\s+ed25519:([A-Za-z0-9_-]+)|guest\s+([0-9a-f]{16}))\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"(?:\s+ed25519:([A-Za-z0-9_-]+))?/;
 const MEMBER_REMOVED_RE = /^Member removed:\s+([0-9a-f]{16})\s+epoch\s+([1-9][0-9]*)\s+stock\s+sha256:([0-9a-f]{64})/;
 const PLACE_RE = /^Place:\s+(\S+)\s+([1-9][0-9]*)\s+([0-9a-f]+)/;
 const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
@@ -3025,7 +3028,7 @@ const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+e
 const INVITATION_RE = /^Invitation:\s+([0-9a-f]{32})\s+"([^"]*)"\s+"([^"]*)"\s+(\S.*)$/;
 // Meta lines only the owner writes, and those an ally with edit may write too.
 const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state):/;
-const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock):/;
+const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock|Revoked):/;
 // The stock of an earlier epoch line by line: the fingerprints of the stored lines a stock
 // hash covers, in parts of at most STOCK_PART, so that one line too many costs only itself.
 const EPOCH_STOCK_RE = /^Epoch stock:\s+([1-9][0-9]*)\s+sha256:([0-9a-f]{64})\s+([1-9][0-9]*)\/([1-9][0-9]*)\s+([A-Za-z0-9_-]*)/;
@@ -3237,7 +3240,12 @@ async function readV4(stored, ctx) {
       if (!owner || L.signer !== owner.id || !(await verifyAs(L, owner.sign))) { L.reason = "not the owner"; continue; }
       if ((m = MEMBER_RE.exec(L.line))) {
         const id = m[2] || m[5];
-        out.members.set(id, { id, role: m[2] ? "ally" : "guest", attr: m[3] || "", sign: m[4] ? unb64u(m[4]) : null, box: unb64u(m[6]), name: m[7], rev: rv });
+        // Every Member: line of a member is kept in order: a line is checked against the
+        // permission its signer had at the line's revision, not against today's.
+        const prev = out.members.get(id), role = m[2] ? "ally" : "guest", attr = m[3] || "";
+        const key = m[4] || m[8] ? unb64u(m[4] || m[8]) : prev ? prev.sign : null;
+        const hist = (prev ? prev.hist : []).concat([{ rev: rv, perm: role === "ally" ? attr : "guest", fp: lineFingerprint(L.stored) }]);
+        out.members.set(id, { id, role, attr, sign: key, box: unb64u(m[6]), name: m[7], rev: rv, hist });
       } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
         // A former owner cannot be removed while its right to reclaim lasts (9b).
         const f = formers.get(m[1]);
@@ -3271,7 +3279,19 @@ async function readV4(stored, ctx) {
     if (t && t.id === id) return "owner";
     if (liveFormer(id)) return "edit";
     const m = out.members.get(id);
-    return m ? (m.role === "ally" ? m.attr : "guest") : "";
+    if (!m) return "";
+    let perm = m.hist[0].perm;
+    for (const h of m.hist) if (h.rev <= (rev || "")) perm = h.perm;
+    return perm;
+  };
+  // A line of a member dated before a lowering of its permission, which this device first
+  // sees after it has seen that lowering (decision 27, with the lowering in place of the days).
+  const RANK = { edit: 3, contribute: 2, guest: 1 };
+  const datedBelowLowering = L => {
+    const m = out.members.get(L.signer), rv = revOf(L);
+    if (!m || !ctx.known || !ctx.known.size || ctx.known.has(lineFingerprint(L.stored))) return false;
+    for (let i = 1; i < m.hist.length; i++) if (RANK[m.hist[i].perm] < RANK[m.hist[i - 1].perm] && rv < m.hist[i].rev && ctx.known.has(m.hist[i].fp)) return true;
+    return false;
   };
   const isOwnerAt = (id, rev) => { const t = ownerAt(rev); return !!t && t.id === id; };
   // Owner lines dated back: a line of a former owner whose right to reclaim has
@@ -3332,11 +3352,15 @@ async function readV4(stored, ctx) {
     const pub = signKeyOf(L.signer), role = roleOf(L.signer, revOf(L));
     if (!pub) { L.reason = role === "guest" ? "guest" : "not a member"; continue; }
     if (!(await verify(L, pub))) { L.reason = "signature"; continue; }
+    // From here the signer is known and its signature holds: what fails now is beyond its
+    // permission, evidently (8.3d); such a line can be revoked.
     const rm = out.removed.get(L.signer);
-    if (rm && L.epoch >= rm.epoch) { L.reason = "removed"; continue; }
+    if (rm && L.epoch >= rm.epoch) { L.reason = "removed"; L.beyond = true; continue; }
+    if (role === "guest") { L.reason = "guest"; L.beyond = true; continue; }
+    if (role !== "owner" && datedBelowLowering(L)) { L.reason = "dated back below a lowering"; L.beyond = true; continue; }
     const text = L.entry ? L.entry.text : L.line;
-    if (OWNER_META_RE.test(text) && role !== "owner") { L.reason = "owner only"; continue; }
-    if (EDIT_META_RE.test(text) && role !== "owner" && role !== "edit") { L.reason = "owner or edit only"; continue; }
+    if (OWNER_META_RE.test(text) && role !== "owner") { L.reason = "owner only"; L.beyond = true; continue; }
+    if (EDIT_META_RE.test(text) && role !== "owner" && role !== "edit") { L.reason = "owner or edit only"; L.beyond = true; continue; }
     const pm = PLACE_RE.exec(text);
     if (pm && pm[1] === ctx.journalId) out.place = { epoch: Number(pm[2]), account: pm[3] };
     L.valid = true;
@@ -3395,15 +3419,15 @@ async function readV4(stored, ctx) {
         else if (L.signer === authors.get(target)) {
           if (d !== "accepted" && d !== "rejected") { L.valid = false; L.reason = "proposal changed by another"; continue; }
           if (d === "accepted" && ownerRejected) { L.valid = false; L.reason = "rejected by the owner"; continue; }
-        } else { L.valid = false; L.reason = "not the author of the entry"; continue; }
+        } else { L.valid = false; L.reason = "not the author of the entry"; L.beyond = true; continue; }
         ok.push(L);
         continue;
       }
-      if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "foreign entry"; continue; }
+      if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "foreign entry"; L.beyond = true; continue; }
       // In a chat journal a message is changed only by its sender and the owner (014, 10; decision 5
       // of 014): edit there admits and removes people, it does not touch the messages of others.
-      if (chat && L.signer !== author && role !== "owner") { L.valid = false; L.reason = "foreign message"; continue; }
-      if (removal && !(role === "owner" || L.signer === author || role === "edit")) { L.valid = false; L.reason = "removal not allowed"; continue; }
+      if (chat && L.signer !== author && role !== "owner") { L.valid = false; L.reason = "foreign message"; L.beyond = true; continue; }
+      if (removal && !(role === "owner" || L.signer === author || role === "edit")) { L.valid = false; L.reason = "removal not allowed"; L.beyond = true; continue; }
       ok.push(L);
     }
     if (!ok.length) continue;
@@ -3479,8 +3503,22 @@ async function readV4(stored, ctx) {
     if (missing.length) { const [member, machine] = k.split(":"); out.gaps.push({ member, machine: Number(machine), missing }); }
   }
   out.invalid = out.lines.filter(L => (L.kind === "journal" || L.kind === "sealed") && !L.valid && L.reason);
+  // Revoked revisions (8.3d): a mark of the owner or an ally with edit,
+  //   Revoked: <entry id> <rev> #revoked-<date> #type-meta
+  // counts only where this reader finds the named revision beyond its signer's permission too;
+  // otherwise the mark itself is ignored. Compaction drops the revision and the mark together.
+  const revKey = L => L.entry && L.entry.id && L.entry.rev ? L.entry.id + " " + L.entry.rev : "";
+  out.beyond = out.lines.filter(L => L.beyond && revKey(L));
+  const beyondKeys = new Set(out.beyond.map(revKey));
+  out.revoked = new Map();
+  for (const L of out.lines) {
+    const m = L.valid && L.entry && REVOKED_RE.exec(L.entry.text);
+    if (m && beyondKeys.has(m[1] + " " + m[2])) out.revoked.set(m[1] + " " + m[2], L);
+  }
+  out.unrevoked = out.beyond.filter(L => !out.revoked.has(revKey(L)));
   return out;
 }
+const REVOKED_RE = /^Revoked:\s+([0-9a-f]+)\s+([0-9]+)\b/;
 
 // Keys of version 4. The owner's words give D as in version 3, under
 // labels of their own; D gives the owner's signing key, its X25519 key and P, from which the
@@ -3545,7 +3583,8 @@ async function placeOfR(R, f) {
 // keeps stored lines as they are, never encrypting or signing them anew: authorship and
 // signatures stay. r is readV4 of `stored`; opt: { owner, cutoff, movedCut, discardRaw: Set,
 // epoch (current), write: async text -> stored line (owner only, for Member removed:) }.
-// Lines it cannot read, invalid lines and sealed lines stay (7.2); the owner drops join
+// Lines it cannot read, invalid lines and sealed lines stay (7.2), except revoked revisions
+// beyond their permission, which go with their mark (8.3d); the owner drops join
 // requests of members and removed members. Per entry it keeps the current revision, the
 // first revision, and the author's last own revision when somebody else changed it later
 // (7.5); a decided proposal goes; a closed entry goes after retention unless somebody other
@@ -3587,6 +3626,13 @@ async function compactV4(r, opt) {
     // opt.messageCut (a date), counted from the first revision.
     const expired = !!opt.messageCut && (get(e, "type") === "message" || has(e, "deleted")) && snowTime(firstOf(revs).entry.rev).toISOString().slice(0, 10) < opt.messageCut;
     for (const L of revs) if (mayTouch(L) && !isGovLine(L.line) && (decided || stale || expired || !stay.has(L))) keep.delete(L);
+  }
+  // A revoked revision goes with its mark; a mark whose revision is gone goes too.
+  for (const L of r.lines) {
+    const k = L.beyond && L.entry && L.entry.id + " " + L.entry.rev;
+    if (k && r.revoked && r.revoked.has(k)) { keep.delete(L); keep.delete(r.revoked.get(k)); }
+    const m = L.valid && L.entry && REVOKED_RE.exec(L.entry.text);
+    if (m && !(r.beyond || []).some(B => B.entry.id === m[1] && B.entry.rev === m[2])) keep.delete(L);
   }
   for (const L of r.lines) {
     if (L.kind === "raw" && opt.discardRaw && opt.discardRaw.has(L.stored.trim())) keep.delete(L);
@@ -4460,8 +4506,11 @@ const SETTLED = new Map(); // journal -> time of the owner's last decision
 const STATE_RE = /^Journal state:\s+sha256:([0-9a-f]{64})\b/;
 const keepAcct = async j => withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
 const keptOf = r => {
-  const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !x.removed }]));
+  // A revoked mark (8.3d) closes like done: compaction drops it with the revision it names.
+  const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !has(x.entry, "revoked") && !x.removed }]));
   return (r.lines || []).filter(L => L.valid).map(L => {
+    // The request of a member already admitted or removed goes at the owner's compaction.
+    if (L.kind === "sealed" && /^Join:/.test(L.line || "") && (r.members.has(L.signer) || r.removed.has(L.signer))) return null;
     const t = L.entry ? L.entry.text : (L.line || "");
     if (!L.entry || !L.entry.id) return { s: L.stored.trim(), id: "", open: false, rev: L.entry ? L.entry.rev : "", t, by: L.signer };
     const c = cur.get(L.entry.id + "|" + L.entry.rev);
@@ -12133,14 +12182,19 @@ async function afterV4Read(j) {
   const ks = { ...k.ks };
   for (const x of mine) ks[x.epoch] = b64(x.K);
   const epoch = Object.keys(ks).length ? Math.max(...Object.keys(ks).map(Number)) : k.epoch;
-  const top = mine.find(x => x.epoch === epoch);
+  // The newest Key: line of the epoch counts: a change of permission seals a new one.
+  const top = mine.filter(x => x.epoch === epoch).pop();
   const m = r.members.get(k.me), rm = r.removed.get(k.me);
   const level = rm ? "removed" : m ? (m.role === "ally" ? "ally" : "guest") : Object.keys(ks).length ? "pending" : k.level;
   const next = { ...k, ks, epoch, enc: ks[epoch] || "", level, attr: m ? m.attr : "" };
   if (top && level !== "removed") {
     const tok = unb64u(top.place);
-    const pl = k.role === "guest" ? await placeOfR(tok, k.f) : await placeOf(tok, k.f);
-    next.r = pl.r; next.rh = pl.rh; next.acct = pl.acct; if (pl.w && k.role !== "guest") next.w = pl.w; else delete next.w;
+    // A write token or a read token: whichever leads to the place the journal names.
+    const asW = await placeOf(tok, k.f), asR = await placeOfR(tok, k.f);
+    const want = r.place && r.place.epoch === epoch ? r.place.account : "";
+    const isW = want ? asW.acct === want : k.role !== "guest";
+    const pl = isW ? asW : asR;
+    next.r = pl.r; next.rh = pl.rh; next.acct = pl.acct; if (isW && pl.w && level === "ally") next.w = pl.w; else delete next.w;
   }
   // Whoever can only read, or was removed, has no way to write here any more.
   if (level === "removed" || level === "guest") delete next.w;
@@ -12173,8 +12227,28 @@ async function afterV4Read(j) {
 }
 // What every member's device does after a read: the notices of the present owner,
 // the days with a reachable target, its own Seen: line, the offer to take over.
+// Lines beyond their signer's permission (8.3d): the owner's device, or that of an ally with
+// edit, marks each revision once as revoked; compaction then drops it with its mark.
+const revokeAsked = new Map();
+function revokeBeyondV4(j, r, k) {
+  if (!r.unrevoked || !r.unrevoked.length || !(ownsV4(j) || (k.level === "ally" && k.attr === "edit"))) return;
+  const asked = revokeAsked.get(j) || new Set();
+  revokeAsked.set(j, asked);
+  const lines = [];
+  for (const L of r.unrevoked) {
+    const key = L.entry.id + " " + L.entry.rev;
+    if (asked.has(key)) continue;
+    asked.add(key);
+    lines.push(`Revoked: ${L.entry.id} ${L.entry.rev} #revoked-${today()} #type-meta` + idRev());
+  }
+  if (!lines.length) return;
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + lines.join("\n"); });
+  log(jl(j) + ": " + lines.length + " revision(s) beyond their permission marked as revoked");
+  scheduleSync();
+}
 function afterV4Common(j, r, k) {
   proposalNotice(j, r, k);
+  revokeBeyondV4(j, r, k);
   const refused = refusedJoins(j);
   const open = ownsV4(j) ? r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me) : [];
   if (open.length) addNotice(open.length + (open.length === 1 ? " request" : " requests") + " to join the journal " + journalName(j) + ": see Settings → Journals.", "join4:" + j);
@@ -12361,23 +12435,33 @@ async function admitV4(j, joinId) {
   if (!jn || !k || !ownsV4(j)) throw new Error("the request is not there any more");
   // The write token of each epoch: the founding owner computes it from P; an owner who took
   // over has it from its own Key: lines.
-  const P = k.level === "owner" ? (await deriveKeysV4(withJ(j, () => S.phrase))).P : null;
-  const wOf = async ep => P ? placeW(P, ep) : unb64u((r.keysFound.find(x => x.member === k.me && x.epoch === ep) || {}).place || "");
   const name = jn.name.replace(/"/g, "");
-  const line = jn.role === "guest" ? `Member: guest ${jn.id} x25519:${b64u(jn.box)} "${name}"` : `Member: ally ${jn.id} ${jn.role === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(jn.sign)} x25519:${b64u(jn.box)} "${name}"`;
-  const sealed = [];
-  for (const [ep, K] of Object.entries(k.ks)) {
-    const W = await wOf(Number(ep));
-    if (!W.length) throw new Error("the place of epoch " + ep + " is not known on this device");
-    const tok = jn.role === "guest" ? unhex((await placeOf(W, k.f)).r) : W;
-    sealed.push(await sealV4Line(jn.box, unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${jn.id} ${ep} ${b64u(unb64(K))} ${b64u(tok)}`));
-  }
+  // A guest's signing key follows its name, so that the owner can later let it write.
+  const line = jn.role === "guest" ? `Member: guest ${jn.id} x25519:${b64u(jn.box)} "${name}" ed25519:${b64u(jn.sign)}` : `Member: ally ${jn.id} ${jn.role === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(jn.sign)} x25519:${b64u(jn.box)} "${name}"`;
+  const sealed = await sealKeysV4(j, jn.id, jn.box, jn.role === "guest");
   await withJAsync(j, async () => {
     S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + idRev();
     await backend().append(sealed);
   });
   log(jl(j) + ": admitted " + jn.id + " as " + jn.role);
   await sync();
+}
+// One sealed Key: line per epoch for a member: the content key and the write token of the place,
+// or its read token for whoever can only read.
+async function sealKeysV4(j, id, box, readOnly) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  // The write token of each epoch: the founding owner computes it from P; an owner who took
+  // over has it from its own Key: lines.
+  const P = k.level === "owner" ? (await deriveKeysV4(withJ(j, () => S.phrase))).P : null;
+  const wOf = async ep => P ? placeW(P, ep) : unb64u((r.keysFound.find(x => x.member === k.me && x.epoch === ep) || {}).place || "");
+  const sealed = [];
+  for (const [ep, K] of Object.entries(k.ks)) {
+    const W = await wOf(Number(ep));
+    if (!W.length) throw new Error("the place of epoch " + ep + " is not known on this device");
+    const tok = readOnly ? unhex((await placeOf(W, k.f)).r) : W;
+    sealed.push(await sealV4Line(box, unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${id} ${ep} ${b64u(unb64(K))} ${b64u(tok)}`));
+  }
+  return sealed;
 }
 // A request to a place of a journal of version 4 other than the one the journal points to.
 async function placeFetch(pl, path, init = {}) {
@@ -12531,12 +12615,12 @@ async function renderJoinsV4(j) {
     if (!ms.length) continue;
     mrows.push(`<label class="permgrp">${PERMISSION_NAME[p]}</label>`);
     for (const m of ms) {
-      const change = p !== "guest" ? `<button type="button" class="sec" data-change="${m.id}">Change</button>` : "";
+      const change = m.sign ? `<button type="button" class="sec" data-change="${m.id}">Change</button>` : "";
       const remove = canRemove(m.id) ? `<button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button>` : "";
       mrows.push(`<div class="joinreq"><span>${esc(m.name)}${r.deputy === m.id ? " <small>deputy</small>" : ""}</span><span class="btnrow">${change}${remove}</span></div>`);
       if (open4 === m.id) mrows.push(`<div class="tog permpick" role="radiogroup" aria-label="Permission of ${esc(m.name)}">${["ally-edit", "ally-contribute", "guest"].map(v => `<button type="button" role="radio" data-perm="${v}" data-member="${m.id}" aria-checked="${v === p}" class="${v === p ? "" : "off"}"><span class="ck" aria-hidden="true">✓</span>${PERMISSION_NAME[v]}</button>`).join("")}</div>`);
     }
-    if (p === "guest") mrows.push(`<p class="hint">Whoever can only read writes after joining anew with a code that allows writing.</p>`);
+    if (p === "guest" && ms.some(m => !m.sign)) mrows.push(`<p class="hint">Whoever has no Change here was admitted before it existed and writes after joining anew with a code that allows writing.</p>`);
   }
   box.innerHTML = (rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "")
     + (members.length ? `<label>Members</label>${mrows.join("")}<p class="hint">A change of permission takes effect at everybody's next synchronisation. Removing moves the journal to a new place with a new key; the others follow. What the removed member has read stays with it.</p>` : "");
@@ -12547,18 +12631,26 @@ const jJoinsOpen = new Map();
 // The three permissions as the interface names them.
 const PERMISSION_NAME = { "ally-edit": "Can write, invite and remove people", "ally-contribute": "Can write", guest: "Can only read" };
 // The owner changes the permission of a member: a new Member: line, signed by the owner, with the
-// same keys and name. From writing to reading only, and between the two ways of writing; whoever
-// can only read has published no key to sign with. The deputy must be able to edit.
+// same keys and name, and between reading and writing new Key: lines with the other token. A guest
+// admitted without a signing key in its Member: line cannot be raised. The deputy must be able to
+// edit.
 async function changeMemberV4(j, id, perm) {
   const r = v4Read.get(j), m = r && r.members.get(id);
   if (!m || !ownsV4(j) || r.removed.has(id)) throw new Error("the member is not there any more");
-  if (m.role === "guest") throw new Error("whoever can only read joins anew with a code that allows writing");
+  if (!m.sign) throw new Error("whoever was admitted to read only without a signing key joins anew with a code that allows writing");
   if (r.deputy === id && perm !== "ally-edit") throw new Error("name another deputy first");
   const name = m.name.replace(/"/g, "");
-  const line = perm === "guest" ? `Member: guest ${id} x25519:${b64u(m.box)} "${name}"` : `Member: ally ${id} ${perm === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(m.sign)} x25519:${b64u(m.box)} "${name}"`;
-  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + idRev(); });
+  const line = perm === "guest" ? `Member: guest ${id} x25519:${b64u(m.box)} "${name}" ed25519:${b64u(m.sign)}` : `Member: ally ${id} ${perm === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(m.sign)} x25519:${b64u(m.box)} "${name}"`;
+  // A new revision of the member's Member: line, so that each member keeps one entry.
+  const cur = [...r.entries.values()].find(x => (mm => mm && (mm[2] || mm[5]) === id)(/^Member:/.test(x.entry.text) && MEMBER_RE.exec(x.entry.text)));
+  // Between reading and writing the token in the member's Key: lines changes with it.
+  const sealed = (m.role === "guest") !== (perm === "guest") ? await sealKeysV4(j, id, m.box, perm === "guest") : [];
+  await withJAsync(j, async () => {
+    S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + (cur ? ` #id-${cur.entry.id} #rev-${snow()}` : idRev());
+    if (sealed.length) await backend().append(sealed);
+  });
   log(jl(j) + ": permission of " + id + " set to " + perm);
-  await sync();
+  await withJAsync(j, syncOne);
 }
 function membersTextV4(j) {
   const r = v4Read.get(j);

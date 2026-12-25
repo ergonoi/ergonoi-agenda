@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","deleted","review","source","link","decision","cal","base","seq","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","deleted","revoked","review","source","link","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -244,6 +244,7 @@ function checkTag(dim, v) {
     case "removed": return validDate(v);
     // A message deleted by its sender or the owner (014, 10): a revision without text.
     case "deleted": return validDate(v);
+    case "revoked": return validDate(v);
   }
   return false;
 }
@@ -1231,7 +1232,9 @@ const V4_JOURNAL_VERSION = "0.10.0";
 // too, as written by 0.9.72.
 const V4_MIN_BLOCKS = 2;
 const OWNER_RE = /^Owner:\s+([0-9a-f]{16})\s+ed25519:([A-Za-z0-9_-]+)\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
-const MEMBER_RE = /^Member:\s+(ally\s+([0-9a-f]{16})\s+(edit|contribute)\s+ed25519:([A-Za-z0-9_-]+)|guest\s+([0-9a-f]{16}))\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"/;
+// A guest's signing key follows the name, so that readers that know no key for guests read the
+// line unchanged; with it the owner can later let the guest write.
+const MEMBER_RE = /^Member:\s+(ally\s+([0-9a-f]{16})\s+(edit|contribute)\s+ed25519:([A-Za-z0-9_-]+)|guest\s+([0-9a-f]{16}))\s+x25519:([A-Za-z0-9_-]+)\s+"([^"]*)"(?:\s+ed25519:([A-Za-z0-9_-]+))?/;
 const MEMBER_REMOVED_RE = /^Member removed:\s+([0-9a-f]{16})\s+epoch\s+([1-9][0-9]*)\s+stock\s+sha256:([0-9a-f]{64})/;
 const PLACE_RE = /^Place:\s+(\S+)\s+([1-9][0-9]*)\s+([0-9a-f]+)/;
 const SEQ_FLOOR_RE = /^Seq floor:\s+([0-9a-f]{16})\s+([0-9]+)\s+([0-9]+)/;
@@ -1243,7 +1246,7 @@ const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+e
 const INVITATION_RE = /^Invitation:\s+([0-9a-f]{32})\s+"([^"]*)"\s+"([^"]*)"\s+(\S.*)$/;
 // Meta lines only the owner writes, and those an ally with edit may write too.
 const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state):/;
-const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock):/;
+const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock|Revoked):/;
 // The stock of an earlier epoch line by line: the fingerprints of the stored lines a stock
 // hash covers, in parts of at most STOCK_PART, so that one line too many costs only itself.
 const EPOCH_STOCK_RE = /^Epoch stock:\s+([1-9][0-9]*)\s+sha256:([0-9a-f]{64})\s+([1-9][0-9]*)\/([1-9][0-9]*)\s+([A-Za-z0-9_-]*)/;
@@ -1455,7 +1458,12 @@ async function readV4(stored, ctx) {
       if (!owner || L.signer !== owner.id || !(await verifyAs(L, owner.sign))) { L.reason = "not the owner"; continue; }
       if ((m = MEMBER_RE.exec(L.line))) {
         const id = m[2] || m[5];
-        out.members.set(id, { id, role: m[2] ? "ally" : "guest", attr: m[3] || "", sign: m[4] ? unb64u(m[4]) : null, box: unb64u(m[6]), name: m[7], rev: rv });
+        // Every Member: line of a member is kept in order: a line is checked against the
+        // permission its signer had at the line's revision, not against today's.
+        const prev = out.members.get(id), role = m[2] ? "ally" : "guest", attr = m[3] || "";
+        const key = m[4] || m[8] ? unb64u(m[4] || m[8]) : prev ? prev.sign : null;
+        const hist = (prev ? prev.hist : []).concat([{ rev: rv, perm: role === "ally" ? attr : "guest", fp: lineFingerprint(L.stored) }]);
+        out.members.set(id, { id, role, attr, sign: key, box: unb64u(m[6]), name: m[7], rev: rv, hist });
       } else if ((m = MEMBER_REMOVED_RE.exec(L.line))) {
         // A former owner cannot be removed while its right to reclaim lasts (9b).
         const f = formers.get(m[1]);
@@ -1489,7 +1497,19 @@ async function readV4(stored, ctx) {
     if (t && t.id === id) return "owner";
     if (liveFormer(id)) return "edit";
     const m = out.members.get(id);
-    return m ? (m.role === "ally" ? m.attr : "guest") : "";
+    if (!m) return "";
+    let perm = m.hist[0].perm;
+    for (const h of m.hist) if (h.rev <= (rev || "")) perm = h.perm;
+    return perm;
+  };
+  // A line of a member dated before a lowering of its permission, which this device first
+  // sees after it has seen that lowering (decision 27, with the lowering in place of the days).
+  const RANK = { edit: 3, contribute: 2, guest: 1 };
+  const datedBelowLowering = L => {
+    const m = out.members.get(L.signer), rv = revOf(L);
+    if (!m || !ctx.known || !ctx.known.size || ctx.known.has(lineFingerprint(L.stored))) return false;
+    for (let i = 1; i < m.hist.length; i++) if (RANK[m.hist[i].perm] < RANK[m.hist[i - 1].perm] && rv < m.hist[i].rev && ctx.known.has(m.hist[i].fp)) return true;
+    return false;
   };
   const isOwnerAt = (id, rev) => { const t = ownerAt(rev); return !!t && t.id === id; };
   // Owner lines dated back: a line of a former owner whose right to reclaim has
@@ -1550,11 +1570,15 @@ async function readV4(stored, ctx) {
     const pub = signKeyOf(L.signer), role = roleOf(L.signer, revOf(L));
     if (!pub) { L.reason = role === "guest" ? "guest" : "not a member"; continue; }
     if (!(await verify(L, pub))) { L.reason = "signature"; continue; }
+    // From here the signer is known and its signature holds: what fails now is beyond its
+    // permission, evidently (8.3d); such a line can be revoked.
     const rm = out.removed.get(L.signer);
-    if (rm && L.epoch >= rm.epoch) { L.reason = "removed"; continue; }
+    if (rm && L.epoch >= rm.epoch) { L.reason = "removed"; L.beyond = true; continue; }
+    if (role === "guest") { L.reason = "guest"; L.beyond = true; continue; }
+    if (role !== "owner" && datedBelowLowering(L)) { L.reason = "dated back below a lowering"; L.beyond = true; continue; }
     const text = L.entry ? L.entry.text : L.line;
-    if (OWNER_META_RE.test(text) && role !== "owner") { L.reason = "owner only"; continue; }
-    if (EDIT_META_RE.test(text) && role !== "owner" && role !== "edit") { L.reason = "owner or edit only"; continue; }
+    if (OWNER_META_RE.test(text) && role !== "owner") { L.reason = "owner only"; L.beyond = true; continue; }
+    if (EDIT_META_RE.test(text) && role !== "owner" && role !== "edit") { L.reason = "owner or edit only"; L.beyond = true; continue; }
     const pm = PLACE_RE.exec(text);
     if (pm && pm[1] === ctx.journalId) out.place = { epoch: Number(pm[2]), account: pm[3] };
     L.valid = true;
@@ -1613,15 +1637,15 @@ async function readV4(stored, ctx) {
         else if (L.signer === authors.get(target)) {
           if (d !== "accepted" && d !== "rejected") { L.valid = false; L.reason = "proposal changed by another"; continue; }
           if (d === "accepted" && ownerRejected) { L.valid = false; L.reason = "rejected by the owner"; continue; }
-        } else { L.valid = false; L.reason = "not the author of the entry"; continue; }
+        } else { L.valid = false; L.reason = "not the author of the entry"; L.beyond = true; continue; }
         ok.push(L);
         continue;
       }
-      if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "foreign entry"; continue; }
+      if (role === "contribute" && L.signer !== author) { L.valid = false; L.reason = "foreign entry"; L.beyond = true; continue; }
       // In a chat journal a message is changed only by its sender and the owner (014, 10; decision 5
       // of 014): edit there admits and removes people, it does not touch the messages of others.
-      if (chat && L.signer !== author && role !== "owner") { L.valid = false; L.reason = "foreign message"; continue; }
-      if (removal && !(role === "owner" || L.signer === author || role === "edit")) { L.valid = false; L.reason = "removal not allowed"; continue; }
+      if (chat && L.signer !== author && role !== "owner") { L.valid = false; L.reason = "foreign message"; L.beyond = true; continue; }
+      if (removal && !(role === "owner" || L.signer === author || role === "edit")) { L.valid = false; L.reason = "removal not allowed"; L.beyond = true; continue; }
       ok.push(L);
     }
     if (!ok.length) continue;
@@ -1697,8 +1721,22 @@ async function readV4(stored, ctx) {
     if (missing.length) { const [member, machine] = k.split(":"); out.gaps.push({ member, machine: Number(machine), missing }); }
   }
   out.invalid = out.lines.filter(L => (L.kind === "journal" || L.kind === "sealed") && !L.valid && L.reason);
+  // Revoked revisions (8.3d): a mark of the owner or an ally with edit,
+  //   Revoked: <entry id> <rev> #revoked-<date> #type-meta
+  // counts only where this reader finds the named revision beyond its signer's permission too;
+  // otherwise the mark itself is ignored. Compaction drops the revision and the mark together.
+  const revKey = L => L.entry && L.entry.id && L.entry.rev ? L.entry.id + " " + L.entry.rev : "";
+  out.beyond = out.lines.filter(L => L.beyond && revKey(L));
+  const beyondKeys = new Set(out.beyond.map(revKey));
+  out.revoked = new Map();
+  for (const L of out.lines) {
+    const m = L.valid && L.entry && REVOKED_RE.exec(L.entry.text);
+    if (m && beyondKeys.has(m[1] + " " + m[2])) out.revoked.set(m[1] + " " + m[2], L);
+  }
+  out.unrevoked = out.beyond.filter(L => !out.revoked.has(revKey(L)));
   return out;
 }
+const REVOKED_RE = /^Revoked:\s+([0-9a-f]+)\s+([0-9]+)\b/;
 
 // Keys of version 4. The owner's words give D as in version 3, under
 // labels of their own; D gives the owner's signing key, its X25519 key and P, from which the
@@ -1763,7 +1801,8 @@ async function placeOfR(R, f) {
 // keeps stored lines as they are, never encrypting or signing them anew: authorship and
 // signatures stay. r is readV4 of `stored`; opt: { owner, cutoff, movedCut, discardRaw: Set,
 // epoch (current), write: async text -> stored line (owner only, for Member removed:) }.
-// Lines it cannot read, invalid lines and sealed lines stay (7.2); the owner drops join
+// Lines it cannot read, invalid lines and sealed lines stay (7.2), except revoked revisions
+// beyond their permission, which go with their mark (8.3d); the owner drops join
 // requests of members and removed members. Per entry it keeps the current revision, the
 // first revision, and the author's last own revision when somebody else changed it later
 // (7.5); a decided proposal goes; a closed entry goes after retention unless somebody other
@@ -1805,6 +1844,13 @@ async function compactV4(r, opt) {
     // opt.messageCut (a date), counted from the first revision.
     const expired = !!opt.messageCut && (get(e, "type") === "message" || has(e, "deleted")) && snowTime(firstOf(revs).entry.rev).toISOString().slice(0, 10) < opt.messageCut;
     for (const L of revs) if (mayTouch(L) && !isGovLine(L.line) && (decided || stale || expired || !stay.has(L))) keep.delete(L);
+  }
+  // A revoked revision goes with its mark; a mark whose revision is gone goes too.
+  for (const L of r.lines) {
+    const k = L.beyond && L.entry && L.entry.id + " " + L.entry.rev;
+    if (k && r.revoked && r.revoked.has(k)) { keep.delete(L); keep.delete(r.revoked.get(k)); }
+    const m = L.valid && L.entry && REVOKED_RE.exec(L.entry.text);
+    if (m && !(r.beyond || []).some(B => B.entry.id === m[1] && B.entry.rev === m[2])) keep.delete(L);
   }
   for (const L of r.lines) {
     if (L.kind === "raw" && opt.discardRaw && opt.discardRaw.has(L.stored.trim())) keep.delete(L);

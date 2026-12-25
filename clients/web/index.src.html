@@ -2598,8 +2598,11 @@ const SETTLED = new Map(); // journal -> time of the owner's last decision
 const STATE_RE = /^Journal state:\s+sha256:([0-9a-f]{64})\b/;
 const keepAcct = async j => withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
 const keptOf = r => {
-  const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !x.removed }]));
+  // A revoked mark (8.3d) closes like done: compaction drops it with the revision it names.
+  const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !has(x.entry, "revoked") && !x.removed }]));
   return (r.lines || []).filter(L => L.valid).map(L => {
+    // The request of a member already admitted or removed goes at the owner's compaction.
+    if (L.kind === "sealed" && /^Join:/.test(L.line || "") && (r.members.has(L.signer) || r.removed.has(L.signer))) return null;
     const t = L.entry ? L.entry.text : (L.line || "");
     if (!L.entry || !L.entry.id) return { s: L.stored.trim(), id: "", open: false, rev: L.entry ? L.entry.rev : "", t, by: L.signer };
     const c = cur.get(L.entry.id + "|" + L.entry.rev);
@@ -10271,14 +10274,19 @@ async function afterV4Read(j) {
   const ks = { ...k.ks };
   for (const x of mine) ks[x.epoch] = b64(x.K);
   const epoch = Object.keys(ks).length ? Math.max(...Object.keys(ks).map(Number)) : k.epoch;
-  const top = mine.find(x => x.epoch === epoch);
+  // The newest Key: line of the epoch counts: a change of permission seals a new one.
+  const top = mine.filter(x => x.epoch === epoch).pop();
   const m = r.members.get(k.me), rm = r.removed.get(k.me);
   const level = rm ? "removed" : m ? (m.role === "ally" ? "ally" : "guest") : Object.keys(ks).length ? "pending" : k.level;
   const next = { ...k, ks, epoch, enc: ks[epoch] || "", level, attr: m ? m.attr : "" };
   if (top && level !== "removed") {
     const tok = unb64u(top.place);
-    const pl = k.role === "guest" ? await placeOfR(tok, k.f) : await placeOf(tok, k.f);
-    next.r = pl.r; next.rh = pl.rh; next.acct = pl.acct; if (pl.w && k.role !== "guest") next.w = pl.w; else delete next.w;
+    // A write token or a read token: whichever leads to the place the journal names.
+    const asW = await placeOf(tok, k.f), asR = await placeOfR(tok, k.f);
+    const want = r.place && r.place.epoch === epoch ? r.place.account : "";
+    const isW = want ? asW.acct === want : k.role !== "guest";
+    const pl = isW ? asW : asR;
+    next.r = pl.r; next.rh = pl.rh; next.acct = pl.acct; if (isW && pl.w && level === "ally") next.w = pl.w; else delete next.w;
   }
   // Whoever can only read, or was removed, has no way to write here any more.
   if (level === "removed" || level === "guest") delete next.w;
@@ -10311,8 +10319,28 @@ async function afterV4Read(j) {
 }
 // What every member's device does after a read: the notices of the present owner,
 // the days with a reachable target, its own Seen: line, the offer to take over.
+// Lines beyond their signer's permission (8.3d): the owner's device, or that of an ally with
+// edit, marks each revision once as revoked; compaction then drops it with its mark.
+const revokeAsked = new Map();
+function revokeBeyondV4(j, r, k) {
+  if (!r.unrevoked || !r.unrevoked.length || !(ownsV4(j) || (k.level === "ally" && k.attr === "edit"))) return;
+  const asked = revokeAsked.get(j) || new Set();
+  revokeAsked.set(j, asked);
+  const lines = [];
+  for (const L of r.unrevoked) {
+    const key = L.entry.id + " " + L.entry.rev;
+    if (asked.has(key)) continue;
+    asked.add(key);
+    lines.push(`Revoked: ${L.entry.id} ${L.entry.rev} #revoked-${today()} #type-meta` + idRev());
+  }
+  if (!lines.length) return;
+  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + lines.join("\n"); });
+  log(jl(j) + ": " + lines.length + " revision(s) beyond their permission marked as revoked");
+  scheduleSync();
+}
 function afterV4Common(j, r, k) {
   proposalNotice(j, r, k);
+  revokeBeyondV4(j, r, k);
   const refused = refusedJoins(j);
   const open = ownsV4(j) ? r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== k.me) : [];
   if (open.length) addNotice(open.length + (open.length === 1 ? " request" : " requests") + " to join the journal " + journalName(j) + ": see Settings → Journals.", "join4:" + j);
@@ -10499,23 +10527,33 @@ async function admitV4(j, joinId) {
   if (!jn || !k || !ownsV4(j)) throw new Error("the request is not there any more");
   // The write token of each epoch: the founding owner computes it from P; an owner who took
   // over has it from its own Key: lines.
-  const P = k.level === "owner" ? (await deriveKeysV4(withJ(j, () => S.phrase))).P : null;
-  const wOf = async ep => P ? placeW(P, ep) : unb64u((r.keysFound.find(x => x.member === k.me && x.epoch === ep) || {}).place || "");
   const name = jn.name.replace(/"/g, "");
-  const line = jn.role === "guest" ? `Member: guest ${jn.id} x25519:${b64u(jn.box)} "${name}"` : `Member: ally ${jn.id} ${jn.role === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(jn.sign)} x25519:${b64u(jn.box)} "${name}"`;
-  const sealed = [];
-  for (const [ep, K] of Object.entries(k.ks)) {
-    const W = await wOf(Number(ep));
-    if (!W.length) throw new Error("the place of epoch " + ep + " is not known on this device");
-    const tok = jn.role === "guest" ? unhex((await placeOf(W, k.f)).r) : W;
-    sealed.push(await sealV4Line(jn.box, unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${jn.id} ${ep} ${b64u(unb64(K))} ${b64u(tok)}`));
-  }
+  // A guest's signing key follows its name, so that the owner can later let it write.
+  const line = jn.role === "guest" ? `Member: guest ${jn.id} x25519:${b64u(jn.box)} "${name}" ed25519:${b64u(jn.sign)}` : `Member: ally ${jn.id} ${jn.role === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(jn.sign)} x25519:${b64u(jn.box)} "${name}"`;
+  const sealed = await sealKeysV4(j, jn.id, jn.box, jn.role === "guest");
   await withJAsync(j, async () => {
     S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + idRev();
     await backend().append(sealed);
   });
   log(jl(j) + ": admitted " + jn.id + " as " + jn.role);
   await sync();
+}
+// One sealed Key: line per epoch for a member: the content key and the write token of the place,
+// or its read token for whoever can only read.
+async function sealKeysV4(j, id, box, readOnly) {
+  const r = v4Read.get(j), k = withJ(j, () => S.keys);
+  // The write token of each epoch: the founding owner computes it from P; an owner who took
+  // over has it from its own Key: lines.
+  const P = k.level === "owner" ? (await deriveKeysV4(withJ(j, () => S.phrase))).P : null;
+  const wOf = async ep => P ? placeW(P, ep) : unb64u((r.keysFound.find(x => x.member === k.me && x.epoch === ep) || {}).place || "");
+  const sealed = [];
+  for (const [ep, K] of Object.entries(k.ks)) {
+    const W = await wOf(Number(ep));
+    if (!W.length) throw new Error("the place of epoch " + ep + " is not known on this device");
+    const tok = readOnly ? unhex((await placeOf(W, k.f)).r) : W;
+    sealed.push(await sealV4Line(box, unb64(k.sign), k.me, k.epoch, k.jid, `Key: ${id} ${ep} ${b64u(unb64(K))} ${b64u(tok)}`));
+  }
+  return sealed;
 }
 // A request to a place of a journal of version 4 other than the one the journal points to.
 async function placeFetch(pl, path, init = {}) {
@@ -10669,12 +10707,12 @@ async function renderJoinsV4(j) {
     if (!ms.length) continue;
     mrows.push(`<label class="permgrp">${PERMISSION_NAME[p]}</label>`);
     for (const m of ms) {
-      const change = p !== "guest" ? `<button type="button" class="sec" data-change="${m.id}">Change</button>` : "";
+      const change = m.sign ? `<button type="button" class="sec" data-change="${m.id}">Change</button>` : "";
       const remove = canRemove(m.id) ? `<button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button>` : "";
       mrows.push(`<div class="joinreq"><span>${esc(m.name)}${r.deputy === m.id ? " <small>deputy</small>" : ""}</span><span class="btnrow">${change}${remove}</span></div>`);
       if (open4 === m.id) mrows.push(`<div class="tog permpick" role="radiogroup" aria-label="Permission of ${esc(m.name)}">${["ally-edit", "ally-contribute", "guest"].map(v => `<button type="button" role="radio" data-perm="${v}" data-member="${m.id}" aria-checked="${v === p}" class="${v === p ? "" : "off"}"><span class="ck" aria-hidden="true">✓</span>${PERMISSION_NAME[v]}</button>`).join("")}</div>`);
     }
-    if (p === "guest") mrows.push(`<p class="hint">Whoever can only read writes after joining anew with a code that allows writing.</p>`);
+    if (p === "guest" && ms.some(m => !m.sign)) mrows.push(`<p class="hint">Whoever has no Change here was admitted before it existed and writes after joining anew with a code that allows writing.</p>`);
   }
   box.innerHTML = (rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "")
     + (members.length ? `<label>Members</label>${mrows.join("")}<p class="hint">A change of permission takes effect at everybody's next synchronisation. Removing moves the journal to a new place with a new key; the others follow. What the removed member has read stays with it.</p>` : "");
@@ -10685,18 +10723,26 @@ const jJoinsOpen = new Map();
 // The three permissions as the interface names them.
 const PERMISSION_NAME = { "ally-edit": "Can write, invite and remove people", "ally-contribute": "Can write", guest: "Can only read" };
 // The owner changes the permission of a member: a new Member: line, signed by the owner, with the
-// same keys and name. From writing to reading only, and between the two ways of writing; whoever
-// can only read has published no key to sign with. The deputy must be able to edit.
+// same keys and name, and between reading and writing new Key: lines with the other token. A guest
+// admitted without a signing key in its Member: line cannot be raised. The deputy must be able to
+// edit.
 async function changeMemberV4(j, id, perm) {
   const r = v4Read.get(j), m = r && r.members.get(id);
   if (!m || !ownsV4(j) || r.removed.has(id)) throw new Error("the member is not there any more");
-  if (m.role === "guest") throw new Error("whoever can only read joins anew with a code that allows writing");
+  if (!m.sign) throw new Error("whoever was admitted to read only without a signing key joins anew with a code that allows writing");
   if (r.deputy === id && perm !== "ally-edit") throw new Error("name another deputy first");
   const name = m.name.replace(/"/g, "");
-  const line = perm === "guest" ? `Member: guest ${id} x25519:${b64u(m.box)} "${name}"` : `Member: ally ${id} ${perm === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(m.sign)} x25519:${b64u(m.box)} "${name}"`;
-  withJ(j, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + idRev(); });
+  const line = perm === "guest" ? `Member: guest ${id} x25519:${b64u(m.box)} "${name}" ed25519:${b64u(m.sign)}` : `Member: ally ${id} ${perm === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(m.sign)} x25519:${b64u(m.box)} "${name}"`;
+  // A new revision of the member's Member: line, so that each member keeps one entry.
+  const cur = [...r.entries.values()].find(x => (mm => mm && (mm[2] || mm[5]) === id)(/^Member:/.test(x.entry.text) && MEMBER_RE.exec(x.entry.text)));
+  // Between reading and writing the token in the member's Key: lines changes with it.
+  const sealed = (m.role === "guest") !== (perm === "guest") ? await sealKeysV4(j, id, m.box, perm === "guest") : [];
+  await withJAsync(j, async () => {
+    S.wc = (S.wc.trim() ? S.wc + "\n" : "") + line + " #type-meta" + (cur ? ` #id-${cur.entry.id} #rev-${snow()}` : idRev());
+    if (sealed.length) await backend().append(sealed);
+  });
   log(jl(j) + ": permission of " + id + " set to " + perm);
-  await sync();
+  await withJAsync(j, syncOne);
 }
 function membersTextV4(j) {
   const r = v4Read.get(j);
