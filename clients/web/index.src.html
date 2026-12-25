@@ -3081,6 +3081,7 @@ async function sync() {
     if (S.cfg.mode !== "local" && !defaultFailed && await adoptJournals()) resyncWanted = true;
     if (S.cfg.mode !== "local" && !defaultFailed && followDefaultMove()) resyncWanted = true;
     if (S.cfg.mode !== "local" && !defaultFailed && followReplaced()) resyncWanted = true;
+    if (S.cfg.mode !== "local" && !defaultFailed) { try { if (await mirrorAccountV4()) resyncWanted = true; } catch (err) { log("account in version 4: " + err.message); } }
     if (S.cfg.mode !== "local" && !defaultFailed) clipCheck();
     if (S.cfg.mode !== "local" && !defaultFailed) cleanOverlays();
     if (S.cfg.mode !== "local" && !errors.length) { restoreWrongTombstones(); healMoves(); }
@@ -7941,8 +7942,8 @@ for (const d of document.querySelectorAll("dialog")) {
   };
   d.append(b); // last, so that opening the dialog does not focus it
 }
-$("btnShowPhrase").onclick = async () => { if ($("phraseBox").classList.contains("hidden") && !(await pinGate())) return; $("phraseBox").textContent = withJ("", () => S.phrase); $("phraseBox").classList.toggle("hidden"); };
-$("btnShowQr").onclick = async () => { if ($("qrBox").classList.contains("hidden") && !(await pinGate())) return; toggleQr($("qrBox"), withJ("", () => S.phrase)); };
+$("btnShowPhrase").onclick = async () => { if ($("phraseBox").classList.contains("hidden") && !(await pinGate())) return; $("phraseBox").textContent = accountPhrase(); $("phraseBox").classList.toggle("hidden"); };
+$("btnShowQr").onclick = async () => { if ($("qrBox").classList.contains("hidden") && !(await pinGate())) return; toggleQr($("qrBox"), accountPhrase()); };
 $("cfgCompact").onchange = () => {
   const on = $("cfgCompact").checked;
   document.documentElement.classList.toggle("compact", on);
@@ -10130,22 +10131,24 @@ function hideMovedV3() {
   }
   if (changed) { saveExtraJournals(metas); render(); }
 }
-async function adoptV4(id, phrase) {
+// A journal of version 4 that the owner's words open: its id, its keys and its first read;
+// null if no place of it exists. base: the server to ask (the account's, or the one given at
+// setup).
+async function findOwnV4(phrase, base) {
   const k4 = await deriveKeysV4(phrase);
-  const first = await placeOf(await placeW(k4.P, 1), k4.f);
-  if (first.acct.slice(0, 12) !== id) { log("key line for " + id.slice(0, 4) + " (version 4) does not match its words; ignored"); return false; }
-  const base = { v: 4, level: "owner", jid: "", me: "", epoch: 0, ks: {}, enc: "", f: k4.f, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
+  const first = await placeOf(await placeW(k4.P, 1), k4.f), id = first.acct.slice(0, 12);
+  const proto = { v: 4, level: "owner", jid: "", me: "", epoch: 0, ks: {}, enc: "", f: k4.f, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
   // The places of the epochs, up to epoch 100000: the highest that
   // exists; places of earlier epochs are deleted ten days after a removal.
   // Asked 16 at a time; the places of one journal follow each other without gaps above the
   // lowest that still exists.
   let found = null;
-  const probe = async e => { const pl = await placeOf(await placeW(k4.P, e), k4.f); const r = await placeFetch({ ...pl, f: k4.f, base: primaryBase() }, "/journal").catch(() => null); const text = r && r.ok ? await r.text() : ""; return { e, pl, text: text.trim() ? text : "" }; };
+  const probe = async e => { const pl = await placeOf(await placeW(k4.P, e), k4.f); const r = await placeFetch({ ...pl, f: k4.f, base: base || primaryBase() }, "/journal").catch(() => null); const text = r && r.ok ? await r.text() : ""; return { e, pl, text: text.trim() ? text : "" }; };
   search: for (let e = 1; e <= 100000; e += 16) {
     const batch = await Promise.all(Array.from({ length: Math.min(16, 100001 - e) }, (_, i) => probe(e + i)));
     for (const x of batch) { if (x.text) found = x; else if (found) break search; }
   }
-  if (!found) { withJ(id, () => { S.keys = null; }); forgetJournal(id); return false; }
+  if (!found) return null;
   // The owner's Key: lines open with its X25519 key; each candidate K is accepted only if the
   // journal it opens has a Journal id under which both the Key: line and the Owner: line
   // verify with the owner's signing key (the signature covers the journal id).
@@ -10165,10 +10168,18 @@ async function adoptV4(id, phrase) {
     if (rr.owner && rr.keysFound.some(x => x.epoch === ep && b64(x.K) === b64(K))) { for (const x of rr.keysFound) ks[x.epoch] = b64(x.K); jid = cand; r = rr; }
   }
   if (!r || !r.owner || !Object.keys(ks).length) throw new Error("its owner lines do not open with these words");
+  r = await readV4(lines, { journalId: jid, ownerSignPub: k4.signPub, keys: new Map(Object.entries(ks).map(([e, K]) => [Number(e), unb64(K)])), boxPriv: k4.boxPriv });
   // The epoch of the place found; if an owner who took over has opened later epochs at random
   // places, the Key: lines there lead on at the first read.
   const epoch = ks[found.e] ? found.e : Math.max(...Object.keys(ks).map(Number));
-  const keys = { ...base, jid, me: r.founder || r.owner.id, epoch, ks, enc: ks[epoch], w: found.pl.w, r: found.pl.r, rh: found.pl.rh, acct: found.pl.acct };
+  const keys = { ...proto, jid, me: r.founder || r.owner.id, epoch, ks, enc: ks[epoch], w: found.pl.w, r: found.pl.r, rh: found.pl.rh, acct: found.pl.acct };
+  return { id, keys, r };
+}
+async function adoptV4(id, phrase) {
+  const f = await findOwnV4(phrase);
+  if (!f) { withJ(id, () => { S.keys = null; }); forgetJournal(id); return false; }
+  if (f.id !== id) { log("key line for " + id.slice(0, 4) + " (version 4) does not match its words; ignored"); return false; }
+  const keys = f.keys;
   saveExtraJournals(extraJournals().concat([{ id, role: "own" }]));
   freshJournal(id, keys, normCode(phrase));
   markFollowed(id);
@@ -10908,6 +10919,8 @@ function backFromV4(id) {
     const oldIds = new Set(parseLines(withJ("", () => S.snap)).map(e => e.id).filter(Boolean));
     const only = parseLines(withJ(id, () => S.wc)).filter(e => e.id && !oldIds.has(e.id) && !/^(Owner|Place|Member|Member removed|Journal (id|version|name)|Message lifetime):/.test(e.text)).map(e => e.text);
     setDefaultMoved(""); retargetDefault(id, false);
+    // The account stays in version 3: the former words sign in again.
+    withJ("", () => { S.wc = S.wc.split("\n").map(l => { const e = parse(l); if (e && !has(e, "done") && ACCOUNT_MOVED_RE.exec(e.text)) { addTag(e, "done", today()); return toLine(e); } return l; }).join("\n"); });
     removeJournal(id);
     log("default journal: back from version 4 (" + only.length + " entries only there)");
     return { only };
@@ -11039,6 +11052,103 @@ function followDefaultMove() {
   swapDefault(target);
   addNotice("Your default journal is now " + journalName("") + "; set up new devices with its words.", "default-moved");
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// The account in version 4 (architecture 8.3c, *The account*). Once the default journal has
+// moved to version 4, the owner's devices copy every private line of the account into that
+// journal, each sealed to the owner's own X25519 key inside an owner line
+//   Sealed: <sealed line> #type-meta #id-<id> #rev-<rev>
+// together with the account's former words (Account: <words>). Only the owner's devices
+// open them; members of the journal see that such lines exist, not what they say. From then
+// on the words of that journal sign in: a device set up with them finds the former words
+// there and opens the account as before. The private line
+//   Account moved: <journal id> #type-meta
+// in the default journal marks the step; the default journal of version 3 goes on as the
+// account until no device of it needs it any more.
+// ---------------------------------------------------------------------------
+const ACCOUNT_MOVED_RE = /^Account moved:\s*([0-9a-f]{12})/;
+const SEALED_RE = /^Sealed:\s+(\S+)/;
+const ACCOUNT_RE = /^Account:\s+(.+?)\s*$/;
+// The journal of version 4 that holds the account, if the step was made.
+function accountMovedTo() {
+  return withJ("", () => { for (const e of currentOf(parseLines(S.snap + "\n" + S.wc)).values()) { const m = !has(e, "done") && ACCOUNT_MOVED_RE.exec(e.text); if (m) return m[1]; } return ""; });
+}
+// The words that sign in to this account: those of the journal of version 4 once the account
+// moved there.
+function accountPhrase() {
+  const t = accountMovedTo();
+  return t && withJ(t, () => S.phrase) ? withJ(t, () => S.phrase) : withJ("", () => S.phrase);
+}
+// The lines of the account as the journal of version 4 holds them: inner id -> { outer id,
+// inner revision, text }; opened sealed lines are kept by outer revision.
+const sealedOpen = new Map();
+async function sealedAccountLines(t) {
+  const r = v4Read.get(t), k = withJ(t, () => S.keys), out = new Map();
+  if (!r || !r.owner || !k || !k.box) return out;
+  for (const [id, x] of r.entries) {
+    const m = !x.removed && x.signer === r.owner.id && SEALED_RE.exec(x.entry.text);
+    if (!m) continue;
+    const key = id + "/" + x.entry.rev;
+    if (!sealedOpen.has(key)) sealedOpen.set(key, await openLine(unb64(k.box), m[1]));
+    const inner = sealedOpen.get(key), e = inner && parse(inner);
+    if (e && e.id) out.set(e.id, { outer: id, rev: e.rev, text: inner });
+  }
+  return out;
+}
+// Copies the account into the journal it moved to; true when lines were written.
+async function mirrorAccountV4() {
+  const t = defaultMoved();
+  if (!t || !ownsV4(t) || withJ("", () => S.outbox.length) || withJ(t, () => S.outbox.length) || !v4Read.get(t)) return false;
+  const kt = withJ(t, () => S.keys);
+  if (!kt || !kt.box) return false;
+  // The step itself, once: the pointer and the notice about the words.
+  if (accountMovedTo() !== t) {
+    withJ("", () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Account moved: " + t + " #type-meta"; });
+    addNotice("From now on, sign in with the words of the journal " + journalName(t) + " (its dialog: Show words, or Settings → Show phrase). Write them down; your former words still open the account for now.", "account4");
+    log("account: moves to " + jl(t) + " (version 4); its words sign in from now on");
+    return true;
+  }
+  const want = new Map();
+  for (const e of withJ("", () => currentOf(parseLines(S.snap)).values())) {
+    if (has(e, "done") || has(e, "removed") || !(PRIVATE_RE.test(e.text) || /^View:/.test(e.text))) continue;
+    want.set(e.id, toLine(e).trim());
+  }
+  const have = await sealedAccountLines(t);
+  // The former words, as a line of their own, with an id kept in the journal.
+  const acctId = ([...have].find(([, v]) => ACCOUNT_RE.test((parse(v.text) || { text: "" }).text)) || [])[0] || withJ("", () => LS.getItem(K("acct4id"))) || snow();
+  withJ("", () => LS.setItem(K("acct4id"), acctId));
+  const prevAcct = have.get(acctId), wordsLine = "Account: " + withJ("", () => S.phrase) + " #type-meta #id-" + acctId + " #rev-" + (prevAcct && (parse(prevAcct.text) || {}).text === "Account: " + withJ("", () => S.phrase) ? prevAcct.rev : snow());
+  want.set(acctId, wordsLine);
+  const boxPub = await publicOf("X25519", unb64(kt.box)), out = [];
+  let tooLong = 0;
+  for (const [id, line] of want) {
+    const h = have.get(id), e = parse(line);
+    if (h && h.rev === e.rev) continue;
+    const blob = await sealLine(boxPub, line, 1);
+    if (!blob) { tooLong++; continue; }
+    out.push("Sealed: " + blob + " #type-meta #id-" + (h ? h.outer : id) + " #rev-" + snow());
+  }
+  for (const [id, h] of have) if (!want.has(id)) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: h.outer, rev: snow() }).trim());
+  if (tooLong) log("account: " + tooLong + " private line(s) too long for a sealed line; they stay in the default journal only");
+  if (!out.length) return false;
+  withJ(t, () => { S.outbox = S.outbox.concat(out); });
+  log("account: " + out.length + " line(s) copied to " + jl(t));
+  return true;
+}
+// At setup: the words of a journal of version 4 that holds an account lead to its former
+// words; "" if they do not.
+async function accountWordsFromV4(phrase, base) {
+  const f = await findOwnV4(phrase, base).catch(() => null);
+  if (!f) return "";
+  const boxPriv = unb64(f.keys.box);
+  let best = null;
+  for (const x of f.r.entries.values()) {
+    const m = !x.removed && x.signer === f.r.owner.id && SEALED_RE.exec(x.entry.text);
+    const inner = m && await openLine(boxPriv, m[1]), e = inner && parse(inner), w = e && ACCOUNT_RE.exec(e.text);
+    if (w && (!best || e.rev > best.rev)) best = { rev: e.rev, words: w[1] };
+  }
+  return best ? best.words : "";
 }
 
 // ---------------------------------------------------------------------------
@@ -12037,6 +12147,21 @@ $("setupOk").onclick = async () => {
       // Restored, or deleted for good: either way these words and these keys go on.
       await finishSetup($("phraseInput").value, { mode: "server", server: serverInput() }, undefined, peek.keys);
       return;
+    }
+    // The words of a journal of version 4 that holds the account: they open it by the
+    // former words kept there (8.3c, *The account*).
+    if ((!peek || !peek.exists) && !setupOther && codeKind($("phraseInput").value.trim()) === "phrase") {
+      $("setupMsg").textContent = "Looking for an account in version 4";
+      const former = await accountWordsFromV4($("phraseInput").value.trim(), serverInput()).catch(() => "");
+      if (former) peek = await peekJournal(serverInput(), former).catch(() => null);
+      if (former && peek && peek.exists) {
+        // Confirmed as every existing journal is; the account opens with its former words.
+        setupOther = former; setupOtherName = peek.name; setupOtherKeys = peek.keys;
+        showSetup("exists");
+        $("setupExistsText").textContent = "These words open " + (peek.name ? "the account “" + peek.name + "”" : "an existing account") + ". If it isn't yours, please create your own first.";
+        return;
+      }
+      $("setupMsg").textContent = "";
     }
     if (peek && peek.exists && !setupOther) { // with a shared journal waiting, these are the person's own words
       setupOther = $("phraseInput").value; setupOtherName = peek.name; setupOtherKeys = peek.keys;

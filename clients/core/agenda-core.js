@@ -306,7 +306,7 @@ const DEF_RE = /^(Tag definition|Tag overlay|Journal overlay|Journal id|Journal 
 const COMMENT_RE = /^> /;
 // Lines that concern the owner alone (architecture 8.11e): in a version 2 journal they are
 // encrypted with the owner's private key, so that allies and guests cannot read them.
-const PRIVATE_RE = /^(Projection|Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Journal replaced|Default journal moved|Facet colour|View order):/;
+const PRIVATE_RE = /^(Projection|Journal key|Journal alias|Tag overlay|Journal overlay|Addon function|Journal handover|Journal replaced|Default journal moved|Account moved|Facet colour|View order):/;
 
 const TE = new TextEncoder(), TD = new TextDecoder();
 
@@ -1245,7 +1245,7 @@ const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+e
 // name there, and its code.
 const INVITATION_RE = /^Invitation:\s+([0-9a-f]{32})\s+"([^"]*)"\s+"([^"]*)"\s+(\S.*)$/;
 // Meta lines only the owner writes, and those an ally with edit may write too.
-const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state):/;
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state|Sealed):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock|Revoked):/;
 // The stock of an earlier epoch line by line: the fingerprints of the stored lines a stock
 // hash covers, in parts of at most STOCK_PART, so that one line too many costs only itself.
