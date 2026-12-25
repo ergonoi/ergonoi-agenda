@@ -77,6 +77,10 @@ export default async function ({ svc, b }) {
     check(rv3.left === 0 && rv3.marks === 0, "compaction drops the line and its mark " + JSON.stringify(rv3));
   } else check(true, "the server refused the line without a write token (no line to revoke)");
 
+  // The owner corrects a member's name; the member keeps its permission.
+  await A.evaluate(x => { jJoinsOpen.set(x, document.querySelector("#jJoins [data-change]").dataset.change); renderJoinsV4(x); }, j); await sleep(200);
+  await A.evaluate(() => { $("memberName").value = "Lena K."; document.querySelector("#jJoins [data-mrename]").click(); }); await sleep(1500); await syncN(A, j, 2);
+  check(await A.evaluate(([x, id]) => { const m = v4Read.get(x).members.get(id); return m.name === "Lena K." && m.role === "guest"; }, [j, lena]), "the owner renames Lena; her permission stays");
   // From reading to writing: the owner raises Lena again; her device writes again.
   await A.evaluate(x => { jJoinsOpen.delete(x); renderJoinsV4(x); }, j); await sleep(200);
   check(await A.evaluate(() => document.querySelectorAll("#jJoins [data-change]").length === 1), "Lena, who can only read, has Change");

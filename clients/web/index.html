@@ -400,7 +400,10 @@
   #viewChat .msg .tx { font-size:17px; line-height:1.45; color:var(--fg); margin-top:2px; white-space:pre-wrap; overflow-wrap:anywhere; }
   #viewChat .msg .tx.gone { color:var(--muted); font-style:italic; }
   #viewChat .msg .mk { font-size:13px; color:var(--muted); margin-top:2px; }
-  #viewChat .cform { display:flex; gap:8px; align-items:flex-end; padding:12px 16px; border-top:.5px solid var(--line); position:sticky; bottom:0; background:var(--bg); }
+  /* The line to send stays in one place: fixed at the bottom, above the bar of tabs on phones;
+     the messages leave room for it. */
+  #viewChat .cform { display:flex; gap:8px; align-items:flex-end; padding:12px 16px; border-top:.5px solid var(--line); position:fixed; bottom:0; z-index:20; background:var(--bg); box-sizing:border-box; }
+  #viewChat .cmsgs { padding-bottom:var(--cform-h, 80px); }
   #viewChat .cform textarea { flex:1; font-family:inherit; font-size:17px; border:0; border-bottom:.5px solid var(--fg2); border-radius:0; background:transparent; min-height:var(--tap); max-height:40vh; resize:none; padding:10px 0; line-height:1.35; }
   #viewChat .cempty { padding:24px 16px; }
   #viewChat .cinv { min-height:var(--bs); padding:0 12px; margin-left:8px; font-size:14px; }
@@ -478,6 +481,8 @@
   .srvlist .joinreq small { color:var(--muted); font-size:12px; margin-left:6px; }
   .srvlist label.permgrp { display:block; margin-top:10px; }
   .srvlist .permpick { padding:2px 0 6px; border-bottom:.5px solid var(--line); }
+  .srvlist .permname { display:flex; align-items:flex-end; gap:12px; padding-top:6px; }
+  .srvlist .permname input { flex:1; min-width:0; }
   .proposals { margin-top:6px; }
   .proposal { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .proposal .dl { color:var(--fg2); }
@@ -8928,7 +8933,7 @@ function chatMembers(j) {
 }
 function enterChat() { const j = curChat(); if (j && !CHAT.mark.has(j)) CHAT.mark.set(j, chatShown(j)); chatFast(true); }
 function leaveChat() {
-  CHAT.menu = false; CHAT.naming = false; chatFast(false);
+  CHAT.menu = false; CHAT.naming = false; CHAT.renaming = false; chatFast(false);
   // Late marks count as seen once the chat has been open.
   for (const j of CHAT.mark.keys()) { const set = lateSet(j); if (set.size) saveLate(j, new Set()); }
   CHAT.mark.clear();
@@ -8957,6 +8962,8 @@ function keepChatFields(v, build) {
   growChatIn();
 }
 function renderChat() { const v = $("viewChat"); keepChatFields(v, () => renderChatInner(v)); }
+// The chat's name: changed by its owner and by allies who may edit, as in the journal dialog.
+function mayRenameChat(j) { const k = withJ(j, () => S.keys); return !readOnly(j) && !!k && (k.level === "owner" || (k.level === "ally" && k.attr === "edit")); }
 function renderChatInner(v) {
   const js = chatJournals(), j = curChat();
   const invs = chatInvitations();
@@ -8975,7 +8982,10 @@ function renderChatInner(v) {
   if (CHAT.menu) {
     h += `<div class="cmenu" id="chatMenu"><div class="vlbl">Chats</div>`
       + js.map(x => { const n = x === j ? 0 : chatNew(x); return `<button type="button" class="vrow${x === j ? " on" : ""}" data-chat="${esc(x)}">${esc(journalName(x))}<span class="cn">${n ? n + " new" : ""}</span></button>`; }).join("")
-      + `<div class="vsep"></div>${CHAT.naming ? chatNameField() : `<button type="button" class="vact" id="chatNew">+ New chat</button>`}</div>`;
+      + `<div class="vsep"></div>`
+      + (CHAT.renaming ? `<div class="cnew"><label for="chatRename">Name of this chat</label><input id="chatRename" maxlength="40" autocomplete="off" autocapitalize="words" value="${esc(journalName(j))}"><div class="cbtns"><button type="button" class="primary" id="chatRenameOk">Rename</button></div></div>`
+        : mayRenameChat(j) ? `<button type="button" class="vact" id="chatRenameGo">Rename this chat</button>` : "")
+      + `${CHAT.naming ? chatNameField() : `<button type="button" class="vact" id="chatNew">+ New chat</button>`}</div>`;
   }
   h += `</div>`;
   const msgs = chatMessages(j);
@@ -9008,6 +9018,7 @@ function renderChatInner(v) {
     : `<form class="cform" id="chatForm"><textarea id="chatIn" rows="1" maxlength="${NOTE_MAX}" placeholder="Message to ${esc(journalName(j))}" aria-label="Message"></textarea><button type="submit" class="primary">Send</button></form>`;
   const atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;
   v.innerHTML = h;
+  placeChatForm();
   if (atEnd) window.scrollTo(0, document.body.scrollHeight);
   wireChat(j); wireChatName(); wireInv();
 }
@@ -9032,14 +9043,26 @@ function wireChatName() {
   b.onclick = go;
   $("chatNewName").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } };
 }
-function growChatIn() { const t = $("chatIn"); if (!t) return; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }
+function growChatIn() { const t = $("chatIn"); if (!t) return; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; placeChatForm(); }
+// The fixed send line takes the width of the chat's column; the messages keep its height free.
+function placeChatForm() {
+  const f = $("chatForm"), v = $("viewChat");
+  if (!f || !v || v.classList.contains("hidden")) return;
+  const r = v.getBoundingClientRect();
+  f.style.left = r.left + "px"; f.style.width = r.width + "px";
+  v.style.setProperty("--cform-h", f.offsetHeight + 16 + "px");
+}
+addEventListener("resize", placeChatForm);
 function wireChat(j) {
-  $("chatName").onclick = () => { CHAT.menu = !CHAT.menu; CHAT.naming = false; renderChat(); };
+  $("chatName").onclick = () => { CHAT.menu = !CHAT.menu; CHAT.naming = false; CHAT.renaming = false; renderChat(); };
   $("chatMembers").onclick = () => openJournal(j);
   const menu = $("chatMenu");
   if (menu) {
     for (const b of menu.querySelectorAll("[data-chat]")) b.onclick = () => { leaveChat(); setCurChat(b.dataset.chat); enterChat(); renderChat(); window.scrollTo(0, document.body.scrollHeight); };
-    if ($("chatNew")) $("chatNew").onclick = () => { CHAT.naming = true; renderChat(); $("chatNewName").focus(); };
+    if ($("chatNew")) $("chatNew").onclick = () => { CHAT.naming = true; CHAT.renaming = false; renderChat(); $("chatNewName").focus(); };
+    if ($("chatRenameGo")) $("chatRenameGo").onclick = () => { CHAT.renaming = true; CHAT.naming = false; renderChat(); const f = $("chatRename"); f.focus(); f.select(); };
+    const rn = () => { const name = cleanJournalName($("chatRename").value); if (name && name !== journalOwnName(j)) setJournalName(j, name); CHAT.renaming = false; CHAT.menu = false; renderChat(); };
+    if ($("chatRenameOk")) { $("chatRenameOk").onclick = rn; $("chatRename").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); rn(); } else if (ev.key === "Escape") { CHAT.renaming = false; renderChat(); } }; }
   }
   const f = $("chatForm");
   if (f) {
@@ -11523,13 +11546,22 @@ $("jRaw").addEventListener("click", ev => {
   } catch (err) { $("jMsg").textContent = err.message; }
   renderRawV4(jEditing);
 });
+$("jJoins").addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.id === "memberName") { ev.preventDefault(); const b = $("jJoins").querySelector("[data-mrename]"); b && b.click(); } });
 $("jJoins").addEventListener("click", async ev => {
   const a = ev.target.closest("[data-admit]"), f = ev.target.closest("[data-refuse]");
   if (a) { a.disabled = true; try { await admitV4(jEditing, a.dataset.admit); $("jMsg").textContent = "Admitted. The member's device opens the journal at its next synchronisation."; } catch (err) { $("jMsg").textContent = "Admitting failed: " + err.message; } renderJoinsV4(jEditing); showMembers(jEditing); }
   else if (f) { refuseV4(jEditing, f.dataset.refuse); renderJoinsV4(jEditing); }
   const chb = ev.target.closest("[data-change]");
   if (chb) { jJoinsOpen.set(jEditing, jJoinsOpen.get(jEditing) === chb.dataset.change ? null : chb.dataset.change); renderJoinsV4(jEditing); return; }
-  const pb = ev.target.closest("[data-perm]");
+  const rb = ev.target.closest("[data-mrename]");
+  if (rb) {
+    const f = $("memberName");
+    try { await changeMemberV4(jEditing, f.dataset.member, f.dataset.curperm, f.value); jJoinsOpen.delete(jEditing); $("jMsg").textContent = "Renamed."; }
+    catch (err) { $("jMsg").textContent = "Renaming failed: " + err.message; }
+    renderJoinsV4(jEditing); showMembers(jEditing);
+    return;
+  }
+  const pb = ev.target.closest("button[data-perm]");
   if (pb) {
     if (pb.getAttribute("aria-checked") === "true") return;
     try { await changeMemberV4(jEditing, pb.dataset.member, pb.dataset.perm); jJoinsOpen.delete(jEditing); $("jMsg").textContent = "Changed: " + PERMISSION_NAME[pb.dataset.perm].toLowerCase() + "."; }
@@ -12626,12 +12658,12 @@ async function renderJoinsV4(j) {
     if (!ms.length) continue;
     mrows.push(`<label class="permgrp">${PERMISSION_NAME[p]}</label>`);
     for (const m of ms) {
-      const change = m.sign ? `<button type="button" class="sec" data-change="${m.id}">Change</button>` : "";
+      const change = `<button type="button" class="sec" data-change="${m.id}">Change</button>`;
       const remove = canRemove(m.id) ? `<button type="button" class="danger" data-remove="${m.id}" data-label="Remove">Remove</button>` : "";
       mrows.push(`<div class="joinreq"><span>${esc(m.name)}${r.deputy === m.id ? " <small>deputy</small>" : ""}</span><span class="btnrow">${change}${remove}</span></div>`);
-      if (open4 === m.id) mrows.push(`<div class="tog permpick" role="radiogroup" aria-label="Permission of ${esc(m.name)}">${["ally-edit", "ally-contribute", "guest"].map(v => `<button type="button" role="radio" data-perm="${v}" data-member="${m.id}" aria-checked="${v === p}" class="${v === p ? "" : "off"}"><span class="ck" aria-hidden="true">✓</span>${PERMISSION_NAME[v]}</button>`).join("")}</div>`);
+      if (open4 === m.id) mrows.push(`<div class="permpick">${m.sign ? `<div class="tog" role="radiogroup" aria-label="Permission of ${esc(m.name)}">${["ally-edit", "ally-contribute", "guest"].map(v => `<button type="button" role="radio" data-perm="${v}" data-member="${m.id}" aria-checked="${v === p}" class="${v === p ? "" : "off"}"><span class="ck" aria-hidden="true">✓</span>${PERMISSION_NAME[v]}</button>`).join("")}</div>` : ""}<div class="permname"><input id="memberName" aria-label="Name of ${esc(m.name)} in the journal" maxlength="40" autocomplete="off" value="${esc(m.name)}" data-member="${m.id}" data-curperm="${p}"><button type="button" class="sec" data-mrename="${m.id}">Rename</button></div></div>`);
     }
-    if (p === "guest" && ms.some(m => !m.sign)) mrows.push(`<p class="hint">Whoever has no Change here was admitted before it existed and writes after joining anew with a code that allows writing.</p>`);
+    if (p === "guest" && ms.some(m => !m.sign)) mrows.push(`<p class="hint">Whoever was admitted to read only before this version can be renamed here, and writes after joining anew with a code that allows writing.</p>`);
   }
   box.innerHTML = (rows.length ? `<label>Requests to join</label>${rows.join("")}<p class="hint">Compare the key with the person, by phone or in person, before you admit; whoever has a code can ask.</p>` : "")
     + (members.length ? `<label>Members</label>${mrows.join("")}<p class="hint">A change of permission takes effect at everybody's next synchronisation. Removing moves the journal to a new place with a new key; the others follow. What the removed member has read stays with it.</p>` : "");
@@ -12645,13 +12677,14 @@ const PERMISSION_NAME = { "ally-edit": "Can write, invite and remove people", "a
 // same keys and name, and between reading and writing new Key: lines with the other token. A guest
 // admitted without a signing key in its Member: line cannot be raised. The deputy must be able to
 // edit.
-async function changeMemberV4(j, id, perm) {
+async function changeMemberV4(j, id, perm, newName) {
   const r = v4Read.get(j), m = r && r.members.get(id);
   if (!m || !ownsV4(j) || r.removed.has(id)) throw new Error("the member is not there any more");
-  if (!m.sign) throw new Error("whoever was admitted to read only without a signing key joins anew with a code that allows writing");
+  if (!m.sign && perm !== "guest") throw new Error("whoever was admitted to read only without a signing key joins anew with a code that allows writing");
   if (r.deputy === id && perm !== "ally-edit") throw new Error("name another deputy first");
-  const name = m.name.replace(/"/g, "");
-  const line = perm === "guest" ? `Member: guest ${id} x25519:${b64u(m.box)} "${name}" ed25519:${b64u(m.sign)}` : `Member: ally ${id} ${perm === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(m.sign)} x25519:${b64u(m.box)} "${name}"`;
+  const name = (newName === undefined ? m.name : cleanJournalName(newName)).replace(/"/g, "");
+  if (!name) throw new Error("the name is empty");
+  const line = perm === "guest" ? `Member: guest ${id} x25519:${b64u(m.box)} "${name}"` + (m.sign ? ` ed25519:${b64u(m.sign)}` : "") : `Member: ally ${id} ${perm === "ally-edit" ? "edit" : "contribute"} ed25519:${b64u(m.sign)} x25519:${b64u(m.box)} "${name}"`;
   // A new revision of the member's Member: line, so that each member keeps one entry.
   const cur = [...r.entries.values()].find(x => (mm => mm && (mm[2] || mm[5]) === id)(/^Member:/.test(x.entry.text) && MEMBER_RE.exec(x.entry.text)));
   // Between reading and writing the token in the member's Key: lines changes with it.
