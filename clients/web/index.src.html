@@ -11080,21 +11080,52 @@ function accountPhrase() {
   const t = accountMovedTo();
   return t && withJ(t, () => S.phrase) ? withJ(t, () => S.phrase) : withJ("", () => S.phrase);
 }
-// The lines of the account as the journal of version 4 holds them: inner id -> { outer id,
-// inner revision, text }; opened sealed lines are kept by outer revision.
+// The lines of the account as the journal of version 4 holds them: inner id -> { outers: the
+// ids of the sealed lines that carry it, inner revision, text }. A line longer than one sealed
+// line takes several, each
+//   Part: <inner id> <inner revision> <i>/<n> <piece>
+// and counts once all its pieces are there. Opened sealed lines are kept by outer revision.
+const SEALED_PART = 2000;
+const PART_RE = /^Part: (\S+) (\S+) (\d+)\/(\d+) ([\s\S]*)$/;
 const sealedOpen = new Map();
-async function sealedAccountLines(t) {
-  const r = v4Read.get(t), k = withJ(t, () => S.keys), out = new Map();
-  if (!r || !r.owner || !k || !k.box) return out;
+async function openedSealed(r, boxPriv) {
+  const out = [];
   for (const [id, x] of r.entries) {
     const m = !x.removed && x.signer === r.owner.id && SEALED_RE.exec(x.entry.text);
     if (!m) continue;
     const key = id + "/" + x.entry.rev;
-    if (!sealedOpen.has(key)) sealedOpen.set(key, await openLine(unb64(k.box), m[1]));
-    const inner = sealedOpen.get(key), e = inner && parse(inner);
-    if (e && e.id) out.set(e.id, { outer: id, rev: e.rev, text: inner });
+    if (!sealedOpen.has(key)) sealedOpen.set(key, await openLine(boxPriv, m[1]));
+    if (sealedOpen.get(key)) out.push({ outer: id, inner: sealedOpen.get(key) });
   }
+  return assembleSealed(out);
+}
+function assembleSealed(opened) {
+  const out = new Map(), parts = new Map();
+  for (const o of opened) {
+    const p = PART_RE.exec(o.inner);
+    if (p) {
+      const k = p[1] + " " + p[2];
+      if (!parts.has(k)) parts.set(k, { n: Number(p[4]), got: new Map(), outers: [] });
+      const g = parts.get(k);
+      g.got.set(Number(p[3]), p[5]); g.outers.push(o.outer);
+      continue;
+    }
+    const e = parse(o.inner);
+    if (e && e.id && (!out.has(e.id) || out.get(e.id).rev < e.rev)) out.set(e.id, { outers: [o.outer], rev: e.rev, text: o.inner });
+  }
+  for (const [, g] of parts) {
+    if (g.got.size !== g.n) continue;
+    const text = [...Array(g.n).keys()].map(i => g.got.get(i + 1)).join(""), e = parse(text);
+    if (e && e.id && (!out.has(e.id) || out.get(e.id).rev < e.rev)) out.set(e.id, { outers: g.outers, rev: e.rev, text });
+  }
+  // Pieces of a revision that is no longer the line's newest are left over: they go too.
+  out.leftover = [...parts.entries()].filter(([k]) => { const [id, rev] = k.split(" "); return !(out.has(id) && out.get(id).rev === rev); }).flatMap(([, g]) => g.outers);
   return out;
+}
+async function sealedAccountLines(t) {
+  const r = v4Read.get(t), k = withJ(t, () => S.keys);
+  if (!r || !r.owner || !k || !k.box) return new Map();
+  return openedSealed(r, unb64(k.box));
 }
 // Copies the account into the journal it moved to; true when lines were written.
 async function mirrorAccountV4() {
@@ -11121,16 +11152,24 @@ async function mirrorAccountV4() {
   const prevAcct = have.get(acctId), wordsLine = "Account: " + withJ("", () => S.phrase) + " #type-meta #id-" + acctId + " #rev-" + (prevAcct && (parse(prevAcct.text) || {}).text === "Account: " + withJ("", () => S.phrase) ? prevAcct.rev : snow());
   want.set(acctId, wordsLine);
   const boxPub = await publicOf("X25519", unb64(kt.box)), out = [];
-  let tooLong = 0;
+  const removal = id => toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id, rev: snow() }).trim();
   for (const [id, line] of want) {
     const h = have.get(id), e = parse(line);
     if (h && h.rev === e.rev) continue;
-    const blob = await sealLine(boxPub, line, 1);
-    if (!blob) { tooLong++; continue; }
-    out.push("Sealed: " + blob + " #type-meta #id-" + (h ? h.outer : id) + " #rev-" + snow());
+    // A line that does not fit one sealed line is carried in pieces.
+    const pieces = [];
+    for (let i = 0; i < line.length; i += SEALED_PART) pieces.push(line.slice(i, i + SEALED_PART));
+    const inners = pieces.length === 1 ? [line] : pieces.map((p, i) => "Part: " + e.id + " " + e.rev + " " + (i + 1) + "/" + pieces.length + " " + p);
+    const outers = h && h.outers.length === inners.length ? h.outers : inners.map((_, i) => i === 0 && !h ? id : snow());
+    for (let i = 0; i < inners.length; i++) {
+      const blob = await sealLine(boxPub, inners[i], 1);
+      if (!blob) throw new Error("a private line could not be sealed: " + line.slice(0, 40));
+      out.push("Sealed: " + blob + " #type-meta #id-" + outers[i] + " #rev-" + snow());
+    }
+    if (h) for (const o of h.outers) if (!outers.includes(o)) out.push(removal(o));
   }
-  for (const [id, h] of have) if (!want.has(id)) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: h.outer, rev: snow() }).trim());
-  if (tooLong) log("account: " + tooLong + " private line(s) too long for a sealed line; they stay in the default journal only");
+  for (const [id, h] of have) if (!want.has(id)) for (const o of h.outers) out.push(removal(o));
+  for (const o of have.leftover || []) out.push(removal(o));
   if (!out.length) return false;
   withJ(t, () => { S.outbox = S.outbox.concat(out); });
   log("account: " + out.length + " line(s) copied to " + jl(t));
@@ -11141,11 +11180,10 @@ async function mirrorAccountV4() {
 async function accountWordsFromV4(phrase, base) {
   const f = await findOwnV4(phrase, base).catch(() => null);
   if (!f) return "";
-  const boxPriv = unb64(f.keys.box);
+  const lines = await openedSealed(f.r, unb64(f.keys.box));
   let best = null;
-  for (const x of f.r.entries.values()) {
-    const m = !x.removed && x.signer === f.r.owner.id && SEALED_RE.exec(x.entry.text);
-    const inner = m && await openLine(boxPriv, m[1]), e = inner && parse(inner), w = e && ACCOUNT_RE.exec(e.text);
+  for (const v of lines.values()) {
+    const e = parse(v.text), w = e && ACCOUNT_RE.exec(e.text);
     if (w && (!best || e.rev > best.rev)) best = { rev: e.rev, words: w[1] };
   }
   return best ? best.words : "";
