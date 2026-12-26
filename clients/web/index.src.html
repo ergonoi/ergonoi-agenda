@@ -1208,7 +1208,7 @@
       <h3 id="logLabel">Log</h3>
       <label class="check"><input type="checkbox" id="cfgLog"><span><span class="lt">Diagnostic log</span><span class="ld">written in this browser to trace faults. It records syncs, errors and changes to the journal list, never entries or phrases.</span></span></label>
       <div class="hint hidden" id="logMsg" style="color:var(--scarlet)"></div>
-      <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
+      <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><button type="button" class="sec" id="btnCompactNow">Compact now</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
         <p><strong id="aboutName">@@BRAND_NAME@@</strong> · version @@VERSION@@</p>
@@ -2144,6 +2144,9 @@ async function decryptFileV4(text) {
   for (const [id, x] of r.entries) { last.set(id, x.entry.rev); if (!x.removed) plain.push(x.line); }
   for (const L of r.lines) if (L.kind === "journal" && L.valid && !(L.entry && L.entry.id)) plain.push(L.line);
   v4Last.set(j, last);
+  { const per = new Map(); for (const L of r.lines) if (L.entry && L.entry.id) per.set(L.entry.id, (per.get(L.entry.id) || 0) + 1);
+    const reasons = {}; for (const L of r.invalid) reasons[L.reason] = (reasons[L.reason] || 0) + 1;
+    v4Stat.set(j, { lines: stored.filter(l => l.trim()).length, entries: r.entries.size, invalid: r.invalid.length, reasons, datedBack: (r.datedBack || []).length, foreign: r.foreign.length, raw: r.raw.length, most: Math.max(0, ...per.values()), many: [...per.values()].filter(n => n > 5).length }); }
   if (r.invalid.length) log(jl(j) + ": " + r.invalid.length + " line(s) not valid: " + [...new Set(r.invalid.map(L => L.reason))].join(", "));
   return { plain, broken: [...r.foreign, ...r.invalid, ...r.raw].map(L => L.stored), v4: r };
 }
@@ -4597,24 +4600,31 @@ function wrongTombstones(j) {
   });
 }
 // Restorations written before 0.9.95 into a journal that is no longer judged and not sent:
-// an open revision in the working copy of an entry whose current revision on the server is a
-// tombstone. They are dropped, so that they cannot reach the server later.
+// an open revision, in the working copy or the outbox, of an entry whose current revision on the
+// server is a tombstone. They are dropped, so that they cannot reach the server later.
+function unjudgedJournal(j) { return (j === "" && defaultMoved()) || (withJ(j, () => S.keys || {}).v === 4); }
+function restorationTest() {
+  const cur = currentOf(parseLines(S.snap)), inSnap = new Set(S.snap.split("\n").map(l => l.trim()).filter(Boolean));
+  const is = l => { const x = parse(l), t = x && x.id && cur.get(x.id); return !!t && has(t, "moved") && has(t, "done") && !has(x, "done") && !inSnap.has(l.trim()) && x.rev > t.rev; };
+  return { cur, is };
+}
 function dropUnsentRestorations() {
-  const moved = defaultMoved();
   for (const j of journals()) withJ(j, () => {
-    if (!(j === "" && moved) && (S.keys || {}).v !== 4) return;
-    const cur = currentOf(parseLines(S.snap)), inSnap = new Set(S.snap.split("\n").map(l => l.trim()).filter(Boolean));
+    if (!unjudgedJournal(j)) return;
+    const { cur, is } = restorationTest();
     const raw = new Map(S.snap.split("\n").map(l => [l, parse(l)]).filter(([, x]) => x && x.id && cur.get(x.id) && cur.get(x.id).rev === x.rev).map(([l, x]) => [x.id, l]));
     let n = 0;
-    const back = new Set(), kept = [];
-    for (const l of S.wc.split("\n")) {
-      const x = parse(l), t = x && x.id && cur.get(x.id);
-      if (!t || !has(t, "moved") || !has(t, "done") || has(x, "done") || inSnap.has(l.trim()) || x.rev <= t.rev) { kept.push(l); continue; }
+    const back = new Set(), kept = [], wcLines = S.wc.split("\n");
+    for (const l of wcLines) {
+      if (!is(l)) { kept.push(l); continue; }
       n++;
       // The tombstone takes its place again, as it stands on the server.
-      if (!back.has(x.id) && raw.has(x.id) && !S.wc.split("\n").includes(raw.get(x.id))) { back.add(x.id); kept.push(raw.get(x.id)); }
+      const x = parse(l);
+      if (!back.has(x.id) && raw.has(x.id) && !wcLines.includes(raw.get(x.id))) { back.add(x.id); kept.push(raw.get(x.id)); }
     }
     if (n) { S.wc = kept.join("\n"); log(jl(j) + ": " + n + " unsent restoration(s) of moved entries dropped"); }
+    const out = S.outbox, left = out.filter(l => !is(l));
+    if (left.length < out.length) { S.outbox = left; log(jl(j) + ": " + (out.length - left.length) + " restoration(s) of moved entries dropped from the outbox"); }
   });
 }
 // Each tombstone is judged once: a restoration that does not hold (the tombstone is still the
@@ -8068,6 +8078,24 @@ $("cfgLog").onchange = () => {
   else { log("log stopped"); LS.setItem("agenda.logOn", "0"); }
   renderLogRow();
 };
+// Temporary check after the move of the default journal: size and pending restorations per
+// journal, and how the views name their facets. Names of facets and views only, no entries.
+const v4Stat = new Map();
+function repairCheck() {
+  const out = ["repair check: default moved to " + (defaultMoved() ? jl(defaultMoved()) : "none")];
+  for (const j of journals()) withJ(j, () => {
+    const { is } = restorationTest();
+    out.push("  " + jl(j) + ": " + Math.round(new Blob([S.snap]).size / 1024) + " KB read, " + S.outbox.length + " pending (" + S.outbox.filter(is).length + " restorations), "
+      + S.wc.split("\n").filter(is).length + " restorations in the working copy" + (unjudgedJournal(j) ? ", not judged" : "") + (canReplace(S.keys || {}) ? ", may compact" : ""));
+    const st = v4Stat.get(j);
+    if (st) out.push("    stored " + st.lines + " lines for " + st.entries + " entries; most revisions of one entry " + st.most + ", entries with more than 5: " + st.many
+      + "; not valid " + st.invalid + (st.invalid ? " (" + Object.entries(st.reasons).map(([k, n]) => k + " " + n).join(", ") + ")" : "") + "; dated back " + st.datedBack + "; foreign " + st.foreign + "; unreadable " + st.raw);
+  });
+  const keys = [...facetJournals().entries()].flatMap(([f, js]) => [...js].map(j => f + "@" + j));
+  out.push("  facets: " + keys.map(k => k.replace(/@(.{4}).*$/, "@$1")).join(" "));
+  for (const v of viewLines()) out.push("  view " + v.name + ": " + v.on.map(k => k.replace(/@(.{4}).*$/, "@$1") + (keys.includes(k) ? "" : " (no such facet)")).join(" "));
+  return out;
+}
 function diagnosticLog() {
   // The state of every journal this browser holds, shown and hidden: version and level,
   // whether it has been read, how many lines, what waits to be sent. No names, no content.
@@ -8076,8 +8104,23 @@ function diagnosticLog() {
     return jl(j) + ": " + ("v" + k.v + " " + k.level) + (j ? " " + journalRole(j) : " default") + (S.etag ? ", read" : ", never read") + ", " + S.snap.split("\n").filter(Boolean).length + " lines, " + S.outbox.length + " pending" + (S.gone ? ", gone" : "") + (S.missing.length ? ", " + S.missing.length + " missing" : "");
   });
   const hidden = upgradedJournals().map(m => jl(m.id) + " → " + (m.upgraded ? jl(m.upgraded) : "default") + (m.handover ? " (takeover)" : ""));
-  return [brandName() + " diagnostic log", appInfo(), "journals:", ...journals().map(j => "  " + state(j)), "list entries: " + JSON.parse(LS.getItem("agenda.journals") || "[]").length + " stored, " + extraJournals().length + " distinct", "hidden: " + (hidden.join(", ") || "none"), "key lines: " + [...keyLines().entries()].map(([id, k]) => id.slice(0, 4) + " " + k.role + " " + codeKind(k.phrase)).join(", "), ""].concat(logLines()).join("\n") + "\n";
+  return [brandName() + " diagnostic log", appInfo(), "journals:", ...journals().map(j => "  " + state(j)), "list entries: " + JSON.parse(LS.getItem("agenda.journals") || "[]").length + " stored, " + extraJournals().length + " distinct", "hidden: " + (hidden.join(", ") || "none"), "key lines: " + [...keyLines().entries()].map(([id, k]) => id.slice(0, 4) + " " + k.role + " " + codeKind(k.phrase)).join(", "), ...repairCheck(), ""].concat(logLines()).join("\n") + "\n";
 }
+// Temporary: compacts every journal this person may compact, at once, and logs each outcome.
+$("btnCompactNow").onclick = async () => {
+  const b = $("btnCompactNow");
+  b.disabled = true; b.textContent = "Compacting…";
+  const done = [];
+  for (const j of journals()) {
+    if (!withJ(j, () => canReplace(S.keys || {}))) continue;
+    const ok = await withJAsync(j, () => maybeCompact(true)).catch(err => { log(jl(j) + ": compaction failed: " + err.message); return false; });
+    log(jl(j) + ": compact now: " + (ok ? "compacted" : "not compacted"));
+    if (ok) done.push(jl(j));
+  }
+  b.textContent = done.length ? "Compacted: " + done.join(", ") : "Nothing compacted (see log)";
+  setTimeout(() => { b.disabled = false; b.textContent = "Compact now"; }, 4000);
+  scheduleSync();
+};
 $("btnLogCopy").onclick = async () => {
   const b = $("btnLogCopy");
   try { await navigator.clipboard.writeText(diagnosticLog()); b.textContent = "Copied"; }

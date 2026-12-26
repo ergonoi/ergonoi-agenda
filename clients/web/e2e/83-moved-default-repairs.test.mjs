@@ -48,6 +48,20 @@ export default async function ({ svc, b }) {
   // The view names the facet home of the default journal, now in the journal of version 4.
   const sw = await A.evaluate(() => { const v = viewByName("Home"); return { on: v.on, n: viewSwKeys(v).length }; });
   check(sw.n === 1 && sw.on[0] === "home@" + t, "the view shows the facet of the journal of version 4 " + JSON.stringify(sw));
+  // A restoration waiting in the outbox is dropped too.
+  const ob = await A.evaluate(id => withJ("", () => {
+    const prev = parseLines(S.snap).filter(x => x.id === id && !has(x, "moved")).pop();
+    S.outbox = S.outbox.concat([toLine({ ...prev, rev: snow() })]);
+    const before = S.outbox.length; dropUnsentRestorations(); return [before, S.outbox.length];
+  }), id);
+  check(ob[0] === ob[1] + 1, "a restoration in the outbox is dropped " + JSON.stringify(ob));
+  // The temporary check lists size, restorations and the facets of the views; Compact now runs.
+  const diag = await A.evaluate(() => diagnosticLog());
+  check(/repair check: default moved to /.test(diag) && /view Home: home@/.test(diag) && !/no such facet/.test(diag.split("repair check")[1].split("\n\n")[0]), "the check names journals and the facets of the views");
+  await A.evaluate(() => { document.getElementById("btnCompactNow").click(); });
+  await A.waitForFunction(() => /^Compacted|^Nothing/.test(document.getElementById("btnCompactNow").textContent), { timeout: 20000 });
+  const cn = await A.evaluate(() => document.getElementById("btnCompactNow").textContent);
+  check(/^Compacted: /.test(cn), cn + ": Compact now compacts the journals this person may compact");
   check(!A.errors.length, "no page errors " + A.errors.join(" | "));
   await A.close();
 }
