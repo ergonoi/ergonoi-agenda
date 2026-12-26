@@ -20,18 +20,19 @@ export default async function ({ svc, b }) {
   await newAccount(A, svc.url); await settled(A);
   const first = await A.evaluate(() => S.phrase);
 
-  // Someone new; the first time, the person here gives a name.
-  await A.evaluate(() => document.getElementById("btnLogout").click());
-  check(await A.evaluate(() => !!document.getElementById("personFirstName")), "the first log out asks for the name of the person here");
-  A.evaluate(() => { $("personFirstName").value = "Markus"; document.getElementById("personFirst").requestSubmit(); }).catch(() => {});
+  // Someone new; the list names each person after its account, nobody is asked for a name.
+  await A.evaluate(() => { setJournalName("", "Markus"); });
+  A.evaluate(() => document.getElementById("btnLogout").click()).catch(() => {});
   await A.waitForFunction(() => document.getElementById("dlgPerson")?.open, { timeout: 20000 });
-  await A.evaluate(() => { const g = id => document.getElementById(id); g("personAdd").click(); g("personName").value = "Lena"; g("personGo").click(); });
+  check(await A.evaluate(() => /Markus/.test(document.getElementById("personList").textContent)), "the first log out names the person after its account");
+  await A.evaluate(() => document.getElementById("personAdd").click());
   await A.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 20000 });
   const lena = await A.evaluate(() => newPhrase("en"));
-  A.evaluate(async ph => { await finishSetup(ph, { mode: "server", server: location.origin }, "Journal", await deriveKeysV(ph)); }, lena).catch(() => {});
+  A.evaluate(async ph => { await finishSetup(ph, { mode: "server", server: location.origin }, "Lena", await deriveKeysV(ph)); }, lena).catch(() => {});
   check(!(await setPin(A, "333333")), "a new person must choose a PIN too");
   await A.waitForFunction(() => typeof S !== "undefined" && S.keys && S.etag, { timeout: 20000 }); await settled(A);
   check(await A.evaluate(p => S.phrase === p, lena), "Lena has her own account");
+  await A.evaluate(() => sync()); await settled(A);
 
   // Back to the first person: her own PIN opens her journals.
   A.evaluate(() => logOut()).catch(() => {});
