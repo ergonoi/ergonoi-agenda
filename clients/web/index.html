@@ -1211,7 +1211,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.94</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.95</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1246,7 +1246,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.94</span>
+    <span class="ver">v0.9.95</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -4947,6 +4947,7 @@ async function sync() {
   const errors = [];
   let defaultFailed = false, netFailed = false, reachedAny = false;
   closeIdenticalDefinitions(); // architecture 3.4: one definition per value and journal
+  if (S.cfg.mode !== "local") dropUnsentRestorations();
   try {
     for (const j of journals()) {
       try { await withJAsync(j, async () => { await syncOne(); await mirrorFlush(); if (FILL_TEXT.has(j)) { const t = FILL_TEXT.get(j); FILL_TEXT.delete(j); await serverBackend.fillSecondary(t).catch(err => log(jl(j) + ": secondary location not filled: " + err.message)); } }); followOwnerLocation(j); reachedNow(j, true); reachedAny = true; }
@@ -5353,18 +5354,22 @@ function addNotice(msg, cause) {
 }
 // Drops the notices of every journal that are older than NOTICE_TTL; one without a time
 // (given before 0.9.47) gets one now.
+// Until 0.9.95 the restoration of tombstones gave its notice anew at each sync; the newest is kept.
+const RESTORE_NOTICE_RE = /entries that an earlier version had closed by mistake are back/;
 function expireNotices() {
   let changed = false;
   for (const j of journals()) withJ(j, () => {
     const now = Date.now(), keep = [];
     let mod = false;
-    for (const m of S.notices) {
+    let restoreSeen = false;
+    for (const m of S.notices.slice().reverse()) {
+      if (RESTORE_NOTICE_RE.test(m)) { if (restoreSeen) { mod = true; continue; } restoreSeen = true; }
       const at = NOTICE_AT.exec(m);
       if (!at) { keep.push(m + "\u0002" + now); mod = true; }
       else if (now - Number(at[1]) < NOTICE_TTL) keep.push(m);
       else mod = true;
     }
-    if (mod) { S.notices = keep; changed = true; }
+    if (mod) { S.notices = keep.reverse(); changed = true; }
   });
   return changed;
 }
@@ -6474,10 +6479,14 @@ function healMoves() {
 // for a move): an entry is "moved" to a journal that is not shown, or to its own journal,
 // or to a shown journal that holds no line of it at all. Its last revision before the
 // tombstone comes back, under a new revision. Returns the lines to restore in journal j.
+// Not judged: a journal of version 4 (it began after 0.6.4; tombstones in it were taken over as
+// they were) and the moved default journal (its entries live on in the journal of version 4).
+// An entry moved to the default journal counts as there when the journal of version 4 holds it.
 function wrongTombstones(j) {
-  const shown = journals();
+  const shown = journals(), moved = defaultMoved();
+  if (j === "" && moved) return [];
   return withJ(j, () => {
-    if (!S.etag || S.gone || !canWrite(S.keys || {})) return [];
+    if (!S.etag || S.gone || !canWrite(S.keys || {}) || (S.keys || {}).v === 4) return [];
     const all = parseLines(S.snap), cur = currentOf(all), out = [];
     for (const e of cur.values()) {
       if (!has(e, "moved") || !has(e, "done")) continue;
@@ -6485,7 +6494,8 @@ function wrongTombstones(j) {
       const target = shown.find(x => x === to || (x === "" && to === "default"));
       // A shown journal not read yet gives no judgement.
       if (target !== undefined && target !== j && !withJ(target, () => S.etag)) continue;
-      const lost = to === j || target === undefined || !withJ(target, () => parseLines(S.snap).some(x => x.id === e.id));
+      const holds = t => withJ(t, () => parseLines(S.snap).some(x => x.id === e.id));
+      const lost = to === j || target === undefined || !(holds(target) || (target === "" && moved && holds(moved)));
       if (!lost) continue;
       let prev = null;
       for (const x of all) if (x.id === e.id && !has(x, "moved") && (!prev || x.rev > prev.rev)) prev = x;
@@ -6494,10 +6504,43 @@ function wrongTombstones(j) {
     return out;
   });
 }
+// Restorations written before 0.9.95 into a journal that is no longer judged and not sent:
+// an open revision in the working copy of an entry whose current revision on the server is a
+// tombstone. They are dropped, so that they cannot reach the server later.
+function dropUnsentRestorations() {
+  const moved = defaultMoved();
+  for (const j of journals()) withJ(j, () => {
+    if (!(j === "" && moved) && (S.keys || {}).v !== 4) return;
+    const cur = currentOf(parseLines(S.snap)), inSnap = new Set(S.snap.split("\n").map(l => l.trim()).filter(Boolean));
+    const raw = new Map(S.snap.split("\n").map(l => [l, parse(l)]).filter(([, x]) => x && x.id && cur.get(x.id) && cur.get(x.id).rev === x.rev).map(([l, x]) => [x.id, l]));
+    let n = 0;
+    const back = new Set(), kept = [];
+    for (const l of S.wc.split("\n")) {
+      const x = parse(l), t = x && x.id && cur.get(x.id);
+      if (!t || !has(t, "moved") || !has(t, "done") || has(x, "done") || inSnap.has(l.trim()) || x.rev <= t.rev) { kept.push(l); continue; }
+      n++;
+      // The tombstone takes its place again, as it stands on the server.
+      if (!back.has(x.id) && raw.has(x.id) && !S.wc.split("\n").includes(raw.get(x.id))) { back.add(x.id); kept.push(raw.get(x.id)); }
+    }
+    if (n) { S.wc = kept.join("\n"); log(jl(j) + ": " + n + " unsent restoration(s) of moved entries dropped"); }
+  });
+}
+// Each tombstone is judged once: a restoration that does not hold (the tombstone is still the
+// current revision at the next sync) is not written again, so that no sync repeats it.
+const RESTORED_KEEP = 2000;
+function restoredTombs() { try { return new Set(JSON.parse(LS.getItem(K("restoredTombs")) || "[]")); } catch { return new Set(); } }
 function restoreWrongTombstones() {
   let n = 0;
   for (const j of journals()) {
-    const back = wrongTombstones(j);
+    const found = wrongTombstones(j);
+    if (!found.length) continue;
+    const back = withJ(j, () => {
+      const done = restoredTombs(), cur = currentOf(parseLines(S.snap)), out = [];
+      for (const e of found) { const t = cur.get(e.id), k = e.id + "|" + (t ? t.rev : ""); if (!done.has(k)) { done.add(k); out.push(e); } }
+      if (found.length > out.length) log(jl(j) + ": " + (found.length - out.length) + " restoration(s) that did not hold not written again");
+      try { LS.setItem(K("restoredTombs"), JSON.stringify([...done].slice(-RESTORED_KEEP))); } catch {}
+      return out;
+    });
     if (!back.length) continue;
     withJ(j, () => {
       const ids = new Set(back.map(e => e.id));
@@ -6507,7 +6550,7 @@ function restoreWrongTombstones() {
     n += back.length;
     log(jl(j) + ": " + back.length + " entr(ies) restored that were closed by mistake as moved");
   }
-  if (n) { addNotice(n + " entries that an earlier version had closed by mistake are back."); scheduleSync(); }
+  if (n) { addNotice(n + " entries that an earlier version had closed by mistake are back.", "restoredTombs"); scheduleSync(); }
   return n;
 }
 // Line references in the DOM: "<journal>|<line index>".
@@ -6850,12 +6893,14 @@ function moveView(name, d) {
   renderPanel(); render(); scheduleSync();
 }
 function viewLines() {
+  const moved = defaultMoved();
   return withJ("", () => {
     const out = [], ls = S.wc.split("\n");
     ls.forEach((l, idx) => {
       const e = parse(l); if (!e || has(e, "done")) return;
       const m = VIEW_RE.exec(e.text); if (!m) return;
-      const on = m[2].trim().split(/\s+/).filter(Boolean), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean).map(h => h.replace(/^rank:/, "focus:")); // rank: is the former form (version 2)
+      // A facet of the moved default journal ("name@") is the same facet in its journal of version 4.
+      const on = m[2].trim().split(/\s+/).filter(Boolean).map(x => moved && /@$/.test(x) ? x + moved : x), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean).map(h => h.replace(/^rank:/, "focus:")); // rank: is the former form (version 2)
       out.push({ idx, name: m[1].trim(), on, hide });
     });
     // The order the user gave (contract 23): the View order line; views it does not name follow.
@@ -9974,7 +10019,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.94, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.95, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10535,7 +10580,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.94";
+const APP_VERSION = "0.9.95";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -12084,7 +12129,7 @@ function hideMovedV3() {
 // A journal of version 4 that the owner's words open: its id, its keys and its first read;
 // null if no place of it exists. base: the server to ask (the account's, or the one given at
 // setup).
-async function findOwnV4(phrase, base) {
+async function findOwnV4(phrase, base, maxEpoch = 100000) {
   const k4 = await deriveKeysV4(phrase);
   const first = await placeOf(await placeW(k4.P, 1), k4.f), id = first.acct.slice(0, 12);
   const proto = { v: 4, level: "owner", jid: "", me: "", epoch: 0, ks: {}, enc: "", f: k4.f, d: k4.d, sign: b64(k4.signSeed), box: b64(k4.boxPriv), owner: b64(k4.signPub) };
@@ -12094,7 +12139,9 @@ async function findOwnV4(phrase, base) {
   // lowest that still exists.
   let found = null;
   const probe = async e => { const pl = await placeOf(await placeW(k4.P, e), k4.f); const r = await placeFetch({ ...pl, f: k4.f, base: base || primaryBase() }, "/journal").catch(() => null); const text = r && r.ok ? await r.text() : ""; return { e, pl, text: text.trim() ? text : "" }; };
+  // Without any place found, the search ends at maxEpoch; once one is found, it goes on to the highest.
   search: for (let e = 1; e <= 100000; e += 16) {
+    if (!found && e > maxEpoch) break;
     const batch = await Promise.all(Array.from({ length: Math.min(16, 100001 - e) }, (_, i) => probe(e + i)));
     for (const x of batch) { if (x.text) found = x; else if (found) break search; }
   }
@@ -13127,8 +13174,11 @@ async function mirrorAccountV4() {
 // words; "" if they do not.
 // null if the words open no journal of version 4; else its name and the former words of the
 // account it holds ("" if none).
+// Asked at setup, for words of which nothing is known yet: the search ends at epoch 256 when it
+// finds no place, so that words that open nothing do not wait for every epoch.
+const SETUP_EPOCHS = 256;
 async function accountFromV4(phrase, base) {
-  const f = await findOwnV4(phrase, base).catch(() => null);
+  const f = await findOwnV4(phrase, base, SETUP_EPOCHS).catch(() => null);
   if (!f) return null;
   const lines = await openedSealed(f.r, unb64(f.keys.box));
   let best = null, name = "";
@@ -14120,7 +14170,9 @@ $("setupOk").onclick = async () => {
     // The owner's words of a journal of version 4 (8.3c, *The account*) come first: if the
     // journal holds the account, they open it by the former words kept there; if it holds
     // none, they start nothing, since a new account under them would only stand beside it.
-    if (!setupOther) {
+    // Words that open a journal of version 3 are not looked for in version 4: without a place
+    // the search would ask for every epoch.
+    if (!setupOther && !(peek && peek.exists)) {
       $("setupMsg").textContent = "Looking for an account in version 4";
       const v4 = await accountFromV4($("phraseInput").value.trim(), serverInput()).catch(() => null);
       if (v4 && v4.words) {
