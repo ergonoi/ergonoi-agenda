@@ -4350,7 +4350,16 @@ async function adoptJournals() {
       continue;
     }
     const dk = await keysFromCode(k.phrase, id), acct = await acctOf(dk);
-    if (acct.slice(0, 12) !== id) { log("key line for " + id.slice(0, 4) + " does not match its phrase; ignored"); continue; }
+    if (acct.slice(0, 12) !== id) {
+      // The key line of a journal of version 4 written without its role (own4): its words open
+      // that journal, not one of version 3.
+      if (codeKind(k.phrase) === "phrase") {
+        let ok = false;
+        try { ok = await adoptV4(id, k.phrase); } catch (err) { log(jl(id) + ": journal of version 4 not adopted: " + err.message); }
+        if (ok) { log("key line for " + id.slice(0, 4) + ": a journal of version 4, adopted"); changed = true; continue; }
+      }
+      log("key line for " + id.slice(0, 4) + " does not match its phrase; ignored"); continue;
+    }
     if (withJ("", () => S.keys && LS.getItem(K("acct"))) === acct) continue;
     saveExtraJournals(extraJournals().concat([{ id, role: k.role }]));
     withJ(id, () => { S.keys = dk; S.phrase = k.phrase; S.etag = ""; S.snap = ""; S.wc = ""; S.outbox = []; LS.setItem(K("acct"), acct); });
@@ -4608,7 +4617,10 @@ function wrongTombstones(j) {
       // A shown journal not read yet gives no judgement.
       if (target !== undefined && target !== j && !withJ(target, () => S.etag)) continue;
       const holds = t => withJ(t, () => parseLines(S.snap).some(x => x.id === e.id));
-      const lost = to === j || target === undefined || !(holds(target) || (target === "" && moved && holds(moved)));
+      // A journal this browser does not hold yet but the account names (a key line) is no
+      // proof of a loss: the entry may well be there.
+      const named = target === undefined && keyLines().has(to);
+      const lost = !named && (to === j || target === undefined || !(holds(target) || (target === "" && moved && holds(moved))));
       if (!lost) continue;
       let prev = null;
       for (const x of all) if (x.id === e.id && !has(x, "moved") && (!prev || x.rev > prev.rev)) prev = x;
@@ -4621,9 +4633,14 @@ function wrongTombstones(j) {
 // an open revision, in the working copy or the outbox, of an entry whose current revision on the
 // server is a tombstone. They are dropped, so that they cannot reach the server later.
 function unjudgedJournal(j) { return (j === "" && defaultMoved()) || (withJ(j, () => S.keys || {}).v === 4); }
+// A restoration repeats an earlier revision of the entry under a new revision: same text as a
+// revision before the tombstone. Other lines that happen to share the id (a sealed line of the
+// account copied with the id of its inner line) are not restorations.
 function restorationTest() {
-  const cur = currentOf(parseLines(S.snap)), inSnap = new Set(S.snap.split("\n").map(l => l.trim()).filter(Boolean));
-  const is = l => { const x = parse(l), t = x && x.id && cur.get(x.id); return !!t && has(t, "moved") && has(t, "done") && !has(x, "done") && !inSnap.has(l.trim()) && x.rev > t.rev; };
+  const all = parseLines(S.snap), cur = currentOf(all), inSnap = new Set(S.snap.split("\n").map(l => l.trim()).filter(Boolean));
+  const before = new Map();
+  for (const e of all) if (e.id && !has(e, "moved")) { if (!before.has(e.id)) before.set(e.id, new Set()); before.get(e.id).add(e.text); }
+  const is = l => { const x = parse(l), t = x && x.id && cur.get(x.id); return !!t && has(t, "moved") && has(t, "done") && !has(x, "done") && !inSnap.has(l.trim()) && x.rev > t.rev && !!before.get(x.id) && before.get(x.id).has(x.text); };
   return { cur, is };
 }
 function dropUnsentRestorations() {
@@ -5012,15 +5029,25 @@ function moveView(name, d) {
   setViewOrder(names);
   renderPanel(); render(); scheduleSync();
 }
+// Names under which views may know the moved default journal: "" (before the move) and the
+// local id the moving device gave it, as its lines Default journal moved: and Account moved: say;
+// another device holds the same journal under an id of its own.
+function movedAliases() {
+  const out = new Set([""]);
+  withJ("", () => { for (const e of currentOf(parseLines(S.snap + "\n" + S.wc)).values()) { const m = !has(e, "done") && /^(?:Default journal|Account) moved:\s*([0-9a-f]{12})/.exec(e.text); if (m) out.add(m[1]); } });
+  return out;
+}
 function viewLines() {
-  const moved = defaultMoved();
+  const moved = defaultMoved(), aliases = moved ? movedAliases() : new Set();
+  const own = x => { const i = x.lastIndexOf("@"); return i >= 0 && aliases.has(x.slice(i + 1)) ? x.slice(0, i + 1) + moved : x; };
   return withJ("", () => {
     const out = [], ls = S.wc.split("\n");
     ls.forEach((l, idx) => {
       const e = parse(l); if (!e || has(e, "done")) return;
       const m = VIEW_RE.exec(e.text); if (!m) return;
-      // A facet of the moved default journal ("name@") is the same facet in its journal of version 4.
-      const on = m[2].trim().split(/\s+/).filter(Boolean).map(x => moved && /@$/.test(x) ? x + moved : x), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean).map(h => h.replace(/^rank:/, "focus:")); // rank: is the former form (version 2)
+      // A facet of the moved default journal ("name@", or under the id another device gave it)
+      // is the same facet in its journal of version 4 here.
+      const on = m[2].trim().split(/\s+/).filter(Boolean).map(own), hide = (m[3] || "").trim().split(/\s+/).filter(Boolean).map(h => h.replace(/^rank:/, "focus:")); // rank: is the former form (version 2)
       out.push({ idx, name: m[1].trim(), on, hide });
     });
     // The order the user gave (contract 23): the View order line; views it does not name follow.
@@ -8135,7 +8162,9 @@ $("btnCompactNow").onclick = async () => {
   try {
   for (const j of journals()) {
     if (!withJ(j, () => canReplace(S.keys || {}))) continue;
+    sizeLimitHit.add(j); // changes pending here go into the outbox first and do not block it
     const ok = await withJAsync(j, () => maybeCompact(true)).catch(err => { log(jl(j) + ": compaction failed: " + err.message); return false; });
+    sizeLimitHit.delete(j);
     log(jl(j) + ": compact now: " + (ok ? "compacted" : "not compacted"));
     if (ok) done.push(jl(j));
   }

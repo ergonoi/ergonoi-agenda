@@ -55,6 +55,12 @@ export default async function ({ svc, b }) {
     const before = S.outbox.length; dropUnsentRestorations(); return [before, S.outbox.length];
   }), id);
   check(ob[0] === ob[1] + 1, "a restoration in the outbox is dropped " + JSON.stringify(ob));
+  const keep = await A.evaluate(id => withJ("", () => {
+    S.outbox = S.outbox.concat([toLine({ text: "Sealed: abc #type-meta", note: "", tags: [], id, rev: snow() })]);
+    const before = S.outbox.length; dropUnsentRestorations(); const after = S.outbox.length;
+    S.outbox = S.outbox.filter(l => !/^Sealed: abc/.test(l)); return [before, after];
+  }), id);
+  check(keep[0] === keep[1], "another line with the id of a moved entry is not taken for a restoration " + JSON.stringify(keep));
   // The temporary check lists size, restorations and the facets of the views; Compact now runs.
   const diag = await A.evaluate(() => diagnosticLog());
   check(/repair check: default moved to /.test(diag) && /view Home: home@/.test(diag) && !/no such facet/.test(diag.split("repair check")[1].split("\n\n")[0]), "the check names journals and the facets of the views");
