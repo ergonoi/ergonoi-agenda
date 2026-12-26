@@ -41,10 +41,11 @@ import (
 )
 
 var (
-	listenAddr  = flag.String("listen", "127.0.0.1:41380", "listen address")
-	dataDir     = flag.String("data", "accounts", "directory for account files")
-	membersDir  = flag.String("members-dir", "", "keep the member table of each journal also in this directory (default: memory only)")
-	backupSlots = flag.Int("backup-slots", 9, "places for daily backups, rotated as in the towers of Hanoi (9: about one year back; 0: none)")
+	listenAddr   = flag.String("listen", "127.0.0.1:41380", "listen address")
+	dataDir      = flag.String("data", "accounts", "directory for account files")
+	membersDir   = flag.String("members-dir", "", "keep the member table of each journal also in this directory (default: memory only)")
+	maxAccountMB = flag.Int("max-account-mb", 20, "size limit of one account file in MB")
+	backupSlots  = flag.Int("backup-slots", 9, "places for daily backups, rotated as in the towers of Hanoi (9: about one year back; 0: none)")
 )
 
 // Rate limits (architecture 8.4, open issue 5).
@@ -254,7 +255,7 @@ func (s *server) handleJournal(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "too many new accounts", http.StatusTooManyRequests)
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAccountBytes+1))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(maxAccountBytes)+1))
 		if err != nil {
 			http.Error(w, "body too large", http.StatusRequestEntityTooLarge)
 			return
@@ -553,6 +554,9 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	flag.Parse()
+	if *maxAccountMB > 0 {
+		maxAccountBytes = *maxAccountMB << 20
+	}
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	relay, err := newRelay(*dataDir)
 	if err != nil {

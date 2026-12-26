@@ -2845,6 +2845,7 @@ const serverBackend = {
     if (r.status >= 500) { await this.appendFallback(lines); throw new Error("append failed: " + r.status); }
     if (r.status === 410) { S.gone = true; throw new Error("the journal was deleted by its owner"); }
     if (r.status === 429) noteRetryAfter(r);
+    if (r.status === 413) sizeLimitHit.add(CUR);
     if (!r.ok) throw new Error("append failed: " + r.status);
     // The secondary location gets the same lines, except those it already got
     // while the primary failed.
@@ -3041,9 +3042,11 @@ async function sync() {
   syncSpin(true);
   const errors = [];
   let defaultFailed = false, netFailed = false, reachedAny = false;
-  closeIdenticalDefinitions(); // architecture 3.4: one definition per value and journal
-  if (S.cfg.mode !== "local") dropUnsentRestorations();
   try {
+    // Steps before the round may fail (storage full, a damaged line); the round goes on, and
+    // syncing is released in any case.
+    try { closeIdenticalDefinitions(); } catch (err) { log("closing identical definitions failed: " + err.message); } // architecture 3.4
+    try { if (S.cfg.mode !== "local") dropUnsentRestorations(); } catch (err) { log("dropping restorations failed: " + err.message); }
     for (const j of journals()) {
       try { await withJAsync(j, async () => { await syncOne(); await mirrorFlush(); if (FILL_TEXT.has(j)) { const t = FILL_TEXT.get(j); FILL_TEXT.delete(j); await serverBackend.fillSecondary(t).catch(err => log(jl(j) + ": secondary location not filled: " + err.message)); } }); followOwnerLocation(j); reachedNow(j, true); reachedAny = true; }
       catch (err) {
@@ -3093,6 +3096,13 @@ async function sync() {
     if (S.cfg.mode !== "local" && !defaultFailed) clipCheck();
     if (S.cfg.mode !== "local" && !defaultFailed) cleanOverlays();
     if (S.cfg.mode !== "local" && !errors.length) { restoreWrongTombstones(); healMoves(); }
+    for (const j of [...sizeLimitHit]) {
+      if (!journals().includes(j) || !withJ(j, () => canReplace(S.keys || {}))) { sizeLimitHit.delete(j); continue; }
+      log(jl(j) + ": the service refused more lines (size limit); compacting now");
+      await withJAsync(j, () => maybeCompact(true)).catch(err => log(jl(j) + ": compaction failed: " + err.message));
+      sizeLimitHit.delete(j); // once per refusal: the next refusal asks again
+
+    }
     if (netFailed) netRetry = Math.min(netRetry + 1, NET_RETRY.length); else netRetry = 0;
     serverState = errors.length
       ? (navigator.onLine === false ? "offline" : netFailed ? "waiting for a connection; next attempt in " + NET_RETRY[netRetry - 1] + " s" : "unreachable (" + errors.join("; ") + ")")
@@ -3396,12 +3406,19 @@ async function maybeCompact(force) {
 // once a day after the compaction time. The stored lines are kept as they are (compactV4);
 // the file is replaced only against the state just read, and the service keeps the previous
 // one (.prev).
+// A journal whose file reached the size limit of the service (413 on append): it is compacted at
+// once, also with changes pending here, since they can only be sent once there is room again.
+const sizeLimitHit = new Set();
 async function compactV4Now(force) {
   const k = S.keys;
+  const full = sizeLimitHit.has(CUR);
   // Nothing pending here: neither in the outbox nor as a change of the working copy.
-  if (!canReplace(k) || S.outbox.length || derive(false).changed) return false;
+  if (!canReplace(k) || (!full && (S.outbox.length || derive(false).changed))) return false;
+  // Changes of the working copy go into the outbox first, so that the working copy rebuilt
+  // after the compaction keeps them.
+  if (full) derive(true);
   const t0 = today(), hm = new Date().toTimeString().slice(0, 5);
-  if (!force && (S.lastCompact === t0 || hm < (S.cfg.compactAt || "04:30"))) return false;
+  if (!force && !full && (S.lastCompact === t0 || hm < (S.cfg.compactAt || "04:30"))) return false;
   const cur = await serverBackend.get("");
   if (cur.deleted || !cur.text) return false;
   const stored = cur.text.split("\n").filter(l => l.trim());
@@ -3409,7 +3426,7 @@ async function compactV4Now(force) {
   const r = await readV4(stored, { journalId: k.jid, ownerSignPub: unb64(k.owner), ownerId: k.ownerId || "", keys, boxPriv: k.box ? unb64(k.box) : null });
   // No write-back after an incomplete read (7.1): every line was looked at, and the file is
   // the one this device knows to be the journal.
-  if (r.lines.length !== stored.length || !r.owner) return false;
+  if (r.lines.length !== stored.length || !r.owner) { if (force || full) log(jl(CUR) + ": not compacted: incomplete read (" + r.lines.length + " of " + stored.length + " lines" + (r.owner ? "" : ", no owner") + ")"); return false; }
   const cutoff = addDays(t0, -(Number(S.cfg.retention) || 90)), movedCut = addDays(t0, -MOVED_KEEP_DAYS);
   const out = await compactV4(r, {
     owner: ownsV4(CUR), cutoff, movedCut, epoch: k.epoch, discardRaw: discardedRaw(CUR), trace: m => log(jl(CUR) + ": " + m),
@@ -3422,11 +3439,12 @@ async function compactV4Now(force) {
     log(jl(CUR) + ": retention: " + m);
     if (toldOnce("r" + x.id)) addNotice(m, "ret:" + x.id);
   }
-  if (!out.dropped && !out.restocked) return false;
+  if (!out.dropped && !out.restocked) { if (force || full) log(jl(CUR) + ": not compacted: nothing to drop among " + stored.length + " lines"); return false; }
   // The owner signs the compacted state (decision 25), so that a device that still keeps a
   // line cut earlier by the owner sees it covered.
   if (ownsV4(CUR)) out.stored = out.stored.concat([await stateLineFor(CUR, out.stored)]);
   if (!(await serverBackend.replace(out.stored, cur.etag))) return false; // changed meanwhile: next sync
+  sizeLimitHit.delete(CUR);
   log(jl(CUR) + ": compacted (version 4) " + stored.length + " → " + out.stored.length + " lines, " + out.dropped + " dropped" + (out.restocked ? ", stock of " + out.restocked + " removal(s) confirmed anew" : ""));
   S.etag = ""; v4Read.delete(CUR);
   await fetchJournal();
@@ -8107,16 +8125,21 @@ function diagnosticLog() {
   return [brandName() + " diagnostic log", appInfo(), "journals:", ...journals().map(j => "  " + state(j)), "list entries: " + JSON.parse(LS.getItem("agenda.journals") || "[]").length + " stored, " + extraJournals().length + " distinct", "hidden: " + (hidden.join(", ") || "none"), "key lines: " + [...keyLines().entries()].map(([id, k]) => id.slice(0, 4) + " " + k.role + " " + codeKind(k.phrase)).join(", "), ...repairCheck(), ""].concat(logLines()).join("\n") + "\n";
 }
 // Temporary: compacts every journal this person may compact, at once, and logs each outcome.
+// It waits for a running sync and holds the sync back meanwhile: both set the current journal.
 $("btnCompactNow").onclick = async () => {
   const b = $("btnCompactNow");
   b.disabled = true; b.textContent = "Compacting…";
+  while (syncing) await new Promise(r => setTimeout(r, 200));
+  syncing = true;
   const done = [];
+  try {
   for (const j of journals()) {
     if (!withJ(j, () => canReplace(S.keys || {}))) continue;
     const ok = await withJAsync(j, () => maybeCompact(true)).catch(err => { log(jl(j) + ": compaction failed: " + err.message); return false; });
     log(jl(j) + ": compact now: " + (ok ? "compacted" : "not compacted"));
     if (ok) done.push(jl(j));
   }
+  } finally { syncing = false; }
   b.textContent = done.length ? "Compacted: " + done.join(", ") : "Nothing compacted (see log)";
   setTimeout(() => { b.disabled = false; b.textContent = "Compact now"; }, 4000);
   scheduleSync();

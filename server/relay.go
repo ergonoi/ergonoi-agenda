@@ -15,10 +15,12 @@ import (
 	"time"
 )
 
+// maxAccountBytes is the size limit of one account file; set from -max-account-mb.
+var maxAccountBytes = 20 << 20
+
 // Admission rules (docs/architecture.md, 8.4). These are constants on purpose:
 // changing them requires rebuilding the binary.
 const (
-	maxAccountBytes = 5 << 20 // 5 MB per account file
 	// One encrypted item per account for moving something between one's own devices
 	// (architecture 8.15): 4 MB of content plus what encryption and its header add.
 	maxClipBytes = 4<<20 + 64<<10

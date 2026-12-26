@@ -151,6 +151,8 @@ func TestRejectInvalidBody(t *testing.T) {
 func TestSizeLimit(t *testing.T) {
 	s, h := testServer(t)
 	s.writes = newWindow(time.Minute, 1<<20)
+	defer func(was int) { maxAccountBytes = was }(maxAccountBytes)
+	maxAccountBytes = 5 << 20
 	tok := token()
 	big := strings.Repeat(line(15)+"\n", 300) // about 1.6 MB per request
 	var code int

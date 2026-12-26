@@ -62,6 +62,21 @@ export default async function ({ svc, b }) {
   await A.waitForFunction(() => /^Compacted|^Nothing/.test(document.getElementById("btnCompactNow").textContent), { timeout: 20000 });
   const cn = await A.evaluate(() => document.getElementById("btnCompactNow").textContent);
   check(/^Compacted: /.test(cn), cn + ": Compact now compacts the journals this person may compact");
+  // A journal whose file reached the size limit is compacted at once, also with changes pending.
+  await A.evaluate(() => LS.setItem("agenda.logOn", "1"));
+  const full = await A.evaluate(async t => {
+    for (let i = 0; i < 4; i++) { withJ(t, () => { S.wc = S.wc.replace(/^Cook.*$/m, "Cook dinner " + i + " #facet-home"); }); await sync(); await new Promise(r => setTimeout(r, 300)); while (syncing) await new Promise(r => setTimeout(r, 100)); }
+    const before = await withJAsync(t, async () => (await serverBackend.get("")).text.split("\n").filter(Boolean).length);
+    while (syncing) await new Promise(r => setTimeout(r, 100));
+    withJ(t, () => { S.wc += "\nWaiting line #facet-home"; derive(true); S.lastCompact = today(); });
+    sizeLimitHit.add(t);
+    await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+    const after = await withJAsync(t, async () => (await serverBackend.get("")).text.split("\n").filter(Boolean).length);
+    return { log: logLines().filter(l => /compact|size limit|Cook/.test(l)).slice(-8), before, after, flag: sizeLimitHit.has(t), waiting: withJ(t, () => parseLines(S.snap).some(e => /^Waiting line/.test(e.text))) };
+  }, t);
+  check(!full.flag && full.log.some(l => /compacting now/.test(l)) && full.log.some(l => /not compacted: nothing to drop|compacted \(version 4\)/.test(l)), "the full journal is compacted at once, with a change pending " + JSON.stringify(full));
+  await syncA(2);
+  check(await A.evaluate(t => withJ(t, () => parseLines(S.snap).some(e => /^Waiting line/.test(e.text))), t), "the change pending at the compaction arrives afterwards");
   check(!A.errors.length, "no page errors " + A.errors.join(" | "));
   await A.close();
 }
