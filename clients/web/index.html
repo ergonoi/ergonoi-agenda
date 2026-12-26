@@ -4086,6 +4086,9 @@ function revisionNoticesV4(j, r, k) {
   }
   for (const [id, x] of r.entries) {
     if (x.removed || !x.alternatives.length) continue;
+    // Bookkeeping of the app itself (what a device has seen, the account's sealed lines) is
+    // written by every device of the member; a concurrent revision there is nobody's change.
+    if (/^(Seen|Sealed|Journal state|Seq floor|Epoch stock):/.test(x.entry.text)) continue;
     for (const a of x.alternatives) {
       const A = byRev.get(a.rev);
       if (!A || A.signer !== k.me || told.has("c" + a.rev)) continue;
@@ -13024,10 +13027,7 @@ function accountMovedTo() {
 }
 // The words that sign in to this account: those of the journal of version 4 once the account
 // moved there.
-function accountPhrase() {
-  const t = accountMovedTo();
-  return t && withJ(t, () => S.phrase) ? withJ(t, () => S.phrase) : withJ("", () => S.phrase);
-}
+function accountPhrase() { return withJ("", () => S.phrase); }
 // The lines of the account as the journal of version 4 holds them: inner id -> { outers: the
 // ids of the sealed lines that carry it, inner revision, text }. A line longer than one sealed
 // line takes several, each
@@ -13084,8 +13084,8 @@ async function mirrorAccountV4() {
   // The step itself, once: the pointer and the notice about the words.
   if (accountMovedTo() !== t) {
     withJ("", () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Account moved: " + t + " #type-meta"; });
-    addNotice("From now on, sign in with the words of the journal " + journalName(t) + " (its dialog: Show words, or Settings → Show phrase). Write them down; your former words still open the account for now.", "account4");
-    log("account: moves to " + jl(t) + " (version 4); its words sign in from now on");
+    addNotice("Your account can now also be opened with the words of the journal " + journalName(t) + " (its dialog: Show words). Your words so far go on opening it as before.", "account4");
+    log("account: copied to " + jl(t) + " (version 4); its words open the account too");
     return true;
   }
   const want = new Map();
@@ -13125,17 +13125,21 @@ async function mirrorAccountV4() {
 }
 // At setup: the words of a journal of version 4 that holds an account lead to its former
 // words; "" if they do not.
-async function accountWordsFromV4(phrase, base) {
+// null if the words open no journal of version 4; else its name and the former words of the
+// account it holds ("" if none).
+async function accountFromV4(phrase, base) {
   const f = await findOwnV4(phrase, base).catch(() => null);
-  if (!f) return "";
+  if (!f) return null;
   const lines = await openedSealed(f.r, unb64(f.keys.box));
-  let best = null;
+  let best = null, name = "";
   for (const v of lines.values()) {
     const e = parse(v.text), w = e && ACCOUNT_RE.exec(e.text);
     if (w && (!best || e.rev > best.rev)) best = { rev: e.rev, words: w[1] };
   }
-  return best ? best.words : "";
+  for (const x of f.r.entries.values()) { const m = !x.removed && /^Journal name:\s*(.+)$/.exec(x.entry.text); if (m) name = m[1].replace(/\s+#.*$/, "").trim(); }
+  return { words: best ? best.words : "", name };
 }
+async function accountWordsFromV4(phrase, base) { const a = await accountFromV4(phrase, base); return a ? a.words : ""; }
 
 // ---------------------------------------------------------------------------
 // The clipboard (architecture 8.15, contract 32): one encrypted item per account to move a
@@ -14113,6 +14117,27 @@ $("setupOk").onclick = async () => {
     let peek = null;
     try { peek = await peekJournal(serverInput(), $("phraseInput").value); } catch { /* unreachable: set up as before */ }
     finally { $("setupOk").disabled = false; }
+    // The owner's words of a journal of version 4 (8.3c, *The account*) come first: if the
+    // journal holds the account, they open it by the former words kept there; if it holds
+    // none, they start nothing, since a new account under them would only stand beside it.
+    if (!setupOther) {
+      $("setupMsg").textContent = "Looking for an account in version 4";
+      const v4 = await accountFromV4($("phraseInput").value.trim(), serverInput()).catch(() => null);
+      if (v4 && v4.words) {
+        const pk = await peekJournal(serverInput(), v4.words).catch(() => null);
+        if (pk && pk.exists) {
+          setupOther = v4.words; setupOtherName = pk.name; setupOtherKeys = pk.keys;
+          showSetup("exists");
+          $("setupExistsText").textContent = "These words open " + (pk.name ? "the account “" + pk.name + "”" : "an existing account") + ". If it isn't yours, please create your own first.";
+          return;
+        }
+      }
+      if (v4) {
+        $("setupMsg").textContent = "These words open the journal " + (v4.name ? "“" + v4.name + "” " : "") + "of version 4, which holds no account" + (v4.words ? " that opens" : " yet") + ". Sign in with the words you had so far; once the journal holds the account, these words sign in.";
+        return;
+      }
+      $("setupMsg").textContent = "";
+    }
     // The account of these words was deleted (architecture 8.4b): its owner may undo that
     // within 7 days; afterwards the words start a new, empty account.
     if (peek && peek.deleted && !setupOther) {
@@ -14133,21 +14158,6 @@ $("setupOk").onclick = async () => {
       // Restored, or deleted for good: either way these words and these keys go on.
       await finishSetup($("phraseInput").value, { mode: "server", server: serverInput() }, undefined, peek.keys);
       return;
-    }
-    // The words of a journal of version 4 that holds the account: they open it by the
-    // former words kept there (8.3c, *The account*).
-    if ((!peek || !peek.exists) && !setupOther && codeKind($("phraseInput").value.trim()) === "phrase") {
-      $("setupMsg").textContent = "Looking for an account in version 4";
-      const former = await accountWordsFromV4($("phraseInput").value.trim(), serverInput()).catch(() => "");
-      if (former) peek = await peekJournal(serverInput(), former).catch(() => null);
-      if (former && peek && peek.exists) {
-        // Confirmed as every existing journal is; the account opens with its former words.
-        setupOther = former; setupOtherName = peek.name; setupOtherKeys = peek.keys;
-        showSetup("exists");
-        $("setupExistsText").textContent = "These words open " + (peek.name ? "the account “" + peek.name + "”" : "an existing account") + ". If it isn't yours, please create your own first.";
-        return;
-      }
-      $("setupMsg").textContent = "";
     }
     if (peek && peek.exists && !setupOther) { // with a shared journal waiting, these are the person's own words
       setupOther = $("phraseInput").value; setupOtherName = peek.name; setupOtherKeys = peek.keys;

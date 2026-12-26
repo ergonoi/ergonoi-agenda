@@ -15,7 +15,7 @@ export default async function ({ svc, b }) {
   await syncA(5);
   const s1 = await A.evaluate(async t => {
     const have = await sealedAccountLines(t), texts = [...have.values()].map(v => (parse(v.text) || { text: "" }).text);
-    return { moved: accountMovedTo(), n: have.size, texts, words: accountPhrase() === withJ(t, () => S.phrase), member: [...v4Read.get(t).entries.values()].filter(x => /^Sealed:/.test(x.entry.text)).length };
+    return { moved: accountMovedTo(), n: have.size, texts, words: accountPhrase() === withJ("", () => S.phrase), member: [...v4Read.get(t).entries.values()].filter(x => /^Sealed:/.test(x.entry.text)).length };
   }, t);
   check(s1.moved === t, "the account marks the step " + s1.moved);
   check(s1.texts.some(x => x.startsWith("Account: ")) && s1.texts.some(x => x.startsWith("Journal key: " + shop)), "the former words and the key lines are in the journal of version 4, sealed " + JSON.stringify(s1.texts.map(x => x.slice(0, 30))));
@@ -23,8 +23,20 @@ export default async function ({ svc, b }) {
   check(longLen > 2600, "a private line longer than one sealed line is in the account (" + longLen + " characters)");
   check(await A.evaluate(async t => [...(await sealedAccountLines(t)).values()].some(v => /^View: Long/.test(v.text) && v.outers.length > 1 && (parse(v.text).text.length > 2600)), t), "it is in the journal of version 4 whole, in pieces");
   check(await A.evaluate(async t => { const have = await sealedAccountLines(t); return withJ("", () => [...currentOf(parseLines(S.snap)).values()].filter(e => !has(e, "done") && (PRIVATE_RE.test(e.text) || /^View:/.test(e.text))).every(e => have.has(e.id) && have.get(e.id).rev === e.rev)); }, t), "every private line of the account is in the journal of version 4");
-  check(s1.words, "Settings show the words of the journal of version 4 as the account's words");
+  check(s1.words, "Settings go on showing the account's own words; nothing of version 3 is retired");
   check(!s1.texts.some(x => x.includes(oldWords)) || s1.texts.some(x => x === "Account: " + oldWords), "the former words appear only in the Account line");
+
+  // The words of a journal of version 4 that holds no account start nothing.
+  const shop4 = (await A.evaluate(x => moveToV4(x, "Markus"), shop)); await settled(A);
+  const shopWords = await A.evaluate(x => withJ(x, () => S.phrase), shop4.id);
+  const C = await device(b, { phone: true });
+  await C.goto(svc.url);
+  await C.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 10000 });
+  await C.evaluate(u => { document.getElementById("setupServer").value = u; }, svc.url.replace(/\/$/, ""));
+  await C.click("#btnExistingAccount"); await C.type("#phraseInput", shopWords); await C.click("#setupOk");
+  await C.waitForFunction(() => /holds no account/.test(document.getElementById("setupMsg").textContent), { timeout: 20000 });
+  check(await C.evaluate(() => document.getElementById("dlgSetup").open && !localStorage.getItem("agenda.cfg")), "the words of a journal of version 4 without an account start no account: " + await C.evaluate(() => document.getElementById("setupMsg").textContent));
+  await C.close();
 
   // A device set up with the new words opens the account.
   const newWords = await A.evaluate(t => withJ(t, () => S.phrase), t);
@@ -34,7 +46,7 @@ export default async function ({ svc, b }) {
   const sb = await B.evaluate(([shop, t]) => ({ phrase: withJ("", () => S.phrase), has: extraJournals().some(x => x.id === shop), t: defaultMoved(), shown: accountPhrase() }), [shop, t]);
   check(sb.phrase === oldWords && sb.has, "the new words open the account, with its journals " + JSON.stringify({ has: sb.has }));
   check(await B.evaluate(() => withJ("", () => parseLines(S.snap).some(e => /^View: Long/.test(e.text)))), "the long line is in the account on the other device");
-  check(sb.t === t && sb.shown === newWords, "the other device holds the journal of version 4 and shows its words " + JSON.stringify({ t: sb.t }));
+  check(sb.t === t && sb.shown === oldWords, "the other device holds the journal of version 4; the account keeps its words " + JSON.stringify({ t: sb.t }));
 
   // A change of a private line follows.
   await A.evaluate(shop => { setJournalAlias(shop, "Laden"); }, shop);
