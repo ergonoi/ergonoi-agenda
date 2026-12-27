@@ -474,6 +474,11 @@
   dialog.person .er svg:not(.chev) { color:var(--muted); }
   dialog.person #personAdd { border-bottom:.5px solid var(--line); }
   dialog.person .er span.pstick { display:block; width:4px; height:26px; flex:none; }
+  dialog.person .phead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+  dialog.person .phead strong { margin:0; }
+  dialog.person .er .ptxt { display:flex; flex-direction:column; flex:1; min-width:0; }
+  dialog.person .er .ptxt small { color:var(--muted); font-size:13px; font-weight:400; }
+  dialog.person .prow { cursor:default; }
   dialog.person .er:focus:not(:focus-visible) { outline:none; }
   #viewMenu .person { display:flex; align-items:center; gap:10px; font-weight:600; }
   #viewMenu .person .pstick { display:inline-block; width:4px; height:18px; }
@@ -1225,7 +1230,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.101</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.102</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1260,7 +1265,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.101</span>
+    <span class="ver">v0.9.102</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -1275,7 +1280,7 @@
 
 <dialog id="dlgPerson" class="person">
   <form method="dialog">
-    <strong>Who is using this browser?</strong>
+    <div class="phead"><strong>Who is using this browser?</strong><button type="button" class="ghost" id="personEdit">Edit</button></div>
     <div id="personList"></div>
     <button type="button" class="er" id="personAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span><b>Someone new</b><small>Your own journals on this browser, kept apart from the others</small></span></button>
     <p class="hint">Each person keeps their journals apart and opens them with their own PIN.</p>
@@ -10175,7 +10180,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.101, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.102, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10736,7 +10741,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.101";
+const APP_VERSION = "0.9.102";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13348,8 +13353,8 @@ async function mirrorAccountV4() {
 // Asked at setup, for words of which nothing is known yet: the search ends at epoch 256 when it
 // finds no place, so that words that open nothing do not wait for every epoch.
 const SETUP_EPOCHS = 256;
-async function accountFromV4(phrase, base) {
-  const f = await findOwnV4(phrase, base, SETUP_EPOCHS).catch(() => null);
+async function accountFromV4(phrase, base, maxEpoch = SETUP_EPOCHS) {
+  const f = await findOwnV4(phrase, base, maxEpoch).catch(() => null);
   if (!f) return null;
   const lines = await openedSealed(f.r, unb64(f.keys.box));
   let best = null, name = "";
@@ -14098,8 +14103,12 @@ async function peekJournal(server, phrase) {
     const text = await r.text();
     if (!text.trim()) continue;
     const { plain } = await decryptFileWith(await importEncKey(keys.enc), text);
-    const nl = plain.map(parse).filter(e => e && /^Journal name:/.test(e.text)).pop();
-    return { exists: true, keys, name: nl ? nl.text.replace(/^Journal name:\s*/, "") : "" };
+    const es = plain.map(parse).filter(Boolean), nl = es.filter(e => /^Journal name:/.test(e.text)).pop();
+    // Entries: current open lines that are neither functional lines, definitions nor examples.
+    // The examples of a new journal count as none.
+    const cur = [...currentOf(es).values()].filter(e => !has(e, "done"));
+    const entries = cur.filter(e => !has(e, "type-meta") && !EX_RE.test(e.text) && !DEF_RE.test(e.text) && !/^(View:|Account moved:|Default journal moved:)/.test(e.text)).length;
+    return { exists: true, keys, name: nl ? nl.text.replace(/^Journal name:\s*/, "") : "", entries };
   }
   return { exists: false };
 }
@@ -14360,6 +14369,22 @@ $("setupOk").onclick = async () => {
         return;
       }
       $("setupMsg").textContent = "";
+    }
+    // Words that open a journal of version 3 holding no entries, and also a journal of version 4
+    // that holds an account: the account counts. An empty journal of version 3 under the owner's
+    // words of a journal of version 4 is left over from a setup that took them for words of
+    // version 3. Only the first epochs are asked, so that words of version 3 do not wait.
+    if (!setupOther && peek && peek.exists && !peek.entries) {
+      $("setupMsg").textContent = "Looking for an account in version 4";
+      const v4 = await accountFromV4($("phraseInput").value.trim(), serverInput(), 16).catch(() => null);
+      const pk = v4 && v4.words ? await peekJournal(serverInput(), v4.words).catch(() => null) : null;
+      $("setupMsg").textContent = "";
+      if (pk && pk.exists && pk.entries) {
+        setupOther = v4.words; setupOtherName = pk.name; setupOtherKeys = pk.keys;
+        showSetup("exists");
+        $("setupExistsText").textContent = "These words open " + (pk.name ? "the account “" + pk.name + "”" : "an existing account") + ". If it isn't yours, please create your own first.";
+        return;
+      }
     }
     // The account of these words was deleted (architecture 8.4b): its owner may undo that
     // within 7 days; afterwards the words start a new, empty account.
@@ -15018,16 +15043,18 @@ const Persons = {
   // The first person of the browser enters the list once a second one comes.
   ensureFirst(name) {
     const l = this.list();
-    if (!l.some(x => x.id === "")) { l.unshift({ id: "", name: String(name || "").trim().slice(0, 30) || "Person 1", color: PERSON_COLORS[0] }); this.save(l); }
+    if (!l.some(x => x.id === "")) { l.unshift({ id: "", name: String(name || "").trim().slice(0, 30) || "Person 1", color: PERSON_COLORS[0], opened: new Date().toISOString() }); this.save(l); }
     return l;
   },
   add(name) {
     const l = this.list(), id = "p" + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => "0123456789abcdefghijklmnopqrstuvwxyz"[b % 36]).join("");
     const used = new Set(l.map(x => x.color));
-    l.push({ id, name: String(name).trim().slice(0, 30) || "Person " + (l.length + 1), color: PERSON_COLORS.find(c => !used.has(c)) || PERSON_COLORS[l.length % PERSON_COLORS.length] });
+    l.push({ id, name: String(name).trim().slice(0, 30) || "Person " + (l.length + 1), color: PERSON_COLORS.find(c => !used.has(c)) || PERSON_COLORS[l.length % PERSON_COLORS.length], opened: new Date().toISOString() });
     this.save(l); return id;
   },
   remove(id) { this.save(this.list().filter(x => x.id !== id)); },
+  // When the person was last opened (its PIN entered or its journals resumed), shown in the list.
+  touch(id) { const l = this.list(), x = l.find(p => p.id === id); if (x) { x.opened = new Date().toISOString(); this.save(l); } },
   setName(id, name) { const l = this.list(), x = l.find(p => p.id === id); if (x && name) { x.name = String(name).trim().slice(0, 30); this.save(l); } },
 };
 // localStorage of the current person.
@@ -15042,6 +15069,23 @@ const multiPerson = () => Persons.list().length > 1;
 // The accounts whose backups a person keeps in this browser, outside the PIN encryption, so
 // that Forgot PIN can drop them without the PIN; the backups themselves name the account too.
 function bkAcctsOf(pfx) { try { return JSON.parse(localStorage.getItem(pfx + "agenda.bkAccts") || "[]"); } catch { return []; } }
+// Removes a person from this browser without its PIN (Forgot PIN, Remove in the list of
+// persons): what it keeps here under its prefix, its PIN key of this session and the backups
+// of accounts no other person of the browser holds. The server is not touched.
+function removePerson(id, leaveList) {
+  const pfx = id ? id + "/" : "";
+  const others = new Set(Persons.list().filter(x => x.id !== id).flatMap(x => bkAcctsOf(x.id ? x.id + "/" : "")));
+  const bk = bkAcctsOf(pfx).filter(a => !others.has(a));
+  for (const k of Object.keys(localStorage)) {
+    if (pfx ? !k.startsWith(pfx) : PERSON_RE.test(k)) continue;
+    const r = pfx ? k.slice(pfx.length) : k;
+    if (PS_GLOBAL.has(r) || r === "agenda.persons") continue;
+    if (r.startsWith("agenda.") || r.startsWith("agv:")) localStorage.removeItem(k);
+  }
+  try { sessionStorage.removeItem("agenda.vk" + (pfx ? ":" + pfx : "")); } catch {}
+  if (leaveList) Persons.remove(id);
+  return dropBackupsOf(bk);
+}
 function dropBackupsOf(accts) {
   if (!accts.length || typeof indexedDB === "undefined") return Promise.resolve();
   return new Promise(res => {
@@ -15063,9 +15107,47 @@ function personChooser() {
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const lock = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></svg>';
   const chev = '<svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>';
-  list.innerHTML = Persons.list().map(x => `<button type="button" class="er" data-person="${esc(x.id)}"><span class="pstick" style="background:${esc(x.color)}"></span><span><b>${esc(x.name)}</b></span>${lock}${chev}</button>`).join("");
+  // Last opened: today with the time, else the date, in the browser's own form (the date format
+  // setting of the person is not readable before its PIN).
+  const when = iso => {
+    const t = new Date(iso); if (!iso || isNaN(t)) return "";
+    const time = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return t.toDateString() === new Date().toDateString() ? "today " + time : t.toLocaleDateString([], { day: "2-digit", month: "2-digit", year: "2-digit" });
+  };
+  // Edit (contract 28): each row offers Remove, which takes the person and what it keeps in this
+  // browser away after a second tap; Done ends it.
+  let editing = false, armed = null; // the id waiting for its second tap ("" is the first person)
+  const draw = () => {
+    const l = Persons.list();
+    list.innerHTML = l.map(x => {
+      const sub = when(x.opened) ? `<small>Last opened ${esc(when(x.opened))}</small>` : "";
+      const row = `<span class="pstick" style="background:${esc(x.color)}"></span><span class="ptxt"><b>${esc(x.name)}</b>${sub}</span>`;
+      return editing
+        ? `<div class="er prow">${row}<button type="button" class="ghost" data-premove="${esc(x.id)}">${armed === x.id ? "Tap again to remove" : "Remove"}</button></div>`
+        : `<button type="button" class="er" data-person="${esc(x.id)}">${row}${lock}${chev}</button>`;
+    }).join("");
+    document.getElementById("personEdit").textContent = editing ? "Done" : "Edit";
+    document.getElementById("personAdd").classList.toggle("hidden", editing);
+  };
   return new Promise(resolve => {
-    list.onclick = ev => { const b = ev.target.closest("[data-person]"); if (b) { d.close(); resolve(b.dataset.person); } };
+    document.getElementById("personEdit").onclick = () => { editing = !editing; armed = null; draw(); };
+    list.onclick = ev => {
+      const r = ev.target.closest("[data-premove]");
+      if (r) {
+        const id = r.dataset.premove;
+        if (armed !== id) { armed = id; draw(); return; }
+        armed = null;
+        removePerson(id, true).then(() => {
+          const left = Persons.list();
+          // The last one left opens without a choice; nobody left starts the setup.
+          if (left.length <= 1) { d.close(); resolve(left.length ? left[0].id : ""); return; }
+          draw();
+        });
+        return;
+      }
+      const b = ev.target.closest("[data-person]"); if (b) { d.close(); resolve(b.dataset.person); }
+    };
+    draw();
     // Someone new sets up as on the first visit; the list names the person after its account
     // once it has one.
     document.getElementById("personAdd").onclick = () => { const id = Persons.add(""); d.close(); resolve(id); };
@@ -15272,11 +15354,9 @@ function pinDialog(mode) {
       if (f.classList.contains("hidden")) { f.classList.remove("hidden"); return; }
       // Only what this person keeps, its backups included; with several persons the person
       // leaves the list, the first one of the browser as well.
-      const bk = bkAcctsOf(PFX), others = new Set(Persons.list().filter(x => x.id !== Persons.id()).flatMap(x => bkAcctsOf(x.id ? x.id + "/" : "")));
-      for (const k of PS.keys()) if (k.startsWith("agenda.") || k.startsWith(VAULT)) PS.removeItem(k);
-      if (multiPerson()) Persons.remove(Persons.id());
+      const done = removePerson(Persons.id(), multiPerson());
       try { sessionStorage.removeItem("agenda.person"); } catch {}
-      dropBackupsOf(bk.filter(a => !others.has(a))).then(() => location.reload());
+      done.then(() => location.reload());
     };
     $p("pinForgotWarn").classList.add("hidden");
     d.oncancel = e => { if (mode === "unlock" || mode === "choose") e.preventDefault(); else done(null); };
@@ -15331,6 +15411,7 @@ addEventListener("pagehide", () => Vault.flush());
   const c = Vault.cfg();
   Vault.mode = c ? c.mode : "";
   if (Vault.mode === "on" && !(await Vault.resume())) await pinDialog("unlock");
+  Persons.touch(Persons.id());
   // Whoever has journals here and no PIN yet chooses one now (the PIN is required, 8.13);
   // only the click dummy runs without.
   if (Vault.mode !== "on" && !(c && c.demo) && PS.keys().some(k => /^agenda\.(keys|phrase|cfg)/.test(k))) await pinDialog("choose");

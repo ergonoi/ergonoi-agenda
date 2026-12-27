@@ -48,6 +48,27 @@ export default async function ({ svc, b }) {
   check(await B.evaluate(() => withJ("", () => parseLines(S.snap).some(e => /^View: Long/.test(e.text)))), "the long line is in the account on the other device");
   check(sb.t === t && sb.shown === oldWords, "the other device holds the journal of version 4; the account keeps its words " + JSON.stringify({ t: sb.t }));
 
+  // An empty journal of version 3 left under the new words (a setup that took them for words of
+  // version 3): at setup the account those words open counts.
+  const D = await device(b, { phone: true });
+  await D.goto(svc.url);
+  await D.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 10000 });
+  D.evaluate(async ([w, u]) => { await finishSetup(w, { mode: "server", server: u }, "Markus", await deriveKeysV(w, KEY_V3)); }, [newWords, svc.url.replace(/\/$/, "")]).catch(() => {});
+  await D.waitForFunction(() => typeof S !== "undefined" && S.keys && S.etag, { timeout: 20000 }).catch(() => {});
+  await D.evaluate(() => sync()).catch(() => {}); await sleep(1000);
+  const dk = await D.evaluate(async ([w, u]) => { const p = await peekJournal(u, w); return p && { exists: p.exists, entries: p.entries }; }, [newWords, svc.url.replace(/\/$/, "")]).catch(e => String(e));
+  check(dk && dk.exists && dk.entries === 0, "an empty journal of version 3 stands under the new words " + JSON.stringify(dk));
+  await D.close();
+  const E = await device(b, { phone: true });
+  await E.goto(svc.url);
+  await E.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 10000 });
+  await E.evaluate(u => { document.getElementById("setupServer").value = u; }, svc.url.replace(/\/$/, ""));
+  await E.click("#btnExistingAccount"); await E.type("#phraseInput", newWords); await E.click("#setupOk");
+  await E.waitForFunction(() => !document.getElementById("setupExists").classList.contains("hidden") || /Looking/.test(document.getElementById("setupMsg").textContent) === false && localStorage.getItem("agenda.cfg"), { timeout: 30000 });
+  const se = await E.evaluate(w => ({ exists: !document.getElementById("setupExists").classList.contains("hidden"), text: document.getElementById("setupExistsText").textContent, cfg: !!localStorage.getItem("agenda.cfg"), former: setupOther === w }), oldWords);
+  check(se.exists && se.former && !se.cfg, "the words open the account, not the empty journal of version 3 under them " + JSON.stringify(se));
+  await E.close();
+
   // A change of a private line follows.
   await A.evaluate(shop => { setJournalAlias(shop, "Laden"); }, shop);
   await syncA(4);
