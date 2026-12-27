@@ -58,6 +58,11 @@
   body { margin:0; font:17px/1.45 "IBM Plex Sans", system-ui, -apple-system, sans-serif; font-weight:400; color:var(--fg); background:var(--bg); -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; }
   /* No double-tap zoom on controls (iOS zooms on quick repeated taps); pinch zoom stays. */
   html { touch-action:manipulation; }
+  /* No rubber band of the page (iOS): the header and the bar at the bottom stay where they are
+     when the list is pulled down; pulling there syncs instead (contract 21). */
+  html, body { overscroll-behavior-y:none; }
+  #pullSync { height:0; overflow:hidden; display:flex; align-items:flex-end; justify-content:center; font:500 13px "Inter", var(--font, sans-serif); color:var(--muted); }
+  #pullSync span { padding-bottom:10px; }
   button { touch-action:manipulation; font:inherit; color:var(--fg); background:transparent; border:.5px solid var(--line); border-radius:6px; min-height:var(--bm); padding:0 14px; font-size:15px; cursor:pointer; }
   header { position:sticky; top:0; z-index:5; background:var(--aqua); border-bottom:.5px solid #1A1A1A; }
   /* Header on Pearl Aqua with dark text; in dark mode the plain surface with a stick of
@@ -1104,6 +1109,7 @@
       <button type="button" id="btnMic" class="hidden" title="Dictate"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
       <button>Add</button>
     </form>
+    <div id="pullSync" aria-hidden="true"><span></span></div>
     <div id="fline" class="hidden"></div>
     <div id="sline" class="hidden"></div>
     <div id="agenda"></div>
@@ -7537,6 +7543,32 @@ $("tabMonth").onclick = () => setView("month");
 $("tabText").onclick = () => setView(view === "text" ? lastTab : "text");
 $("tabChat").onclick = () => setView("chat");
 $("btnSync").onclick = () => sync();
+// Pull to sync (contract 21): on a touch screen, pulling the list down from its top shows
+// "Pull to sync", from 70 px "Release to sync"; letting go there syncs. The page itself does
+// not move (no rubber band), so the header and the bar at the bottom stay in place.
+{
+  const PULL = 70;
+  let y0 = null, dy = 0;
+  const box = $("pullSync"), label = box.firstElementChild;
+  const show = h => { box.style.height = h + "px"; label.textContent = h >= PULL ? "Release to sync" : h > 12 ? "Pull to sync" : ""; };
+  $("viewAgenda").addEventListener("touchstart", ev => {
+    y0 = window.scrollY <= 0 && ev.touches.length === 1 && !uiBusy ? ev.touches[0].clientY : null; dy = 0;
+  }, { passive: true });
+  $("viewAgenda").addEventListener("touchmove", ev => {
+    if (y0 === null) return;
+    dy = ev.touches[0].clientY - y0;
+    if (dy <= 0 || window.scrollY > 0) { show(0); return; }
+    show(Math.min(PULL + 20, Math.round(dy * .5)));
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    const go = Math.round(dy * .5) >= PULL;
+    y0 = null; dy = 0; show(0);
+    if (go) { log("pulled to sync"); sync(); }
+  };
+  $("viewAgenda").addEventListener("touchend", end, { passive: true });
+  $("viewAgenda").addEventListener("touchcancel", () => { y0 = null; dy = 0; show(0); }, { passive: true });
+}
 $("hdot").onclick = () => sync();
 $("setBack").onclick = () => { setView("agenda"); openPanel(true); };
 $("btnMenu").onclick = () => openPanel(true);
