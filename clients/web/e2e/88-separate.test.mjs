@@ -33,8 +33,12 @@ export default async function ({ svc, b }) {
   check(outers === 1, "a line sealed twice is left once (" + outers + ")");
 
   // Separate.
-  const n = await A.evaluate(async () => { try { return await separateAccount(); } catch (err) { return "error: " + err.message; } });
+  // As by 0.9.104 to 0.9.106: separated without closing the links in the file of version 3;
+  // the device of version 4 closes them once at its next sync.
+  const n = await A.evaluate(async () => { const was = window.detachLines; window.detachLines = () => []; try { return await separateAccount(); } catch (err) { return "error: " + err.message; } finally { window.detachLines = was; withJ("", () => LS.removeItem(K("detached"))); } });
+  await A.evaluate(() => { LS.setItem("agenda.logOn", "1"); });
   await syncA(3);
+  check(await A.evaluate(() => logLines().some(l => /line\(s\) that linked the file of version 3 to .* closed there/.test(l))), "the links in the file of version 3 are closed once from the device of version 4");
   const sa = await A.evaluate(([t, shop]) => ({ sep: accountV4() === t, keys: keyLines().has(shop), list: [...document.querySelectorAll("#journalList [data-jopen]")].map(x => x.dataset.jopen) }), [t, shop]);
   check(typeof n === "number" && n >= 1, "separated; entries written back to the file of version 3: " + n);
   check(sa.sep && sa.keys, "the account is read from the journal of version 4, its key lines included " + JSON.stringify(sa));
@@ -42,22 +46,23 @@ export default async function ({ svc, b }) {
   check(v3.exists && v3.entries >= 1, "the file of version 3 holds the entries again " + JSON.stringify(v3));
 
   // A change of the account goes to the journal of version 4 only.
-  await A.evaluate(() => { LS.setItem("agenda.logOn", "1"); LS.setItem("agenda.log", "[]"); });
+  await A.evaluate(() => { LS.setItem("agenda.log", "[]"); });
   await A.evaluate(shop => setJournalAlias(shop, "Laden"), shop); await syncA(4);
   const posts = await A.evaluate(() => logLines().filter(l => /default journal: (POST|PUT)/.test(l)).length);
   const before3 = 0, after3 = posts;
   const sealed = await A.evaluate(async t => [...(await sealedAccountLines(t)).values()].some(v => /Laden/.test(v.text)), t);
   check(sealed && after3 === before3, "a changed account line is in the journal of version 4, the file of version 3 stays as it was (" + posts + " writes to it)");
 
-  // The words of version 3 sign in to the journal of version 4.
+  // The words of version 3 open the file of version 3 as an account of its own, as before the
+  // move: its entries back, no link to the journal of version 4, nothing written for it.
   const B = await device(b, { phone: true });
   await joinAccount(B, svc.url, oldWords);
   await B.evaluate(() => { LS.setItem("agenda.logOn", "1"); });
   for (let i = 0; i < 6; i++) { await B.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(B); }
-  const sb = await B.evaluate(([t, shop]) => ({ sep: accountV4() === t, moved: defaultMoved() === t, shop: extraJournals().some(x => x.id === shop), alias: journalName(shop) }), [t, shop]);
+  const sb = await B.evaluate(([t, shop]) => ({ sep: accountV4(), moved: defaultMoved(), v4: extraJournals().some(x => x.id === t), shop: extraJournals().some(x => x.id === shop), alias: journalName(shop), entry: parseLines(withJ("", () => S.wc)).some(e => /Plane the boards/.test(e.text) && !has(e, "done") && !has(e, "moved")), pointer: parseLines(withJ("", () => S.wc)).some(e => /^Account in version 4:/.test(e.text)) }), [t, shop]);
   const bw = await B.evaluate(() => logLines().filter(l => /line\(s\) (written|copied) to/.test(l)).length);
-  check(bw <= 1, "the device that followed does not keep writing the account (" + bw + ")");
-  check(sb.sep && sb.moved && sb.shop && sb.alias === "Laden", "the words of version 3 sign in to the journal of version 4 " + JSON.stringify(sb));
+  check(!sb.sep && !sb.moved && !sb.v4 && sb.shop && sb.entry && sb.pointer && bw === 0, "the words of version 3 open the account of version 3 as it was, with the words of version 4 noted in it " + JSON.stringify(sb) + " writes " + bw);
+  check(sb.alias === "Shop", "a change made in version 4 after the separation stays there (" + sb.alias + ")");
 
   // Deleting the file of version 3; the words of version 4 still open the account.
   await A.evaluate(() => { setView("settings"); settingsTab("account"); prepSettings(); });

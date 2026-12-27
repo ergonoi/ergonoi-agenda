@@ -1242,7 +1242,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.106</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.107</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1277,7 +1277,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.106</span>
+    <span class="ver">v0.9.107</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10213,8 +10213,8 @@ function renderV3Section() {
   $("btnSeparate").classList.toggle("hidden", !!sep);
   $("btnDeleteV3").classList.toggle("hidden", !sep || !!gone);
   $("v3Hint").textContent = sep
-    ? (gone ? "Your account lives in the journal of version 4; its file of version 3 is deleted." : "Your account lives in the journal of version 4; the file of version 3 is no longer written, and its words sign in here.")
-    : "Makes the journal of version 4 the account's own file; the file of version 3 keeps everything and its words sign in to the new one.";
+    ? (gone ? "Your account lives in the journal of version 4; its file of version 3 is deleted." : "Your account lives in the journal of version 4; the file of version 3 is an account of its own, opened with its words.")
+    : "Makes the journal of version 4 an account of its own; the file of version 3 gets its entries back and stays one too.";
 }
 twoTap($("btnSeparate"), "Separate the accounts", () => "Tap again to separate the accounts", async () => {
   const b = $("btnSeparate"); b.disabled = true; $("v3Msg").textContent = "Separating…";
@@ -10261,7 +10261,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.106, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.107, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10822,7 +10822,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.106";
+const APP_VERSION = "0.9.107";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13492,6 +13492,20 @@ async function syncSeparated() {
     if (await adoptV4(t, setupAdopt4.words)) { await withJAsync(t, fetchJournal); setupAdopt4 = null; }
   }
   if (!S.etag) S.etag = "separated";
+  // A separation by 0.9.104 to 0.9.106 left the file of version 3 linked to the journal of
+  // version 4; this device closes those links there once, as the separation does now.
+  if (!LS.getItem(K("detached"))) {
+    try {
+      const text = await backend().raw();
+      if (text && text.trim()) {
+        const { plain } = await decryptFile(text), close = detachLines(t, plain.join("\n"));
+        const enc = [];
+        for (const l of close) { const c = await encryptLine(l); if (c) enc.push(c); }
+        if (enc.length) { await backend().append(enc); log("account: " + enc.length + " line(s) that linked the file of version 3 to " + jl(t) + " closed there"); }
+      }
+      LS.setItem(K("detached"), "1");
+    } catch (err) { log("account: the links of the file of version 3 were not closed yet: " + err.message); }
+  }
   const { raw } = derive(true);
   if (raw.length) { S.quarantine = S.quarantine.concat(raw); S.wc = S.wc.split("\n").filter(l => !raw.includes(l.trim())).join("\n"); }
   const pend = sepPending();
@@ -13513,22 +13527,36 @@ async function syncSeparated() {
   sepPendingSave(pend);
   rebuildWorkingCopy();
 }
-// A file of version 3 that holds the pointer: the account is separated (another device did
-// it); this device follows. Returns true when it did.
+// A file of version 3 that holds the pointer: the account was separated. The words of version 3
+// keep their account of version 3 as it was: a device reading the file closes what still links
+// it to the journal of version 4 (a separation by 0.9.104 to 0.9.106 left that open) and stops
+// treating its default journal as moved. Returns false; the sync goes on as for any account.
 async function followSeparated() {
   let p = null;
   for (const e of currentOf(parseLines(S.snap)).values()) { const m = !has(e, "done") && ACCOUNT4_RE.exec(e.text); if (m) p = { id: m[1], words: m[2] }; }
   if (!p) return false;
-  if (!extraJournals().some(x => x.id === p.id) && !(await adoptV4(p.id, p.words))) { log("account: the journal of version 4 " + p.id.slice(0, 4) + " named in the file of version 3 does not open"); return false; }
-  await withJAsync(p.id, fetchJournal).catch(() => {});
-  if (defaultMoved() !== p.id) setDefaultMoved(p.id);
-  S.outbox = [];
-  LS.setItem(K("account4"), p.id);
-  sepPendingSave(new Set());
-  log("account: separated on another device; its primary file is " + jl(p.id));
-  addNotice("Your account continues in the journal " + journalName(p.id) + " of version 4. The file of version 3 stays until you delete it.", "separated");
-  resyncWanted = true;
-  return true;
+  // Nothing is written here: the separation closed the links. The device drops the journal of
+  // version 4 once its key line is closed and treats its default journal as not moved.
+  const closedKey = [...currentOf(parseLines(S.snap)).values()].some(e => { const k = KEY_RE.exec(e.text); return k && k[1] === p.id && has(e, "done"); });
+  if (closedKey && extraJournals().some(x => x.id === p.id)) { forgetJournal(p.id); log("account: separated from " + jl(p.id) + "; that journal is no longer one of this account"); resyncWanted = true; }
+  if (withJ("", () => LS.getItem(K("moved4"))) === p.id) { setDefaultMoved(""); resyncWanted = true; }
+  return false;
+}
+// The lines that make the file of version 3 an account of its own again (CUR is ""): the move
+// of the default journal and of the account closed, the key line of the journal of version 4
+// closed (its entries are back in the file), views that name facets of that journal name them
+// in the default journal. Its owner words stay in the pointer line.
+function detachLines(t, text = S.snap + "\n" + S.wc) {
+  const out = [], d = today();
+  for (const e of currentOf(parseLines(text)).values()) {
+    if (!e.id || has(e, "done") || has(e, "removed")) continue;
+    const k = KEY_RE.exec(e.text);
+    if ((k && k[1] === t) || new RegExp("^(Default journal|Account) moved:\\s*" + t.slice(0, 12)).test(e.text))
+      out.push(toLine({ ...e, tags: e.tags.concat([{ dim: "done", val: d }]), rev: snow() }).trim());
+    else if (/^View:/.test(e.text) && e.text.includes("@" + t))
+      out.push(toLine({ ...e, text: e.text.split("@" + t).join("@"), rev: snow() }).trim());
+  }
+  return out;
 }
 // The owner separates the account (Settings, Account, Version 3).
 async function separateAccount() {
@@ -13554,6 +13582,8 @@ async function separateAccount() {
     if (x.removed || !e || !e.id || isMeta(e) || SEALED_RE.test(e.text) || PART_RE.test(e.text)) continue;
     back.push(toLine({ ...e, tags: e.tags.filter(g => !["base", "seq", "moved"].includes(g.dim)), id, rev: snow() }).trim());
   }
+  const entries = back.length;
+  back.push(...withJ("", () => detachLines(t)));
   back.push("Account in version 4: " + t + " " + withJ(t, () => S.phrase) + " #type-meta #id-" + snow() + " #rev-" + snow());
   let sent = 0;
   await withJAsync("", async () => {
@@ -13563,11 +13593,11 @@ async function separateAccount() {
       if (enc.length) { await backend().append(enc); sent += enc.length; }
     }
   });
-  withJ("", () => { LS.setItem(K("account4"), t); S.outbox = []; });
+  withJ("", () => { LS.setItem(K("account4"), t); LS.setItem(K("detached"), "1"); S.outbox = []; });
   sepPendingSave(new Set());
-  log("account: separated; " + jl(t) + " is its primary file, " + (sent - 1) + " entries written back to the file of version 3");
+  log("account: separated; " + jl(t) + " is its primary file, " + entries + " entries written back to the file of version 3");
   await sync();
-  return sent - 1;
+  return entries;
 }
 // At setup: the words of a journal of version 4 that holds an account lead to its former
 // words; "" if they do not.
