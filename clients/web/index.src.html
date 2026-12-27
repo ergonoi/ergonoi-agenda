@@ -12758,6 +12758,14 @@ $("setupOk").onclick = async () => {
       const v4 = await accountFromV4($("phraseInput").value.trim(), serverInput(), 16).catch(() => null);
       const pk = v4 && v4.words ? await peekJournal(serverInput(), v4.words).catch(() => null) : null;
       $("setupMsg").textContent = "";
+      // A separated account opens from the journal of version 4, as above.
+      if (v4 && v4.words && v4.separated) {
+        setupOther = v4.words; setupOtherName = v4.name; setupOtherKeys = await deriveKeysV(v4.words, KEY_V3);
+        setupSeparated = { id: v4.id, words: $("phraseInput").value.trim() };
+        showSetup("exists");
+        $("setupExistsText").textContent = "These words open " + (v4.name ? "the account “" + v4.name + "”" : "an existing account") + ". If it isn't yours, please create your own first.";
+        return;
+      }
       if (pk && pk.exists && pk.entries) {
         setupOther = v4.words; setupOtherName = pk.name; setupOtherKeys = pk.keys;
         showSetup("exists");

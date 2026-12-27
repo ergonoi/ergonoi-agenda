@@ -88,6 +88,23 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 6; i++) { await C.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(C); }
   const sc = await C.evaluate(([t, shop]) => ({ sep: accountV4() === t, shop: extraJournals().some(x => x.id === shop), entry: parseLines(withJ(t, () => S.snap)).some(e => /Plane the boards/.test(e.text)) }), [t, shop]);
   check(sc.sep && sc.shop && sc.entry, "the words of version 4 open the account after the file of version 3 is deleted " + JSON.stringify(sc));
+  await C.close();
+  // An empty journal of version 3 left under the words of version 4 (a setup that took them for
+  // words of version 3): the words still open the separated account.
+  const D = await device(b, { phone: true });
+  await D.goto(svc.url);
+  await D.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 10000 });
+  D.evaluate(async ([w, u]) => { await finishSetup(w, { mode: "server", server: u }, "Markus", await deriveKeysV(w, KEY_V3)); }, [newWords, svc.url.replace(/\/$/, "")]).catch(() => {});
+  await D.waitForFunction(() => typeof S !== "undefined" && S.keys && S.etag, { timeout: 20000 }).catch(() => {});
+  await D.evaluate(() => sync()).catch(() => {}); await sleep(1000);
+  const dk = await D.evaluate(async ([w, u]) => { const p = await peekJournal(u, w); return p && { exists: p.exists, entries: p.entries }; }, [newWords, svc.url.replace(/\/$/, "")]).catch(e => String(e));
+  await D.close();
+  const F = await device(b, { phone: true });
+  await joinAccount(F, svc.url, newWords);
+  for (let i = 0; i < 6; i++) { await F.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(F); }
+  const sf = await F.evaluate(([t, shop]) => ({ sep: accountV4() === t, shop: extraJournals().some(x => x.id === shop), entry: parseLines(withJ(t, () => S.snap)).some(e => /Plane the boards/.test(e.text)) }), [t, shop]);
+  check(dk && dk.exists && dk.entries === 0 && sf.sep && sf.shop && sf.entry, "with an empty file of version 3 under them, the words of version 4 open the separated account " + JSON.stringify({ dk, sf }));
+  await F.close();
   check(!A.errors.length && !B.errors.length && !C.errors.length, "no page errors " + A.errors.concat(B.errors, C.errors).join(" | "));
-  await A.close(); await B.close(); await C.close();
+  await A.close(); await B.close();
 }

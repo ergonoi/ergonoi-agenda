@@ -1242,7 +1242,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.108</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.109</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1277,7 +1277,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.108</span>
+    <span class="ver">v0.9.109</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10266,7 +10266,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.108, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.109, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10827,7 +10827,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.108";
+const APP_VERSION = "0.9.109";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -14666,6 +14666,14 @@ $("setupOk").onclick = async () => {
       const v4 = await accountFromV4($("phraseInput").value.trim(), serverInput(), 16).catch(() => null);
       const pk = v4 && v4.words ? await peekJournal(serverInput(), v4.words).catch(() => null) : null;
       $("setupMsg").textContent = "";
+      // A separated account opens from the journal of version 4, as above.
+      if (v4 && v4.words && v4.separated) {
+        setupOther = v4.words; setupOtherName = v4.name; setupOtherKeys = await deriveKeysV(v4.words, KEY_V3);
+        setupSeparated = { id: v4.id, words: $("phraseInput").value.trim() };
+        showSetup("exists");
+        $("setupExistsText").textContent = "These words open " + (v4.name ? "the account “" + v4.name + "”" : "an existing account") + ". If it isn't yours, please create your own first.";
+        return;
+      }
       if (pk && pk.exists && pk.entries) {
         setupOther = v4.words; setupOtherName = pk.name; setupOtherKeys = pk.keys;
         showSetup("exists");
