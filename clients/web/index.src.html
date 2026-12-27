@@ -8296,7 +8296,7 @@ $("btnCompact").onclick = async () => {
   b.disabled = false;
   scheduleSync();
 };
-// Settings → Account → Version 3 (stage 3): separating the account from its file of version 3,
+// Settings → Account → Version 3: separating the account from its file of version 3,
 // and deleting that file afterwards.
 function renderV3Section() {
   const t = defaultMoved(), sep = accountV4(), gone = withJ("", () => LS.getItem(K("v3deleted")));
@@ -11491,9 +11491,9 @@ async function mirrorAccountV4() {
     return true;
   }
   // Every open line of the account, so that the journal of version 4 holds it whole and can
-  // be its primary file (stage 3): private lines, views, definitions, its name. The pointer
+  // be its primary file (after the separation): private lines, views, definitions, its name. The pointer
   // for the file of version 3 stays there only.
-  // Separated (stage 3), the journal of version 4 is the account itself: only the lines changed
+  // Separated, the journal of version 4 is the account itself: only the lines changed
   // on this device are written; lines of other devices are neither replaced nor removed.
   const sep = accountV4() === t, pend = sep ? sepPending() : null, closed = new Set();
   const want = new Map();
@@ -11559,7 +11559,7 @@ async function mirrorAccountV4() {
   return true;
 }
 // ---------------------------------------------------------------------------
-// Stage 3: two primary files. The owner separates the account: the journal of version 4
+// Two primary files. The owner separates the account: the journal of version 4
 // holds the account itself (its lines sealed to the owner, as above) and the device reads and
 // writes the account there only; the file of version 3 gets the entries back and the line
 //   Account in version 4: <journal id> <owner words of that journal> #type-meta
@@ -12709,7 +12709,7 @@ $("setupOk").onclick = async () => {
       const v4 = await accountFromV4($("phraseInput").value.trim(), serverInput()).catch(() => null);
       if (v4 && v4.words) {
         const pk = await peekJournal(serverInput(), v4.words).catch(() => null);
-        // A separated account (stage 3) opens from the journal of version 4 alone, also when
+        // A separated account opens from the journal of version 4 alone, also when
         // its file of version 3 is deleted.
         if (v4.separated) {
           setupOther = v4.words; setupOtherName = v4.name; setupOtherKeys = await deriveKeysV(v4.words, KEY_V3);

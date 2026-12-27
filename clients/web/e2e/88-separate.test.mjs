@@ -1,4 +1,4 @@
-// Stage 3: the owner separates the account. The journal of version 4 becomes the account's own
+// Separation: the owner separates the account. The journal of version 4 becomes the account's own
 // file (read and written there), the file of version 3 gets the entries back and the owner words
 // of the journal of version 4, so that the words of version 3 sign in to it; the file of version 3
 // is no longer written and can be deleted, after which the words of version 4 still open the
@@ -14,7 +14,7 @@ export default async function ({ svc, b }) {
   const oldWords = await A.evaluate(() => withJ("", () => S.phrase));
   const t = (await A.evaluate(() => moveToV4("", "Markus"))).id; await settled(A);
   await syncA(5);
-  check(await A.evaluate(t => accountMovedTo() === t, t), "stage 2 in place");
+  check(await A.evaluate(t => accountMovedTo() === t, t), "the account is copied to the journal of version 4");
   const newWords = await A.evaluate(t => withJ(t, () => S.phrase), t);
   // A line of the account without revision is copied once, not at every sync; a sealed line
   // written twice for the same line is removed.
