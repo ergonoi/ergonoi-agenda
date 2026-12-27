@@ -91,5 +91,13 @@ export default async function ({ svc, b }) {
   check(ck === 1, "a clock three days ahead of the server is told once (" + ck + ")");
   const ok = await A.evaluate(() => { const n = S.notices.length; checkClock("https://ok.test", new Date(Date.now() + 12 * 3600e3).toUTCString()); return S.notices.length - n; });
   check(ok === 0, "twelve hours of difference are not told");
+  // The same change made on both sides at the same time: nothing to restore, nobody is told.
+  await syncA(); await syncB();
+  const before = await B.evaluate(j => withJ(j, () => S.notices.length), j);
+  await change(A, "Plane the boards again");
+  await change(B, "Plane the boards again");
+  await syncA(); await syncB(); await syncA(); await syncB();
+  const same = await B.evaluate(([j, id, n]) => { const x = v4Read.get(j).entries.get(id); return { text: x.entry.text, alts: x.alternatives.length, told: withJ(j, () => S.notices.slice(n).map(noticeText).filter(m => /same time/.test(m))) }; }, [j, ID, before]);
+  check(same.text === "Plane the boards again" && !same.told.length, "an identical change at the same time is not told " + JSON.stringify(same));
   await A.close(); await B.close();
 }

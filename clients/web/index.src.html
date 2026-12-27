@@ -2215,11 +2215,19 @@ function revisionNoticesV4(j, r, k) {
     // Bookkeeping of the app itself (what a device has seen, the account's sealed lines) is
     // written by every device of the member; a concurrent revision there is nobody's change.
     if (/^(Seen|Sealed|Journal state|Seq floor|Epoch stock):/.test(x.entry.text)) continue;
+    const W = byRev.get(x.entry.rev);
+    // The substance of a revision: text, note and tags, without id, revision and the tags of
+    // the order of revisions.
+    const sub = e => e ? JSON.stringify([e.text, e.note || "", e.tags.filter(g => !["base", "seq"].includes(g.dim)).map(g => g.dim + "-" + g.val).sort()]) : "";
     for (const a of x.alternatives) {
       const A = byRev.get(a.rev);
       if (!A || A.signer !== k.me || told.has("c" + a.rev)) continue;
       told.add("c" + a.rev);
-      addNotice("Your change of " + q(a.text) + " in the journal " + journalName(j) + " was made at the same time as a change by " + memberName(j, x.entry && byRev.get(x.entry.rev) ? byRev.get(x.entry.rev).signer : "") + ", without either seeing the other. That change counts; yours can be restored at the entry.");
+      // Two devices of the same member that made the same change (both persons of a browser
+      // carrying the same entry, say): nothing to restore, nothing to tell.
+      if (W && sub(W.entry) === sub(A.entry)) continue;
+      const by = W && W.signer === k.me ? "a change on another device of yours" : "a change by " + memberName(j, W ? W.signer : "");
+      addNotice("Your change of " + q(a.text) + " in the journal " + journalName(j) + " was made at the same time as " + by + ", without either seeing the other. That change counts; yours can be restored at the entry.");
     }
   }
   // A change of this device's member that came after a removal waits for a decision.
