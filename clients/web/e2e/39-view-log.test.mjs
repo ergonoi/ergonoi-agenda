@@ -37,7 +37,7 @@ export default async function ({ svc, b }) {
   check(!(await A.evaluate(() => document.getElementById("dlgLog").open)), "Close closes the dialog");
 
   // Log switched off: the head and the hint.
-  await A.evaluate(() => { LS.removeItem("agenda.logOn"); document.getElementById("btnLogView").click(); });
+  await A.evaluate(() => { LS.setItem("agenda.logOn", "0"); document.getElementById("btnLogView").click(); });
   const off = await A.evaluate(() => ({ hint: !document.getElementById("logViewOff").classList.contains("hidden"), head: document.getElementById("logView").value.includes("journals:") }));
   check(off.hint && off.head, "with the log off: the head and the hint");
   await A.evaluate(() => document.getElementById("dlgLog").close());

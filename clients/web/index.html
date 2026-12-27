@@ -1242,7 +1242,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.109</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.110</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1277,7 +1277,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.109</span>
+    <span class="ver">v0.9.110</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -3838,13 +3838,14 @@ const S = {
 let serverState = "not checked";
 
 // ---------------------------------------------------------------------------
-// Diagnostic log: optional, kept in this browser only. It records
+// Diagnostic log: on unless switched off, kept in this browser only. It records
 // what happens (syncs, HTTP status, journal list, errors), never entry text,
 // phrases or keys. Journals appear by the start of their ID.
 // ---------------------------------------------------------------------------
 
 const LOG_MAX = 2000;
-function logOn() { return LS.getItem("agenda.logOn") === "1"; }
+// On unless switched off in Settings.
+function logOn() { return LS.getItem("agenda.logOn") !== "0"; }
 function logLines() { try { return JSON.parse(LS.getItem("agenda.log") || "[]"); } catch { return []; } }
 function log(msg) {
   if (!logOn()) return;
@@ -10266,7 +10267,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.109, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.110, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10827,7 +10828,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.109";
+const APP_VERSION = "0.9.110";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13633,8 +13634,9 @@ async function accountFromV4(phrase, base, maxEpoch = SETUP_EPOCHS) {
     const e = parse(v.text), w = e && ACCOUNT_RE.exec(e.text);
     if (w && (!best || e.rev > best.rev)) best = { rev: e.rev, words: w[1] };
   }
-  let separated = false;
-  for (const v of lines.values()) { const e = parse(v.text); if (e && SEPARATED_RE.test(e.text) && !has(e, "done")) separated = true; }
+  let separated = false, marks = 0;
+  for (const v of lines.values()) { const e = parse(v.text); if (e && SEPARATED_RE.test(e.text)) { marks++; if (!has(e, "done")) separated = true; } }
+  log("setup: the words open " + jl(f.id) + " (version 4): " + lines.size + " account line(s), former words " + (best ? "found" : "none") + ", separation mark " + (separated ? "open" : marks ? "closed" : "none"));
   for (const x of f.r.entries.values()) { const m = !x.removed && /^Journal name:\s*(.+)$/.exec(x.entry.text); if (m) name = m[1].replace(/\s+#.*$/, "").trim(); }
   return { words: best ? best.words : "", name, id: f.id, separated };
 }
@@ -14625,6 +14627,7 @@ $("setupOk").onclick = async () => {
     let peek = null;
     try { peek = await peekJournal(serverInput(), $("phraseInput").value); } catch { /* unreachable: set up as before */ }
     finally { $("setupOk").disabled = false; }
+    log("setup: file of version 3 under the words: " + (!peek ? "not read" : peek.exists ? peek.entries + " entr(y/ies)" : peek.deleted ? "deleted" : "none"));
     // The owner's words of a journal of version 4 (8.3c, *The account*) come first: if the
     // journal holds the account, they open it by the former words kept there; if it holds
     // none, they start nothing, since a new account under them would only stand beside it.

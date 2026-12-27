@@ -104,6 +104,8 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 6; i++) { await F.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(F); }
   const sf = await F.evaluate(([t, shop]) => ({ sep: accountV4() === t, shop: extraJournals().some(x => x.id === shop), entry: parseLines(withJ(t, () => S.snap)).some(e => /Plane the boards/.test(e.text)) }), [t, shop]);
   check(dk && dk.exists && dk.entries === 0 && sf.sep && sf.shop && sf.entry, "with an empty file of version 3 under them, the words of version 4 open the separated account " + JSON.stringify({ dk, sf }));
+  const fl = await F.evaluate(() => logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)));
+  check(fl.some(l => /separation mark open/.test(l)) && fl.some(l => /file of version 3 under the words: 0/.test(l)), "the setup writes what it found into the log, which is on by default " + JSON.stringify(fl));
   await F.close();
   check(!A.errors.length && !B.errors.length && !C.errors.length, "no page errors " + A.errors.concat(B.errors, C.errors).join(" | "));
   await A.close(); await B.close();
