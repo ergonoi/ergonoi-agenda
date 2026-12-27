@@ -64,10 +64,11 @@ export default async function ({ svc, b }) {
   // The temporary check lists size, restorations and the facets of the views; Compact now runs.
   const diag = await A.evaluate(() => diagnosticLog());
   check(/repair check: default moved to /.test(diag) && /view Home: home@/.test(diag) && !/no such facet/.test(diag.split("repair check")[1].split("\n\n")[0]), "the check names journals and the facets of the views");
-  await A.evaluate(() => { document.getElementById("btnCompactNow").click(); });
-  await A.waitForFunction(() => /^Compacted|^Nothing/.test(document.getElementById("btnCompactNow").textContent), { timeout: 20000 });
-  const cn = await A.evaluate(() => document.getElementById("btnCompactNow").textContent);
-  check(/^Compacted: /.test(cn), cn + ": Compact now compacts the journals this person may compact");
+  await A.evaluate(() => { setView("settings"); settingsTab("data"); document.getElementById("btnCompact").click(); });
+  await A.waitForFunction(() => /^Compacted|^Nothing to drop/.test(document.getElementById("compactMsg").textContent), { timeout: 20000 });
+  const cm = await A.evaluate(() => ({ t: document.getElementById("compactMsg").textContent, shown: !!document.getElementById("btnCompact").offsetParent }));
+  check(cm.shown && /^Compacted: .* lines|^Nothing to drop/.test(cm.t), "Settings → Data → Compact journals compacts and says what it did: " + cm.t);
+  check(/writers to /.test(diag) && /\(this\)/.test(diag), "the check names the machines that wrote to the account");
   // A journal whose file reached the size limit is compacted at once, also with changes pending.
   await A.evaluate(() => LS.setItem("agenda.logOn", "1"));
   const full = await A.evaluate(async t => {

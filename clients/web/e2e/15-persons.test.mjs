@@ -56,6 +56,19 @@ export default async function ({ svc, b }) {
   check(await A.evaluate(p => S.phrase === p, lena), "Lena unlocks hers with her PIN");
   check(await A.evaluate(() => { openViewMenu(); return /Switch view/.test($("viewMenu").textContent) && !/Switch person/.test($("viewMenu").textContent) && !!document.getElementById("btnLogout"); }), "the title menu switches views, Log out is in the device settings");
 
+  // Name in this browser: by default the name of the primary journal; an override, never empty.
+  const nm = await A.evaluate(() => {
+    setView("settings"); settingsTab("device");
+    const f = $("cfgPersonName"), b = $("btnPersonName"), msg = $("personNameMsg"), out = { def: f.value };
+    f.value = "  "; b.click(); out.empty = msg.textContent; out.kept = f.value;
+    f.value = "Markus"; b.click(); out.clash = msg.textContent;
+    f.value = "Lena K."; b.click(); out.saved = Persons.me().name;
+    labelPerson(); out.afterSync = Persons.me().name;
+    f.value = primaryJournalName(); b.click(); out.back = LS.getItem("agenda.personName");
+    return out;
+  });
+  check(nm.empty === "A name is needed." && nm.kept && /Another person/.test(nm.clash) && nm.saved === "Lena K." && nm.afterSync === "Lena K." && nm.back === null, "name in this browser overrides the journal name, never empty " + JSON.stringify(nm));
+
   // Clearing removes Lena only.
   A.evaluate(() => clearThisBrowser(null)).catch(() => {});
   await A.waitForFunction(() => document.getElementById("dlgSetup")?.open || document.getElementById("dlgPin")?.open || document.getElementById("dlgPerson")?.open, { timeout: 20000 });

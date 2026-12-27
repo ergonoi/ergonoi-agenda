@@ -1121,7 +1121,13 @@
     <section data-st="data" id="storageSection">
       <h3>Storage</h3>
       <div id="storageList"></div>
-      <p class="hint">Each journal can hold 5 MB on the server. Every stored version of an entry counts, and a long note counts in each of them. Tap an entry to open it.</p>
+      <p class="hint">Each journal can hold 20 MB on the server. Every stored version of an entry counts, and a long note counts in each of them. Tap an entry to open it.</p>
+    </section>
+    <section data-st="data" id="compactSection">
+      <h3>Compact journals</h3>
+      <p class="hint" style="margin-top:0">Drops older versions of entries that a later one replaced; the server keeps the previous file as a backup.</p>
+      <div class="btnrow"><button type="button" class="sec" id="btnCompact">Compact now</button></div>
+      <p class="hint" id="compactMsg"></p>
     </section>
     <section data-st="data">
       <h3>Import and export</h3>
@@ -1180,6 +1186,13 @@
       </div>
     </section>
     <section data-st="device">
+      <h3>Name in this browser</h3>
+      <p class="hint" style="margin-top:0">Shown when choosing who is using this browser; by default the name of your journal.</p>
+      <input id="cfgPersonName" aria-label="Name in this browser" maxlength="30" autocomplete="off" autocapitalize="words">
+      <div class="btnrow"><button type="button" class="sec" id="btnPersonName">Save name</button></div>
+      <p class="hint" id="personNameMsg"></p>
+    </section>
+    <section data-st="device">
       <h3>PIN</h3>
       <div class="tog" id="pinLevel" role="radiogroup" aria-label="When the PIN is asked for"></div>
       <div class="hint" id="pinState"></div>
@@ -1208,7 +1221,7 @@
       <h3 id="logLabel">Log</h3>
       <label class="check"><input type="checkbox" id="cfgLog"><span><span class="lt">Diagnostic log</span><span class="ld">written in this browser to trace faults. It records syncs, errors and changes to the journal list, never entries or phrases.</span></span></label>
       <div class="hint hidden" id="logMsg" style="color:var(--scarlet)"></div>
-      <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><button type="button" class="sec" id="btnCompactNow">Compact now</button><span class="hint" id="logCount"></span></div>
+      <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
         <p><strong id="aboutName">@@BRAND_NAME@@</strong> · version @@VERSION@@</p>
@@ -4153,6 +4166,7 @@ async function undoDelete(u) {
 // that someone who works offline for weeks still has staggered states.
 const BK_SLOTS = 9;
 const hanoiSlot = d => d <= 0 ? 0 : Math.min(31 - Math.clz32(d & -d), BK_SLOTS - 1);
+function bkAcctAdd(a) { const l = bkAcctsOf(PFX); if (a && !l.includes(a)) { l.push(a); try { PS.setItem("agenda.bkAccts", JSON.stringify(l)); } catch {} } }
 const BK = {
   db: null,
   open() {
@@ -4277,7 +4291,9 @@ async function localBackups() {
         if (!S.keys || S.gone || LS.getItem(K("bkday")) === String(day)) return;
         const text = await encryptedCopy();
         if (!text) return;
-        await BK.put(await acctOf(S.keys), slot, { slot, time: new Date().toISOString(), size: text.length, text });
+        const ba = await acctOf(S.keys);
+        await BK.put(ba, slot, { slot, time: new Date().toISOString(), size: text.length, text });
+        bkAcctAdd(ba);
         LS.setItem(K("bkday"), String(day));
         log(jl(j) + ": backup in this browser, place " + slot);
       });
@@ -4318,6 +4334,7 @@ async function keysFromCode(code, wantId, created) {
 }
 // Brings this browser in line with the key lines of the default journal; returns
 // true when journals were added or removed here.
+const keyLineFailed = new Set(); // logged once per page
 async function adoptJournals() {
   const keys = keyLines(), closed = closedKeyIds();
   let changed = false;
@@ -4331,7 +4348,9 @@ async function adoptJournals() {
       }
       continue;
     }
-    if (k.role === "member4") {
+    // A member code of a journal of version 4, also under another role (a key line entered
+    // again from the role of the list entry before 0.9.100 said "joined").
+    if (k.role === "member4" || codeKind(k.phrase) === "member4") {
       if (!extraJournals().some(x => x.id === id)) { try { if (await adoptMember4(id, k.phrase)) changed = true; } catch (err) { log(jl(id) + ": " + err.message); } }
       continue;
     }
@@ -4349,7 +4368,9 @@ async function adoptJournals() {
       }
       continue;
     }
-    const dk = await keysFromCode(k.phrase, id), acct = await acctOf(dk);
+    let dk, acct;
+    try { dk = await keysFromCode(k.phrase, id); acct = await acctOf(dk); }
+    catch (err) { if (!keyLineFailed.has(id)) { keyLineFailed.add(id); log("key line for " + id.slice(0, 4) + " not usable: " + err.message); } continue; }
     if (acct.slice(0, 12) !== id) {
       // The key line of a journal of version 4 written without its role (own4): its words open
       // that journal, not one of version 3.
@@ -4372,7 +4393,14 @@ async function adoptJournals() {
     if (closed.has(m.id)) { forgetJournal(m.id); log(jl(m.id) + ": removed on another device"); changed = true; continue; }
     // A journal added before the list existed is entered now.
     const phrase = withJ(m.id, () => S.phrase);
-    if (phrase) { writeKeyLine(m.id, m.role || "joined", phrase); log(jl(m.id) + ": entered in the journal list of the account"); scheduleSync(); }
+    if (!phrase) continue;
+    // Entered once per half hour at most: if its key lines vanish again at once, another
+    // device keeps taking them away, and entering them anew each time only grows the account.
+    const was = Number(withJ("", () => LS.getItem(K("keyEntered." + m.id))) || 0);
+    if (Date.now() - was < 30 * 60e3) { if (!keyEnterHeld.has(m.id)) { keyEnterHeld.add(m.id); log(jl(m.id) + ": key lines gone again soon after entering them; not entered again for half an hour"); } continue; }
+    keyEnterHeld.delete(m.id);
+    withJ("", () => LS.setItem(K("keyEntered." + m.id), String(Date.now())));
+    writeKeyLine(m.id, codeKind(phrase) === "member4" ? "member4" : m.role || "joined", phrase); log(jl(m.id) + ": entered in the journal list of the account"); scheduleSync();
   }
   return changed;
 }
@@ -5149,10 +5177,25 @@ let viewNaming = false;
 // The name under which the list of persons shows this account: its name in journals of
 // version 4, else the name of its journal.
 function accountLabel() { return myV4Name() || (nameLineIndex("") >= 0 ? cleanJournalName(journalOwnName("")) : "") || ""; }
+// The name of the person's primary journal: the journal of version 4 the account moved to, else
+// the account's own journal; with neither named, its name in journals of version 4.
+function primaryJournalName() {
+  const mv = defaultMoved();
+  if (mv && nameLineIndex(mv) >= 0) return cleanJournalName(journalOwnName(mv));
+  if (nameLineIndex("") >= 0) return cleanJournalName(journalOwnName(""));
+  for (const j of journals()) {
+    const r = v4Read.get(j), me = chatMe(j);
+    if (r && me && r.owner && r.owner.id === me && r.owner.name && r.owner.name !== "Owner") return r.owner.name;
+  }
+  return "";
+}
+// The name in the list of persons: the one given under Settings → Device (never empty), else
+// the name of the primary journal.
+function personName() { return LS.getItem("agenda.personName") || primaryJournalName(); }
 // Kept current at each sync; kept also outside the encryption (agenda.personLabel, a name and
 // nothing else), so that a locked browser can still name the person in the list.
 function labelPerson() {
-  const n = accountLabel();
+  const n = personName();
   if (!n) return;
   try { if (PS.getItem("agenda.personLabel") !== n) PS.setItem("agenda.personLabel", n); } catch {}
   // Another person of this browser under the same name keeps the names apart: then this one
@@ -8052,7 +8095,7 @@ function prepSettings() { withJ("", () => {
   // With a server, the journal dialog holds words, codes and account ID (audit K6); a
   // local journal file has no dialog, so they stay here.
   $("acctLocal").classList.toggle("hidden", c.mode !== "local");
-  renderPinRow();
+  renderPinRow(); renderPersonName();
   $("phraseLocal").classList.toggle("hidden", c.mode !== "local");
   $("acctHint").classList.toggle("hidden", c.mode === "local");
   $("cfgServerMsg").classList.add("hidden");
@@ -8125,7 +8168,7 @@ $("cfgLog").onchange = () => {
 };
 // Temporary check after the move of the default journal: size and pending restorations per
 // journal, and how the views name their facets. Names of facets and views only, no entries.
-const v4Stat = new Map();
+const v4Stat = new Map(), keyEnterHeld = new Set();
 function repairCheck() {
   const out = ["repair check: default moved to " + (defaultMoved() ? jl(defaultMoved()) : "none")];
   for (const j of journals()) withJ(j, () => {
@@ -8135,6 +8178,19 @@ function repairCheck() {
     const st = v4Stat.get(j);
     if (st) out.push("    stored " + st.lines + " lines for " + st.entries + " entries; most revisions of one entry " + st.most + ", entries with more than 5: " + st.many
       + "; not valid " + st.invalid + (st.invalid ? " (" + Object.entries(st.reasons).map(([k, n]) => k + " " + n).join(", ") + ")" : "") + "; dated back " + st.datedBack + "; foreign " + st.foreign + "; unreadable " + st.raw);
+  });
+  // Who wrote to the account and its journal of version 4 in the last two hours: the machine
+  // part of each revision (spec 4.11), with the kinds of lines; this device is marked.
+  const me = machineId(), since = BigInt(Date.now() - 2 * 3600e3) - EPOCH;
+  for (const j of ["", defaultMoved()].filter((x, i) => i === 0 || x)) withJ(j, () => {
+    const by = new Map();
+    for (const e of parseLines(S.snap)) {
+      let r; try { r = BigInt(e.rev || "0"); } catch { continue; }
+      if ((r >> 22n) < since) continue;
+      const m = Number((r >> 12n) & 1023n), k = KEY_RE.test(e.text) ? (has(e, "done") ? "key closed" : "key") : /^Sealed:|^Part:/.test(e.text) ? "sealed" : /^View:/.test(e.text) ? "view" : PRIVATE_RE.test(e.text) ? "private" : "other";
+      if (!by.has(m)) by.set(m, {}); by.get(m)[k] = (by.get(m)[k] || 0) + 1;
+    }
+    out.push("  writers to " + jl(j) + " (2 h): " + ([...by.entries()].map(([m, k]) => "machine " + m + (m === me ? " (this)" : "") + ": " + Object.entries(k).map(([a, n]) => a + " " + n).join(", ")).join("; ") || "none"));
   });
   const keys = [...facetJournals().entries()].flatMap(([f, js]) => [...js].map(j => f + "@" + j));
   out.push("  facets: " + keys.map(k => k.replace(/@(.{4}).*$/, "@$1")).join(" "));
@@ -8151,26 +8207,28 @@ function diagnosticLog() {
   const hidden = upgradedJournals().map(m => jl(m.id) + " → " + (m.upgraded ? jl(m.upgraded) : "default") + (m.handover ? " (takeover)" : ""));
   return [brandName() + " diagnostic log", appInfo(), "journals:", ...journals().map(j => "  " + state(j)), "list entries: " + JSON.parse(LS.getItem("agenda.journals") || "[]").length + " stored, " + extraJournals().length + " distinct", "hidden: " + (hidden.join(", ") || "none"), "key lines: " + [...keyLines().entries()].map(([id, k]) => id.slice(0, 4) + " " + k.role + " " + codeKind(k.phrase)).join(", "), ...repairCheck(), ""].concat(logLines()).join("\n") + "\n";
 }
-// Temporary: compacts every journal this person may compact, at once, and logs each outcome.
-// It waits for a running sync and holds the sync back meanwhile: both set the current journal.
-$("btnCompactNow").onclick = async () => {
-  const b = $("btnCompactNow");
-  b.disabled = true; b.textContent = "Compacting…";
+// Settings → Data → Compact journals: every journal this person may compact, at once. It waits
+// for a running sync and holds the sync back meanwhile, since both set the current journal;
+// changes pending here go into the outbox first and are sent afterwards.
+$("btnCompact").onclick = async () => {
+  const b = $("btnCompact"), msg = $("compactMsg");
+  b.disabled = true; msg.textContent = "Compacting…";
   while (syncing) await new Promise(r => setTimeout(r, 200));
   syncing = true;
-  const done = [];
+  const done = [], same = [];
   try {
-  for (const j of journals()) {
-    if (!withJ(j, () => canReplace(S.keys || {}))) continue;
-    sizeLimitHit.add(j); // changes pending here go into the outbox first and do not block it
-    const ok = await withJAsync(j, () => maybeCompact(true)).catch(err => { log(jl(j) + ": compaction failed: " + err.message); return false; });
-    sizeLimitHit.delete(j);
-    log(jl(j) + ": compact now: " + (ok ? "compacted" : "not compacted"));
-    if (ok) done.push(jl(j));
-  }
+    for (const j of journals()) {
+      if (!withJ(j, () => S.keys && canReplace(S.keys))) continue;
+      const before = withJ(j, () => S.snap.split("\n").filter(l => l.trim()).length);
+      sizeLimitHit.add(j);
+      const ok = await withJAsync(j, () => maybeCompact(true)).catch(err => { log(jl(j) + ": compaction failed: " + err.message); return false; });
+      sizeLimitHit.delete(j);
+      const after = withJ(j, () => S.snap.split("\n").filter(l => l.trim()).length);
+      if (ok && after < before) done.push(journalName(j) + " " + before + " → " + after + " lines"); else same.push(journalName(j));
+    }
   } finally { syncing = false; }
-  b.textContent = done.length ? "Compacted: " + done.join(", ") : "Nothing compacted (see log)";
-  setTimeout(() => { b.disabled = false; b.textContent = "Compact now"; }, 4000);
+  msg.textContent = done.length ? "Compacted: " + done.join(", ") + "." + (same.length ? " Nothing to drop in " + same.join(", ") + "." : "") : "Nothing to drop.";
+  b.disabled = false;
   scheduleSync();
 };
 $("btnLogCopy").onclick = async () => {
@@ -8913,7 +8971,22 @@ function lockNow() {
 $("btnLock").onclick = lockNow;
 // Log out lives with the PIN (contract 28); the first time, the person here gives a name, so
 // that the list of who uses the browser can show it.
-$("btnLogout").onclick = () => logOut(accountLabel());
+$("btnLogout").onclick = () => logOut(personName());
+// Name in this browser: overrides the name of the primary journal in the list of persons.
+// It cannot be empty; the name of the primary journal itself removes the override.
+function renderPersonName() { if (document.activeElement !== $("cfgPersonName")) $("cfgPersonName").value = personName(); }
+$("btnPersonName").onclick = () => {
+  const v = String($("cfgPersonName").value).replace(/\s+/g, " ").trim().slice(0, 30), msg = $("personNameMsg");
+  if (!v) { msg.textContent = "A name is needed."; $("cfgPersonName").value = personName(); return; }
+  const me = Persons.me();
+  if (Persons.list().some(x => x.id !== (me ? me.id : "") && x.name === v)) { msg.textContent = "Another person in this browser has this name."; return; }
+  if (v === primaryJournalName()) LS.removeItem("agenda.personName"); else LS.setItem("agenda.personName", v);
+  LS.setItem("agenda.personLabel", v);
+  if (me) Persons.setName(me.id, v);
+  log("name in this browser: " + v);
+  msg.textContent = LS.getItem("agenda.personName") ? "Saved." : "Saved; it follows the name of your journal.";
+  renderPersonName();
+};
 function renderPinRow() {
   renderLock();
   const cur = pinLevelNow();
@@ -9060,7 +9133,7 @@ $("cfgServer").addEventListener("keydown", ev => { if (ev.key === "Enter") ev.ta
 // Storage (contract 28): the size of a journal on the server, estimated from the lines it holds
 // (each encrypted, padded to 256 bytes, in base64, one per line), and the entries that take
 // most of it. A warning from 80 %, from 95 % at every sync.
-const JOURNAL_MAX = 5 << 20;
+const JOURNAL_MAX = 20 << 20; // the service default (-max-account-mb)
 const storedBytes = l => 4 * Math.ceil((NONCE + GCM_TAG + Math.ceil((TE.encode(l).length + 1) / PAD) * PAD) / 3) + 1;
 const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB" : (n / 1048576).toFixed(2) + " MB";
 function storageOf(j) {
@@ -13055,6 +13128,24 @@ const PS = {
   keys() { return Object.keys(localStorage).filter(k => PFX ? k.startsWith(PFX) : !PERSON_RE.test(k)).map(k => PFX ? k.slice(PFX.length) : k).filter(k => !PS_GLOBAL.has(k)); },
 };
 const multiPerson = () => Persons.list().length > 1;
+// The accounts whose backups a person keeps in this browser, outside the PIN encryption, so
+// that Forgot PIN can drop them without the PIN; the backups themselves name the account too.
+function bkAcctsOf(pfx) { try { return JSON.parse(localStorage.getItem(pfx + "agenda.bkAccts") || "[]"); } catch { return []; } }
+function dropBackupsOf(accts) {
+  if (!accts.length || typeof indexedDB === "undefined") return Promise.resolve();
+  return new Promise(res => {
+    try {
+      const q = indexedDB.open("agenda-backups", 1);
+      q.onupgradeneeded = () => q.result.createObjectStore("b");
+      q.onerror = () => res();
+      q.onsuccess = () => {
+        const db = q.result, t = db.transaction("b", "readwrite"), st = t.objectStore("b");
+        for (const a of accts) st.delete(IDBKeyRange.bound(a + "/", a + "/\uffff"));
+        t.oncomplete = t.onerror = () => { db.close(); res(); };
+      };
+    } catch { res(); }
+  });
+}
 // Who is using this browser: chosen before anything is unlocked.
 function personChooser() {
   const d = document.getElementById("dlgPerson"), list = document.getElementById("personList");
@@ -13071,7 +13162,7 @@ function personChooser() {
     d.showModal();
   });
 }
-const PIN_PLAIN = new Set(["agenda.personLabel", "agenda.compact", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt", "agenda.panelhide"]);
+const PIN_PLAIN = new Set(["agenda.personLabel", "agenda.bkAccts", "agenda.compact", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt", "agenda.panelhide"]);
 // Header colours (contract 28): key, name, light tone (50 % on white), the colour itself.
 // Without a choice the theme's own header stays.
 const HDR_COLORS = [["", "Wisteria", "#E2C8E8", "#C490D1"], ["amethyst", "Dark Amethyst", "#A385A3", "#460A46"], ["teal", "Teal", "#90C1C0", "#218380"],
@@ -13268,11 +13359,13 @@ function pinDialog(mode) {
     $p("pinForgot").onclick = () => {
       const f = $p("pinForgotWarn");
       if (f.classList.contains("hidden")) { f.classList.remove("hidden"); return; }
-      // Only what this person keeps; with several persons the person leaves the list.
+      // Only what this person keeps, its backups included; with several persons the person
+      // leaves the list, the first one of the browser as well.
+      const bk = bkAcctsOf(PFX), others = new Set(Persons.list().filter(x => x.id !== Persons.id()).flatMap(x => bkAcctsOf(x.id ? x.id + "/" : "")));
       for (const k of PS.keys()) if (k.startsWith("agenda.") || k.startsWith(VAULT)) PS.removeItem(k);
-      if (PFX) Persons.remove(Persons.id());
+      if (multiPerson()) Persons.remove(Persons.id());
       try { sessionStorage.removeItem("agenda.person"); } catch {}
-      location.reload();
+      dropBackupsOf(bk.filter(a => !others.has(a))).then(() => location.reload());
     };
     $p("pinForgotWarn").classList.add("hidden");
     d.oncancel = e => { if (mode === "unlock" || mode === "choose") e.preventDefault(); else done(null); };
