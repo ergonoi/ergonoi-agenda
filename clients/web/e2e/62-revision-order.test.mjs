@@ -98,6 +98,8 @@ export default async function ({ svc, b }) {
   await change(B, "Plane the boards again");
   await syncA(); await syncB(); await syncA(); await syncB();
   const same = await B.evaluate(([j, id, n]) => { const x = v4Read.get(j).entries.get(id); return { text: x.entry.text, alts: x.alternatives.length, told: withJ(j, () => S.notices.slice(n).map(noticeText).filter(m => /same time/.test(m))) }; }, [j, ID, before]);
+  const shown = await A.evaluate(([j, id]) => { const r = v4Read.get(j), x = r.entries.get(id); return realAlternatives(r, x).map(a => a.text); }, [j, ID]);
+  check(!shown.includes("Plane the boards again"), "and the same version is not offered as the other one " + JSON.stringify(shown));
   check(same.text === "Plane the boards again" && !same.told.length, "an identical change at the same time is not told " + JSON.stringify(same));
   await A.close(); await B.close();
 }

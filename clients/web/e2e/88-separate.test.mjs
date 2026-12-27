@@ -16,6 +16,21 @@ export default async function ({ svc, b }) {
   await syncA(5);
   check(await A.evaluate(t => accountMovedTo() === t, t), "stage 2 in place");
   const newWords = await A.evaluate(t => withJ(t, () => S.phrase), t);
+  // A line of the account without revision is copied once, not at every sync; a sealed line
+  // written twice for the same line is removed.
+  await A.evaluate(async () => { withJ("", () => { S.snap += "\nFacet colour: work teal #type-meta #id-0390000000000000777"; S.wc += "\nFacet colour: work teal #type-meta #id-0390000000000000777"; }); });
+  await syncA(4);
+  const again = await A.evaluate(async () => { const a = await mirrorAccountV4(); return a; });
+  check(again === false, "an unchanged line without revision is not copied again");
+  const dup = await A.evaluate(async t => {
+    const kt = withJ(t, () => S.keys), have = await sealedAccountLines(t), [id, h] = [...have].find(([, v]) => /Facet colour/.test(v.text));
+    const blob = await sealLine(await publicOf("X25519", unb64(kt.box)), h.text, 1);
+    withJ(t, () => { S.outbox.push("Sealed: " + blob + " #type-meta #id-" + snow() + " #rev-" + snow()); });
+    return id;
+  }, t);
+  await syncA(4);
+  const outers = await A.evaluate(async ([t, id]) => { const r = v4Read.get(t), kt = withJ(t, () => S.keys); let n = 0; for (const [, x] of r.entries) { const m = !x.removed && SEALED_RE.exec(x.entry.text); if (!m) continue; const p = await openLine(unb64(kt.box), m[1]); if (p && (parse(p) || {}).id === id) n++; } return n; }, [t, dup]);
+  check(outers === 1, "a line sealed twice is left once (" + outers + ")");
 
   // Separate.
   const n = await A.evaluate(async () => { try { return await separateAccount(); } catch (err) { return "error: " + err.message; } });

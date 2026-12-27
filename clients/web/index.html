@@ -1242,7 +1242,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.105</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.106</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1277,7 +1277,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.105</span>
+    <span class="ver">v0.9.106</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -4105,6 +4105,14 @@ function toldOnce(cause) {
   try { LS.setItem(K("told010"), JSON.stringify(told.slice(-500))); } catch {}
   return true;
 }
+// The substance of a revision: text, note and tags, without id, revision and the tags of the
+// order of revisions. Two concurrent revisions of the same substance are no conflict.
+const revSubstance = e => e ? JSON.stringify([e.text, e.note || "", e.tags.filter(g => !["base", "seq"].includes(g.dim)).map(g => g.dim + "-" + g.val).sort()]) : "";
+// The concurrent revisions of an entry that differ from the one that counts.
+function realAlternatives(r, x) {
+  const W = r.lines.find(L => L.valid && L.entry && L.entry.rev === x.entry.rev), ws = revSubstance(W ? W.entry : x.entry);
+  return x.alternatives.filter(a => { const L = r.lines.find(L => L.valid && L.entry && L.entry.rev === a.rev); return !L || revSubstance(L.entry) !== ws; });
+}
 function revisionNoticesV4(j, r, k) {
   let told;
   try { told = new Set(JSON.parse(LS.getItem(K("told010")) || "[]")); } catch { told = new Set(); }
@@ -4123,10 +4131,7 @@ function revisionNoticesV4(j, r, k) {
     // Bookkeeping of the app itself (what a device has seen, the account's sealed lines) is
     // written by every device of the member; a concurrent revision there is nobody's change.
     if (/^(Seen|Sealed|Journal state|Seq floor|Epoch stock):/.test(x.entry.text)) continue;
-    const W = byRev.get(x.entry.rev);
-    // The substance of a revision: text, note and tags, without id, revision and the tags of
-    // the order of revisions.
-    const sub = e => e ? JSON.stringify([e.text, e.note || "", e.tags.filter(g => !["base", "seq"].includes(g.dim)).map(g => g.dim + "-" + g.val).sort()]) : "";
+    const W = byRev.get(x.entry.rev), sub = revSubstance;
     for (const a of x.alternatives) {
       const A = byRev.get(a.rev);
       if (!A || A.signer !== k.me || told.has("c" + a.rev)) continue;
@@ -4181,8 +4186,10 @@ function decideHeldV4(j, id, keep) {
 function concurrentHtml(j, e) {
   const r = v4Read.get(j), k = withJ(j, () => S.keys), x = r && e && e.id && r.entries.get(e.id);
   if (!x || !k || k.v !== 4 || x.removed || !x.alternatives.length || x.entry.rev !== e.rev || readOnly(j) || isProposalEntry(x.entry)) return "";
+  const alts = realAlternatives(r, x);
+  if (!alts.length) return "";
   const signerOf = rev => { const L = r.lines.find(L => L.valid && L.entry && L.entry.rev === rev); return L ? L.signer : ""; };
-  return `<div class="proposals">` + x.alternatives.map(a => {
+  return `<div class="proposals">` + alts.map(a => {
     const who = signerOf(a.rev);
     return `<div class="proposal"><span class="ptext"><span class="dl">version of ${esc(who === k.me ? "you" : memberName(j, who))}, made at the same time:</span> ${esc(a.text)}</span><span class="btnrow"><button type="button" class="ghost" data-prestore="${esc(j)}|${esc(e.id)}|${esc(a.rev)}">Restore</button></span></div>`;
   }).join("") + `</div>`;
@@ -4550,7 +4557,9 @@ function keepsFolder(j) {
 const OUTSIDE_HOLD = new Set(); // journals whose owner decides about a change outside the app
 const SETTLED = new Map(); // journal -> time of the owner's last decision
 const STATE_RE = /^Journal state:\s+sha256:([0-9a-f]{64})\b/;
-const keepAcct = async j => withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
+// Per person of the browser (the store is shared by all of them): each compares with its own
+// reads only.
+const keepAcct = async j => PFX + (withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys)));
 const keptOf = r => {
   // A revoked mark (8.3d) closes like done: compaction drops it with the revision it names.
   const cur = new Map([...r.entries].map(([id, x]) => [id + "|" + x.entry.rev, { id, open: !has(x.entry, "done") && !has(x.entry, "revoked") && !x.removed }]));
@@ -4677,8 +4686,7 @@ async function settleOutside(j, stored, cut, yes) {
 async function folderRestoreAll(j) {
   // Only the owner's device writes back (decision of 2026-12-22).
   if (!keepsFolder(j) || !ownsV4(j)) return false;
-  const acct = withJ(j, () => S.keys.acct) || await withJAsync(j, () => acctOf(S.keys));
-  const prev = await KEEP.get(acct).catch(() => null);
+  const prev = await KEEP.get(await keepAcct(j)).catch(() => null);
   if (!prev || !prev.lines || !prev.lines.length) return false;
   const res = await withJAsync(j, async () => netFetch(serverBackend.base() + "/append", { method: "POST", headers: { ...(await serverBackend.auth()), "Content-Type": "text/plain" }, body: prev.lines.map(x => x.s).join("\n") + "\n" }));
   log(jl(j) + ": the file was missing in the folder; " + prev.lines.length + " lines written back, " + res.status);
@@ -10253,7 +10261,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.105, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.106, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10814,7 +10822,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.105";
+const APP_VERSION = "0.9.106";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13344,7 +13352,7 @@ async function openedSealed(r, boxPriv) {
   return assembleSealed(out);
 }
 function assembleSealed(opened) {
-  const out = new Map(), parts = new Map();
+  const out = new Map(), parts = new Map(), all = new Map();
   for (const o of opened) {
     const p = PART_RE.exec(o.inner);
     if (p) {
@@ -13355,7 +13363,10 @@ function assembleSealed(opened) {
       continue;
     }
     const e = parse(o.inner);
-    if (e && e.id && (!out.has(e.id) || out.get(e.id).rev < e.rev)) out.set(e.id, { outers: [o.outer], rev: e.rev, text: o.inner });
+    if (!e || !e.id) continue;
+    if (!all.has(e.id)) all.set(e.id, []);
+    all.get(e.id).push(o.outer);
+    if (!out.has(e.id) || (out.get(e.id).rev || "") < (e.rev || "")) out.set(e.id, { outers: [o.outer], rev: e.rev, text: o.inner });
   }
   for (const [, g] of parts) {
     if (g.got.size !== g.n) continue;
@@ -13364,6 +13375,9 @@ function assembleSealed(opened) {
   }
   // Pieces of a revision that is no longer the line's newest are left over: they go too.
   out.leftover = [...parts.entries()].filter(([k]) => { const [id, rev] = k.split(" "); return !(out.has(id) && out.get(id).rev === rev); }).flatMap(([, g]) => g.outers);
+  // Further sealed lines that carry a line another one carries too (written again by a device
+  // that took an unchanged line for a changed one): they go as well.
+  for (const [id, outers] of all) { const keep = out.has(id) ? out.get(id).outers : []; for (const o of outers) if (!keep.includes(o)) out.leftover.push(o); }
   return out;
 }
 async function sealedAccountLines(t) {
@@ -13408,7 +13422,7 @@ async function mirrorAccountV4() {
     const removal = id => toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id, rev: snow() }).trim();
     for (const [id, line] of want) {
       const h = have.get(id), e = parse(line);
-      if (h && h.rev >= e.rev) continue;
+      if (h && (h.text.trim() === line || (e.rev && h.rev >= e.rev))) continue;
       const pieces = [];
       for (let i = 0; i < line.length; i += SEALED_PART) pieces.push(line.slice(i, i + SEALED_PART));
       const inners = pieces.length === 1 ? [line] : pieces.map((p, i) => "Part: " + e.id + " " + e.rev + " " + (i + 1) + "/" + pieces.length + " " + p);
@@ -13417,6 +13431,7 @@ async function mirrorAccountV4() {
       if (h) for (const o of h.outers) if (!outers.includes(o)) out.push(removal(o));
     }
     for (const id of closed) { const h = have.get(id); if (h) for (const o of h.outers) out.push(removal(o)); }
+    for (const o of have.leftover || []) out.push(removal(o));
     if (!out.length) return false;
     withJ(t, () => { S.outbox = S.outbox.concat(out); });
     log("account: " + out.length + " line(s) written to " + jl(t));
@@ -13428,7 +13443,8 @@ async function mirrorAccountV4() {
   const removal = id => toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id, rev: snow() }).trim();
   for (const [id, line] of want) {
     const h = have.get(id), e = parse(line);
-    if (h && h.rev >= e.rev) continue;
+    // A line without revision (older lines of the account) counts as unchanged when its text is.
+    if (h && (h.text.trim() === line || (e.rev && h.rev >= e.rev))) continue;
     // A line that does not fit one sealed line is carried in pieces.
     const pieces = [];
     for (let i = 0; i < line.length; i += SEALED_PART) pieces.push(line.slice(i, i + SEALED_PART));
