@@ -312,7 +312,7 @@ Item taken out of the queue on that date, regardless of reason (completed, dismi
 
 ### 4.9a `#archive-YYYY-MM-DD` — archived (0.9.79)
 
-Taken out of the queue on that date like a done item, but kept: compaction and the retention period never remove it. Every rule that treats an item as closed treats an archived one the same (the core's `has(e, "done")` counts it); only the purge asks `isArchived`. The search always finds archived items and shows them in their own group *Archived*, marked "archived"; done items only with *include done*. In the filters on the left (*Closed entries*), *done* and *archived* show these items in the views as groups of their own, per device, both off by default. The sheet of an entry offers *Archive* beside *Done*; removing the tag reopens the item. A journal that first holds the tag records `Journal version: 0.9.79`, so that older clients only read it.
+Taken out of the queue on that date like a done item, but kept: compaction and the retention period never remove it. Every rule that treats an item as closed treats an archived one the same (the core's `has(e, "done")` counts it); only the purge asks `isArchived`. The search always finds archived items and shows them in their own group *Archived*, marked "archived"; done items only with *include done*. In the filters on the left (*Closed entries*), *done* and *archived* show these items in the views as groups of their own, per device, both off by default. The sheet of an entry offers *Archive* beside *Done*, the detail column beside *Mark as done* (or *Skip instance* in a series); removing the tag reopens the item. A journal that first holds the tag records `Journal version: 0.9.79`, so that older clients only read it.
 
 ### 4.10 `#review-needed`
 

@@ -252,7 +252,8 @@
     #detail .dcount { text-align:right; font-size:12px; color:var(--muted); margin-top:4px; }
     #detail .dre { margin:24px 0 0; padding-top:14px; border-top:.5px solid var(--line); }
     #detail .dre button, #detail .dre .dpick { min-height:44px; font-size:14px; }
-    #detail .dre .ddone, #detail .dre .dseries { width:100%; }
+    #detail .dre .dseries { width:100%; }
+    #detail .dre .dstat { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
     #detail .dre .dseries { margin-top:16px; }
     #detail .dre .dlbl { margin-top:12px; }
     #detail .dre .dgrid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px; }
@@ -1224,7 +1225,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.100</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.101</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1259,7 +1260,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.100</span>
+    <span class="ver">v0.9.101</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -7994,7 +7995,9 @@ function renderDetail() {
       // nothing stands out, so that a click after writing does not close the entry by mistake.
       // A memo has no date, so it is not rescheduled.
       + `<div class="dre" data-dline="${esc(idx)}"><div class="dlbl">Status</div>`
-      + (rec ? `<button type="button" class="sec ddone" data-dact="skip">Skip instance</button>` : `<button type="button" class="sec ddone" data-dact="done">Mark as done</button>`)
+      // Archive beside it, as in the sheet: closed like done, but kept (architecture 4.9a).
+      + `<div class="dstat">` + (rec ? `<button type="button" class="sec" data-dact="skip">Skip instance</button>` : `<button type="button" class="sec" data-dact="done">Mark as done</button>`)
+      + `<button type="button" class="sec" data-dact="archive">Archive</button></div>`
       + (isMemo(e) ? "" : `<div class="dlbl">Reschedule</div><div class="dgrid">${steps.map(([a, l]) => `<button type="button" class="sec" data-dact="${a}">${l}</button>`).join("")}`
       + `<label class="sec dpick"><input type="date" id="dDate"><span>Other date</span></label></div>`)
       + (rec ? `<button type="button" class="danger dseries" data-dact="done">Delete series</button>` : "") + `</div>`;
@@ -10172,7 +10175,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.100, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.101, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10733,7 +10736,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.100";
+const APP_VERSION = "0.9.101";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)

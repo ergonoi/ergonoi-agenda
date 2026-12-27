@@ -252,7 +252,8 @@
     #detail .dcount { text-align:right; font-size:12px; color:var(--muted); margin-top:4px; }
     #detail .dre { margin:24px 0 0; padding-top:14px; border-top:.5px solid var(--line); }
     #detail .dre button, #detail .dre .dpick { min-height:44px; font-size:14px; }
-    #detail .dre .ddone, #detail .dre .dseries { width:100%; }
+    #detail .dre .dseries { width:100%; }
+    #detail .dre .dstat { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
     #detail .dre .dseries { margin-top:16px; }
     #detail .dre .dlbl { margin-top:12px; }
     #detail .dre .dgrid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px; }
@@ -6086,7 +6087,9 @@ function renderDetail() {
       // nothing stands out, so that a click after writing does not close the entry by mistake.
       // A memo has no date, so it is not rescheduled.
       + `<div class="dre" data-dline="${esc(idx)}"><div class="dlbl">Status</div>`
-      + (rec ? `<button type="button" class="sec ddone" data-dact="skip">Skip instance</button>` : `<button type="button" class="sec ddone" data-dact="done">Mark as done</button>`)
+      // Archive beside it, as in the sheet: closed like done, but kept (architecture 4.9a).
+      + `<div class="dstat">` + (rec ? `<button type="button" class="sec" data-dact="skip">Skip instance</button>` : `<button type="button" class="sec" data-dact="done">Mark as done</button>`)
+      + `<button type="button" class="sec" data-dact="archive">Archive</button></div>`
       + (isMemo(e) ? "" : `<div class="dlbl">Reschedule</div><div class="dgrid">${steps.map(([a, l]) => `<button type="button" class="sec" data-dact="${a}">${l}</button>`).join("")}`
       + `<label class="sec dpick"><input type="date" id="dDate"><span>Other date</span></label></div>`)
       + (rec ? `<button type="button" class="danger dseries" data-dact="done">Delete series</button>` : "") + `</div>`;
