@@ -75,6 +75,23 @@ export default async function ({ svc, b }) {
   check(sb.alias === "Shop", "a change made in version 4 after the separation stays there (" + sb.alias + ")");
 
   // Deleting the file of version 3; the words of version 4 still open the account.
+  // With the file of version 3 still there and an empty file of version 3 under the words of
+  // version 4, those words open the separated account.
+  {
+    const D = await device(b, { phone: true });
+    await D.goto(svc.url);
+    await D.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 10000 });
+    D.evaluate(async ([w, u]) => { await finishSetup(w, { mode: "server", server: u }, "Markus", await deriveKeysV(w, KEY_V3)); }, [newWords, svc.url.replace(/\/$/, "")]).catch(() => {});
+    await D.waitForFunction(() => typeof S !== "undefined" && S.keys && S.etag, { timeout: 20000 }).catch(() => {});
+    await D.evaluate(() => sync()).catch(() => {}); await sleep(1000);
+    await D.close();
+    const G = await device(b, { phone: true });
+    await joinAccount(G, svc.url, newWords);
+    for (let i = 0; i < 6; i++) { await G.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(G); }
+    const sg = await G.evaluate(([t, shop]) => ({ setup: !!document.getElementById("dlgSetup")?.open, sep: accountV4() === t, a4: withJ("", () => LS.getItem(K("account4"))), shop: extraJournals().some(x => x.id === shop), entry: parseLines(withJ(t, () => S.snap)).some(e => /Plane the boards/.test(e.text)), log: logLines().filter(l => /setup:|account|error|rejection/.test(l)).map(l => l.slice(25)).slice(-12) }), [t, shop]);
+    check(!sg.setup && sg.sep && sg.shop && sg.entry, "with the file of version 3 still there and an empty one under them, the words of version 4 open the separated account " + JSON.stringify(sg));
+    await G.close();
+  }
   await A.evaluate(() => { setView("settings"); settingsTab("account"); prepSettings(); });
   const shown = await A.evaluate(() => ({ sec: !document.getElementById("v3Section").classList.contains("hidden"), del: !document.getElementById("btnDeleteV3").classList.contains("hidden"), sepBtn: document.getElementById("btnSeparate").classList.contains("hidden") }));
   check(shown.sec && shown.del && shown.sepBtn, "Settings show Delete the version 3 file " + JSON.stringify(shown));
