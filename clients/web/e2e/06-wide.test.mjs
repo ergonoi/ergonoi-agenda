@@ -1,4 +1,4 @@
-// Three columns on wide screens (contract 20) in the click dummy.
+// Three columns on wide screens in the click dummy.
 import { device, check, sleep, DUMMY } from "./lib.mjs";
 
 export default async function ({ b }) {

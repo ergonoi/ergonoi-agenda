@@ -1,5 +1,5 @@
-// Design contract, section 13: the computed styles of the running app on a
-// desktop and on a phone, screen by screen, against the rules of the contract. Deviations known
+// The rules of the interface: the computed styles of the running app on a
+// desktop and on a phone, screen by screen, against these rules. Deviations known
 // when the test was written are listed in contract-baseline.json; the test fails only on new ones
 // and names those that are gone, so the list can shrink. UPDATE_CONTRACT=1 writes the list anew.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -79,7 +79,7 @@ export default async function ({ svc, b }) {
   for (const [kind, opts] of [["desktop", { width: 1440, height: 900 }], ["phone", { phone: true }]]) {
     const A = await device(b, opts);
     await newAccount(A, svc.url);
-    // The contract's sizes hold for the standard density; phones start compact, so the audit switches that off.
+    // The sizes hold for the standard density; phones start compact, so the audit switches that off.
     await A.evaluate(() => { document.documentElement.classList.remove("compact"); try { LS.setItem("agenda.compact", "0"); } catch {} });
     await A.evaluate(() => { writeView("Home"); writeView("Work"); applyView("Home"); });
     await A.evaluate(s => { window.SCALE_LIST = s; }, SCALE);
@@ -108,5 +108,5 @@ export default async function ({ svc, b }) {
   const fresh = now.filter(x => !known.has(x)), gone = [...known].filter(x => !found.has(x));
   for (const x of fresh) console.log("  NEW  " + x);
   if (gone.length) console.log(`  ${gone.length} known deviation(s) gone; UPDATE_CONTRACT=1 shortens the list`);
-  check(!fresh.length, `no new deviations from the design contract (${fresh.length} new, ${known.size} known)`);
+  check(!fresh.length, `no new deviations from the rules of the interface (${fresh.length} new, ${known.size} known)`);
 }

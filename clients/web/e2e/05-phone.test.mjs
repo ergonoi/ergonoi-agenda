@@ -1,4 +1,4 @@
-// The phone layout (contract 16) in the click dummy: bottom bar, header,
+// The phone layout in the click dummy: bottom bar, header,
 // menu, settings pages, search in the header.
 import { device, check, sleep, DUMMY } from "./lib.mjs";
 

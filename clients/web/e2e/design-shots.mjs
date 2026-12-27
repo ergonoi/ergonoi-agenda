@@ -1,4 +1,4 @@
-// Screenshots of the current state for the design contract (appendix A), written into
+// Screenshots of the current state, written into
 // DESIGN_DIR/shots. Run: DESIGN_DIR=<folder> node design-shots.mjs
 import { join } from "node:path";
 import { browser, device, newAccount, joinAccount, sleep, startService, settled } from "./lib.mjs";

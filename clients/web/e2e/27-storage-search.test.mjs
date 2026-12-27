@@ -1,5 +1,5 @@
-// Search past the filter with one tap (contract 24); storage per journal and the largest entries,
-// a warning from 80 % (contract 28); notes are cut to fit one encrypted line (architecture 2.4).
+// Search past the filter with one tap; storage per journal and the largest entries,
+// a warning from 80 %; notes are cut to fit one encrypted line (architecture 2.4).
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 
 export default async function ({ svc, b }) {

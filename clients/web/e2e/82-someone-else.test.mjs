@@ -1,4 +1,4 @@
-// Someone else at the PIN (contract 28): from a locked browser another person signs in; the
+// Someone else at the PIN: from a locked browser another person signs in; the
 // first person stays, encrypted, and appears in the list under the name of its account.
 // Someone new sets up exactly as on the first visit, without being asked for a name.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";

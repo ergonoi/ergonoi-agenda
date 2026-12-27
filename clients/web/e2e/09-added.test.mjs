@@ -1,4 +1,4 @@
-// After adding (contract 17): a card below the add field names the new item; Go to item opens
+// After adding: a card below the add field names the new item; Go to item opens
 // it in the list.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 
