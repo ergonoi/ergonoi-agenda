@@ -92,6 +92,50 @@ export default async function ({ svc, b }) {
     check(!sg.setup && sg.sep && sg.shop && sg.entry, "with the file of version 3 still there and an empty one under them, the words of version 4 open the separated account " + JSON.stringify(sg));
     await G.close();
   }
+  // The copy of the account in the journal of version 4 lost lines and the separation mark: the
+  // words of version 4 still open the separated account, by the pointer in the file of version
+  // 3, and the device takes the missing lines from there once.
+  {
+    const stripped = await A.evaluate(async ([t, shop]) => {
+      withJ("", () => LS.setItem(K("filled"), "1"));
+      const have = await sealedAccountLines(t), out = [];
+      for (const [id, v] of have) { const e = parse(v.text); if (e && (ACCOUNT_RE.test(e.text) || /^View:/.test(e.text))) continue; for (const o of v.outers) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: o, rev: snow() }).trim()); }
+      withJ(t, () => { S.outbox = S.outbox.concat(out); });
+      await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      const left = await sealedAccountLines(t);
+      return { removed: out.length, left: left.size, mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), shop: [...left.values()].some(v => v.text.includes(shop)) };
+    }, [t, shop]);
+    check(stripped.removed > 0 && !stripped.mark && !stripped.shop, "the copy of the account lost lines and the mark " + JSON.stringify(stripped));
+    const H = await device(b, { phone: true });
+    await joinAccount(H, svc.url, newWords);
+    for (let i = 0; i < 8; i++) { await H.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(H); }
+    const sh = await H.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { sep: accountV4() === t, keys: keyLines().has(shop), shopJ: extraJournals().some(x => x.id === shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), sealedShop: [...left.values()].some(v => v.text.includes(shop)), log: logLines().filter(l => /setup:|account:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    const noticeH = await H.evaluate(() => (S.notices || []).some(n => /can now also be opened/.test(n.text || n.msg || JSON.stringify(n))) || document.body.innerText.includes("can now also be opened"));
+    check(!noticeH, "no notice about words that open the account too");
+    check(sh.sep && sh.keys && sh.shopJ && sh.mark && sh.sealedShop, "the words of version 4 open the separated account by the pointer and fill in what was missing " + JSON.stringify(sh));
+    await H.close();
+    // The same with the file of version 3 under the words of version 4 deleted.
+    const D2 = await device(b, { phone: true });
+    await D2.goto(svc.url);
+    await D2.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 10000 });
+    D2.evaluate(async ([w, u]) => { await finishSetup(w, { mode: "server", server: u }, "Markus", await deriveKeysV(w, KEY_V3)); }, [newWords, svc.url.replace(/\/$/, "")]).catch(() => {});
+    await D2.waitForFunction(() => typeof S !== "undefined" && S.keys && S.etag, { timeout: 20000 }).catch(() => {});
+    const del = await D2.evaluate(async ([w, u]) => { await deleteOnServer(""); const p = await peekJournal(u, w); return !!(p && p.deleted); }, [newWords, svc.url.replace(/\/$/, "")]).catch(e => String(e));
+    await D2.close();
+    await A.evaluate(async t => {
+      withJ(t, () => { S.etag = ""; }); await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      const have = await sealedAccountLines(t), out = [];
+      for (const [, v] of have) { const e = parse(v.text); if (e && (ACCOUNT_RE.test(e.text) || /^View:/.test(e.text))) continue; for (const o of v.outers) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: o, rev: snow() }).trim()); }
+      withJ(t, () => { S.outbox = S.outbox.concat(out); });
+      await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+    }, t);
+    const I = await device(b, { phone: true });
+    await joinAccount(I, svc.url, newWords);
+    for (let i = 0; i < 8; i++) { await I.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(I); }
+    const si = await I.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { sep: accountV4() === t, keys: keyLines().has(shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), log: logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    check(del === true && si.sep && si.keys && si.mark && si.log.some(l => /by the pointer/.test(l)), "with the file under the words of version 4 deleted, likewise " + JSON.stringify({ del, si }));
+    await I.close();
+  }
   await A.evaluate(() => { setView("settings"); settingsTab("account"); prepSettings(); });
   const shown = await A.evaluate(() => ({ sec: !document.getElementById("v3Section").classList.contains("hidden"), del: !document.getElementById("btnDeleteV3").classList.contains("hidden"), sepBtn: document.getElementById("btnSeparate").classList.contains("hidden") }));
   check(shown.sec && shown.del && shown.sepBtn, "Settings show Delete the version 3 file " + JSON.stringify(shown));
@@ -120,9 +164,9 @@ export default async function ({ svc, b }) {
   await joinAccount(F, svc.url, newWords);
   for (let i = 0; i < 6; i++) { await F.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(F); }
   const sf = await F.evaluate(([t, shop]) => ({ sep: accountV4() === t, shop: extraJournals().some(x => x.id === shop), entry: parseLines(withJ(t, () => S.snap)).some(e => /Plane the boards/.test(e.text)) }), [t, shop]);
-  check(dk && dk.exists && dk.entries === 0 && sf.sep && sf.shop && sf.entry, "with an empty file of version 3 under them, the words of version 4 open the separated account " + JSON.stringify({ dk, sf }));
+  check(dk && !(dk.exists && dk.entries) && sf.sep && sf.shop && sf.entry, "with an empty file of version 3 under them, the words of version 4 open the separated account " + JSON.stringify({ dk, sf }));
   const fl = await F.evaluate(() => logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)));
-  check(fl.some(l => /separation mark open/.test(l)) && fl.some(l => /file of version 3 under the words: 0/.test(l)), "the setup writes what it found into the log, which is on by default " + JSON.stringify(fl));
+  check(fl.some(l => /separation mark open/.test(l)) && fl.some(l => /file of version 3 under the words: (0|deleted)/.test(l)), "the setup writes what it found into the log, which is on by default " + JSON.stringify(fl));
   await F.close();
   check(!A.errors.length && !B.errors.length && !C.errors.length, "no page errors " + A.errors.concat(B.errors, C.errors).join(" | "));
   await A.close(); await B.close();

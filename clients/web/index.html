@@ -1242,7 +1242,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.110</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.111</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1277,7 +1277,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.110</span>
+    <span class="ver">v0.9.111</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10267,7 +10267,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.110, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.111, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10828,7 +10828,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.110";
+const APP_VERSION = "0.9.111";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13398,7 +13398,7 @@ async function mirrorAccountV4() {
   const kt = withJ(t, () => S.keys);
   if (!kt || !kt.box) return false;
   // The step itself, once: the pointer and the notice about the words.
-  if (accountMovedTo() !== t) {
+  if (accountV4() !== t && accountMovedTo() !== t) {
     withJ("", () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Account moved: " + t + " #type-meta"; });
     addNotice("Your account can now also be opened with the words of the journal " + journalName(t) + " (its dialog: Show words). Your words so far go on opening it as before.", "account4");
     log("account: copied to " + jl(t) + " (version 4); its words open the account too");
@@ -13527,6 +13527,36 @@ async function syncSeparated() {
   }
   const { raw } = derive(true);
   if (raw.length) { S.quarantine = S.quarantine.concat(raw); S.wc = S.wc.split("\n").filter(l => !raw.includes(l.trim())).join("\n"); }
+  // Once: account lines missing in the journal of version 4 are taken from the file of version 3,
+  // and the separation is marked there if the mark is missing. Lines the journal of version 4
+  // holds are neither replaced nor removed; the file of version 3 stays as it is.
+  if (!LS.getItem(K("filled")) && v4Read.get(t)) {
+    try {
+      const have = await sealedAccountLines(t), add = [];
+      const text = await backend().raw();
+      if (text && text.trim()) {
+        const { plain } = await decryptFile(text);
+        for (const e of currentOf(plain.map(parse).filter(Boolean)).values()) {
+          if (!e.id || have.has(e.id) || !isMeta(e) || has(e, "done") || has(e, "removed") || has(e, "moved")) continue;
+          if (ACCOUNT4_RE.test(e.text) || SEPARATED_RE.test(e.text) || /^(Journal id|Journal version|Default journal moved|Account moved):/.test(e.text)) continue;
+          const k = KEY_RE.exec(e.text);
+          if (k && k[1] === t) continue;
+          if (/^View:/.test(e.text) && e.text.includes("@" + t)) e.text = e.text.split("@" + t).join("@");
+          add.push(e);
+        }
+      }
+      if (![...have.values()].some(v => { const e = parse(v.text); return e && SEPARATED_RE.test(e.text) && !has(e, "done"); }))
+        add.push(parse("Account separated: " + today() + " #type-meta #id-" + snow() + " #rev-" + snow()));
+      if (add.length) {
+        const pend0 = sepPending();
+        S.snap = (S.snap.trim() ? S.snap + "\n" : "") + add.map(e => toLine(e).trim()).join("\n");
+        for (const e of add) pend0.add(e.id);
+        sepPendingSave(pend0);
+        log("account: " + add.length + " line(s) missing in " + jl(t) + " taken from the file of version 3");
+      }
+      LS.setItem(K("filled"), "1");
+    } catch (err) { log("account: the missing lines were not taken from the file of version 3 yet: " + err.message); }
+  }
   const pend = sepPending();
   if (S.outbox.length) {
     for (const l of S.outbox) { const e = parseOut(l); if (e && e.id) pend.add(e.id); }
@@ -14383,7 +14413,10 @@ async function peekJournal(server, phrase) {
     // The examples of a new journal count as none.
     const cur = [...currentOf(es).values()].filter(e => !has(e, "done"));
     const entries = cur.filter(e => !isMeta(e) && !EX_RE.test(e.text) && !/^(View:|Account moved:|Default journal moved:)/.test(e.text)).length;
-    return { exists: true, keys, name: nl ? nl.text.replace(/^Journal name:\s*/, "") : "", entries };
+    // The pointer a separation leaves in the file of version 3: the journal of version 4 that is the account.
+    let pointer4 = "";
+    for (const e of cur) { const m = ACCOUNT4_RE.exec(e.text); if (m) pointer4 = m[1]; }
+    return { exists: true, keys, name: nl ? nl.text.replace(/^Journal name:\s*/, "") : "", entries, pointer4 };
   }
   return { exists: false };
 }
@@ -14640,7 +14673,9 @@ $("setupOk").onclick = async () => {
         const pk = await peekJournal(serverInput(), v4.words).catch(() => null);
         // A separated account opens from the journal of version 4 alone, also when
         // its file of version 3 is deleted.
-        if (v4.separated) {
+        // Separated: marked so in the journal of version 4, or named by the pointer in the file of version 3.
+        if (v4.separated || (pk && pk.pointer4 === v4.id)) {
+          log("setup: separated account " + jl(v4.id) + (v4.separated ? "" : " (by the pointer in the file of version 3)"));
           setupOther = v4.words; setupOtherName = v4.name; setupOtherKeys = await deriveKeysV(v4.words, KEY_V3);
           setupSeparated = { id: v4.id, words: $("phraseInput").value.trim() };
           showSetup("exists");
@@ -14670,7 +14705,8 @@ $("setupOk").onclick = async () => {
       const pk = v4 && v4.words ? await peekJournal(serverInput(), v4.words).catch(() => null) : null;
       $("setupMsg").textContent = "";
       // A separated account opens from the journal of version 4, as above.
-      if (v4 && v4.words && v4.separated) {
+      if (v4 && v4.words && (v4.separated || (pk && pk.pointer4 === v4.id))) {
+        log("setup: separated account " + jl(v4.id) + (v4.separated ? "" : " (by the pointer in the file of version 3)"));
         setupOther = v4.words; setupOtherName = v4.name; setupOtherKeys = await deriveKeysV(v4.words, KEY_V3);
         setupSeparated = { id: v4.id, words: $("phraseInput").value.trim() };
         showSetup("exists");
