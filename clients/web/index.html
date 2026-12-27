@@ -1242,7 +1242,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.107</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.108</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1277,7 +1277,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.107</span>
+    <span class="ver">v0.9.108</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -5275,6 +5275,8 @@ function hiddenJournal(j) { return upgradedJournals().some(m => m.id === j); }
 // lines, views) and is no longer a journal of entries. Kept in this browser, and found again on
 // every device from the journal id (defaultMovedCheck).
 function defaultMoved() {
+  // The file of version 3 of a separated account is an account of its own: nothing moved.
+  if (!accountV4() && pointer4()) return "";
   const id = withJ("", () => { try { return LS.getItem(K("moved4")) || ""; } catch { return ""; } });
   return id && extraJournals().some(m => m.id === id && m.upgraded === undefined) ? id : "";
 }
@@ -6282,8 +6284,10 @@ const keyLineFailed = new Set(); // logged once per page
 async function adoptJournals() {
   const keys = keyLines(), closed = closedKeyIds();
   let changed = false;
+  // The file of version 3 of a separated account: the journal of version 4 is not one of it.
+  const p4 = !accountV4() ? pointer4() : "";
   for (const [id, k] of keys) {
-    if (!codeKind(k.phrase)) continue;
+    if (!codeKind(k.phrase) || id === p4) continue;
     // A journal of version 4: found from the words on other devices,
     // step 2; until then a device that holds it keeps it and one that does not leaves it.
     if (k.role === "own4") {
@@ -6332,8 +6336,9 @@ async function adoptJournals() {
     log(jl(id) + ": added from the journal list of the account");
     changed = true;
   }
+  if (p4 && extraJournals().some(x => x.id === p4)) { forgetJournal(p4); log("account: " + jl(p4) + " is the separated account of version 4, not a journal of this one"); changed = true; }
   for (const m of extraJournals()) {
-    if (keys.has(m.id) || m.handover) continue;
+    if (keys.has(m.id) || m.handover || m.id === p4) continue;
     if (closed.has(m.id)) { forgetJournal(m.id); log(jl(m.id) + ": removed on another device"); changed = true; continue; }
     // A journal added before the list existed is entered now.
     const phrase = withJ(m.id, () => S.phrase);
@@ -10261,7 +10266,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.107, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.108, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10822,7 +10827,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.107";
+const APP_VERSION = "0.9.108";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13302,7 +13307,7 @@ async function makeDefault(j) {
 // On another device: the default journal says it moved. Its key line gives the words.
 function followDefaultMove() {
   const target = withJ("", () => { for (const e of parseLines(S.wc)) { const m = !has(e, "done") && MOVED_RE.exec(e.text); if (m) return m[1]; } return ""; });
-  if (!target) return false;
+  if (!target || target === pointer4()) return false;
   if (!extraJournals().some(x => x.id === target) || !withJ(target, () => S.keys)) return false; // added first, then followed
   swapDefault(target);
   addNotice("Your default journal is now " + journalName("") + "; set up new devices with its words.", "default-moved");
@@ -13401,6 +13406,8 @@ async function mirrorAccountV4() {
   // Every open line of the account, so that the journal of version 4 holds it whole and can
   // be its primary file (after the separation): private lines, views, definitions, its name. The pointer
   // for the file of version 3 stays there only.
+  // The file of version 3 of a separated account is an account of its own: it copies nothing.
+  if (!accountV4() && pointer4()) return false;
   // Separated, the journal of version 4 is the account itself: only the lines changed
   // on this device are written; lines of other devices are neither replaced nor removed.
   const sep = accountV4() === t, pend = sep ? sepPending() : null, closed = new Set();
@@ -13475,6 +13482,17 @@ async function mirrorAccountV4() {
 // of version 3 is no longer written; the owner may delete it on the server.
 // ---------------------------------------------------------------------------
 const ACCOUNT4_RE = /^Account in version 4:\s*([0-9a-f]{12})\s+(.+?)\s*$/;
+// The journal of version 4 named by the pointer in the file of version 3 ("" if none).
+let pointer4Cache = { snap: null, id: "" };
+function pointer4() {
+  const snap = withJ("", () => S.snap || "");
+  if (pointer4Cache.snap !== snap) {
+    let id = "";
+    if (snap.includes("Account in version 4")) for (const e of currentOf(parseLines(snap)).values()) { const m = !has(e, "done") && ACCOUNT4_RE.exec(e.text); if (m) id = m[1]; }
+    pointer4Cache = { snap, id };
+  }
+  return pointer4Cache.id;
+}
 const SEPARATED_RE = /^Account separated:/;
 // The journal of version 4 that is the account's primary file on this device, if separated.
 function accountV4() { return withJ("", () => LS.getItem(K("account4")) || ""); }

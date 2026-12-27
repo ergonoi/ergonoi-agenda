@@ -35,8 +35,18 @@ export default async function ({ svc, b }) {
   // Separate.
   // As by 0.9.104 to 0.9.106: separated without closing the links in the file of version 3;
   // the device of version 4 closes them once at its next sync.
-  const n = await A.evaluate(async () => { const was = window.detachLines; window.detachLines = () => []; try { return await separateAccount(); } catch (err) { return "error: " + err.message; } finally { window.detachLines = was; withJ("", () => LS.removeItem(K("detached"))); } });
+  const n = await A.evaluate(async () => { const was = window.detachLines; window.detachLines = () => []; try { return await separateAccount(); } catch (err) { return "error: " + err.message; } finally { window.keepLinks = was; } });
+  // Before the device of version 4 closes the links, a device that signs in with the words of
+  // version 3 leaves the journal of version 4 alone.
   await A.evaluate(() => { LS.setItem("agenda.logOn", "1"); });
+  const E = await device(b, { phone: true });
+  await joinAccount(E, svc.url, oldWords);
+  await E.evaluate(() => { LS.setItem("agenda.logOn", "1"); });
+  for (let i = 0; i < 4; i++) { await E.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(E); }
+  const se = await E.evaluate(t => ({ v4: extraJournals().some(x => x.id === t), moved: defaultMoved(), writes: logLines().filter(l => /line\(s\) (written|copied) to|journal .*: POST/.test(l) && l.includes(t.slice(0, 4))).length }), t);
+  check(!se.v4 && !se.moved && se.writes === 0, "with the links still open, the words of version 3 leave the journal of version 4 alone " + JSON.stringify(se));
+  await E.close();
+  await A.evaluate(() => { window.detachLines = window.keepLinks; withJ("", () => LS.removeItem(K("detached"))); });
   await syncA(3);
   check(await A.evaluate(() => logLines().some(l => /line\(s\) that linked the file of version 3 to .* closed there/.test(l))), "the links in the file of version 3 are closed once from the device of version 4");
   const sa = await A.evaluate(([t, shop]) => ({ sep: accountV4() === t, keys: keyLines().has(shop), list: [...document.querySelectorAll("#journalList [data-jopen]")].map(x => x.dataset.jopen) }), [t, shop]);
