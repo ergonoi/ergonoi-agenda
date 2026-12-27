@@ -1,0 +1,63 @@
+// Stage 3: the owner separates the account. The journal of version 4 becomes the account's own
+// file (read and written there), the file of version 3 gets the entries back and the owner words
+// of the journal of version 4, so that the words of version 3 sign in to it; the file of version 3
+// is no longer written and can be deleted, after which the words of version 4 still open the
+// account.
+import { device, newAccount, joinAccount, check, sleep, settled } from "./lib.mjs";
+export default async function ({ svc, b }) {
+  const A = await device(b, { width: 1440, height: 900 });
+  await newAccount(A, svc.url); await settled(A);
+  const syncA = async (n = 3) => { for (let i = 0; i < n; i++) { await A.evaluate(() => sync()); await sleep(250); await settled(A); } };
+  const shop = await A.evaluate(async () => { const before = new Set(extraJournals().map(x => x.id)); await joinJournal(newPhrase("en"), true, "Shop", true); return extraJournals().find(x => !before.has(x.id)).id; });
+  await A.evaluate(async () => { withJ("", () => { S.wc += "\nPlane the boards #facet-work\nView: Work | on work@ #type-meta"; }); await sync(); });
+  await syncA(2);
+  const oldWords = await A.evaluate(() => withJ("", () => S.phrase));
+  const t = (await A.evaluate(() => moveToV4("", "Markus"))).id; await settled(A);
+  await syncA(5);
+  check(await A.evaluate(t => accountMovedTo() === t, t), "stage 2 in place");
+  const newWords = await A.evaluate(t => withJ(t, () => S.phrase), t);
+
+  // Separate.
+  const n = await A.evaluate(async () => { try { return await separateAccount(); } catch (err) { return "error: " + err.message; } });
+  await syncA(3);
+  const sa = await A.evaluate(([t, shop]) => ({ sep: accountV4() === t, keys: keyLines().has(shop), list: [...document.querySelectorAll("#journalList [data-jopen]")].map(x => x.dataset.jopen) }), [t, shop]);
+  check(typeof n === "number" && n >= 1, "separated; entries written back to the file of version 3: " + n);
+  check(sa.sep && sa.keys, "the account is read from the journal of version 4, its key lines included " + JSON.stringify(sa));
+  const v3 = await A.evaluate(async w => { const p = await peekJournal(location.origin, w); return p && { exists: p.exists, entries: p.entries }; }, oldWords);
+  check(v3.exists && v3.entries >= 1, "the file of version 3 holds the entries again " + JSON.stringify(v3));
+
+  // A change of the account goes to the journal of version 4 only.
+  await A.evaluate(() => { LS.setItem("agenda.logOn", "1"); LS.setItem("agenda.log", "[]"); });
+  await A.evaluate(shop => setJournalAlias(shop, "Laden"), shop); await syncA(4);
+  const posts = await A.evaluate(() => logLines().filter(l => /default journal: (POST|PUT)/.test(l)).length);
+  const before3 = 0, after3 = posts;
+  const sealed = await A.evaluate(async t => [...(await sealedAccountLines(t)).values()].some(v => /Laden/.test(v.text)), t);
+  check(sealed && after3 === before3, "a changed account line is in the journal of version 4, the file of version 3 stays as it was (" + posts + " writes to it)");
+
+  // The words of version 3 sign in to the journal of version 4.
+  const B = await device(b, { phone: true });
+  await joinAccount(B, svc.url, oldWords);
+  await B.evaluate(() => { LS.setItem("agenda.logOn", "1"); });
+  for (let i = 0; i < 6; i++) { await B.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(B); }
+  const sb = await B.evaluate(([t, shop]) => ({ sep: accountV4() === t, moved: defaultMoved() === t, shop: extraJournals().some(x => x.id === shop), alias: journalName(shop) }), [t, shop]);
+  const bw = await B.evaluate(() => logLines().filter(l => /line\(s\) (written|copied) to/.test(l)).length);
+  check(bw <= 1, "the device that followed does not keep writing the account (" + bw + ")");
+  check(sb.sep && sb.moved && sb.shop && sb.alias === "Laden", "the words of version 3 sign in to the journal of version 4 " + JSON.stringify(sb));
+
+  // Deleting the file of version 3; the words of version 4 still open the account.
+  await A.evaluate(() => { setView("settings"); settingsTab("account"); prepSettings(); });
+  const shown = await A.evaluate(() => ({ sec: !document.getElementById("v3Section").classList.contains("hidden"), del: !document.getElementById("btnDeleteV3").classList.contains("hidden"), sepBtn: document.getElementById("btnSeparate").classList.contains("hidden") }));
+  check(shown.sec && shown.del && shown.sepBtn, "Settings show Delete the version 3 file " + JSON.stringify(shown));
+  await A.evaluate(() => { document.getElementById("btnDeleteV3").click(); document.getElementById("btnDeleteV3").click(); }); await sleep(1500);
+  const gone = await A.evaluate(async w => { const p = await peekJournal(location.origin, w); return !!(p && p.deleted); }, oldWords);
+  check(gone, "the file of version 3 is deleted on the server");
+  await syncA(2);
+  check(await A.evaluate(() => !S.gone && !!withJ("", () => S.keys)), "the device goes on after the deletion");
+  const C = await device(b, { phone: true });
+  await joinAccount(C, svc.url, newWords);
+  for (let i = 0; i < 6; i++) { await C.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(C); }
+  const sc = await C.evaluate(([t, shop]) => ({ sep: accountV4() === t, shop: extraJournals().some(x => x.id === shop), entry: parseLines(withJ(t, () => S.snap)).some(e => /Plane the boards/.test(e.text)) }), [t, shop]);
+  check(sc.sep && sc.shop && sc.entry, "the words of version 4 open the account after the file of version 3 is deleted " + JSON.stringify(sc));
+  check(!A.errors.length && !B.errors.length && !C.errors.length, "no page errors " + A.errors.concat(B.errors, C.errors).join(" | "));
+  await A.close(); await B.close(); await C.close();
+}

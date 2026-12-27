@@ -1197,6 +1197,12 @@
         <button type="button" id="btnDeleteAccount" class="danger">Delete account on server</button>
       </div>
     </section>
+    <section data-st="account" id="v3Section" class="hidden">
+      <h3>Version 3</h3>
+      <p class="hint" style="margin-top:0" id="v3Hint"></p>
+      <div class="btnrow"><button type="button" class="sec" id="btnSeparate">Separate the accounts</button><button type="button" class="danger" id="btnDeleteV3">Delete the version 3 file on server</button></div>
+      <p class="hint" id="v3Msg"></p>
+    </section>
     <section data-st="device">
       <h3>Name in this browser</h3>
       <p class="hint" style="margin-top:0">Shown when choosing who is using this browser; by default the name of your journal.</p>
@@ -3169,6 +3175,7 @@ function storedRevs() {
 }
 async function syncOne() {
   if (!S.keys) return;
+  if (CUR === "" && accountV4()) { await syncSeparated(); return; }
   // The owner decides first about a change made outside the app (decision 25).
   if (OUTSIDE_HOLD.has(CUR)) return;
   // Deleted on the server: only look whether someone has restored it.
@@ -3273,6 +3280,7 @@ async function syncOne() {
 
     // 3. Fetch the journal (conditional) and decrypt it.
     await fetchJournal();
+    if (CUR === "" && await followSeparated()) return;
 
     // 4. Confirm outbox lines; detect superseded local edits.
     const snapEntries = parseLines(S.snap);
@@ -8106,6 +8114,7 @@ settingsTab(localStorage.getItem("agenda.stab"));
 function prepSettings() { withJ("", () => {
   const c = S.cfg;
   renderJournalList();
+  renderV3Section();
   renderStorage();
   renderExRow();
   $("journalSection").classList.toggle("hidden", c.mode === "local");
@@ -8258,7 +8267,7 @@ $("btnCompact").onclick = async () => {
   const done = [], same = [];
   try {
     for (const j of journals()) {
-      if (!withJ(j, () => S.keys && canReplace(S.keys))) continue;
+      if (!withJ(j, () => S.keys && canReplace(S.keys)) || (!j && accountV4())) continue;
       const before = withJ(j, () => S.snap.split("\n").filter(l => l.trim()).length);
       sizeLimitHit.add(j);
       const ok = await withJAsync(j, () => maybeCompact(true)).catch(err => { log(jl(j) + ": compaction failed: " + err.message); return false; });
@@ -8271,6 +8280,30 @@ $("btnCompact").onclick = async () => {
   b.disabled = false;
   scheduleSync();
 };
+// Settings → Account → Version 3 (stage 3): separating the account from its file of version 3,
+// and deleting that file afterwards.
+function renderV3Section() {
+  const t = defaultMoved(), sep = accountV4(), gone = withJ("", () => LS.getItem(K("v3deleted")));
+  const can = !!t && ownsV4(t) && accountMovedTo() === t;
+  $("v3Section").classList.toggle("hidden", !(sep || can) || S.cfg.mode === "local");
+  $("btnSeparate").classList.toggle("hidden", !!sep);
+  $("btnDeleteV3").classList.toggle("hidden", !sep || !!gone);
+  $("v3Hint").textContent = sep
+    ? (gone ? "Your account lives in the journal of version 4; its file of version 3 is deleted." : "Your account lives in the journal of version 4; the file of version 3 is no longer written, and its words sign in here.")
+    : "Makes the journal of version 4 the account's own file; the file of version 3 keeps everything and its words sign in to the new one.";
+}
+twoTap($("btnSeparate"), "Separate the accounts", () => "Tap again to separate the accounts", async () => {
+  const b = $("btnSeparate"); b.disabled = true; $("v3Msg").textContent = "Separating…";
+  try { const n = await separateAccount(); $("v3Msg").textContent = "Separated; " + n + " entries are kept in the file of version 3."; }
+  catch (err) { $("v3Msg").textContent = "Not separated: " + err.message; }
+  b.disabled = false; delete b.dataset.armed; b.textContent = b.dataset.label; renderV3Section();
+});
+twoTap($("btnDeleteV3"), "Delete the version 3 file on server", () => "Tap again: delete the file of version 3 on the server", async () => {
+  const b = $("btnDeleteV3"); b.disabled = true;
+  try { await deleteOnServer(""); withJ("", () => LS.setItem(K("v3deleted"), "1")); $("v3Msg").textContent = "The file of version 3 is deleted on the server."; }
+  catch (err) { $("v3Msg").textContent = "Not deleted: " + err.message; }
+  b.disabled = false; delete b.dataset.armed; b.textContent = b.dataset.label; renderV3Section();
+});
 $("btnLogCopy").onclick = async () => {
   const b = $("btnLogCopy");
   try { await navigator.clipboard.writeText(diagnosticLog()); b.textContent = "Copied"; }
@@ -9234,7 +9267,7 @@ $("storageList").addEventListener("click", ev => {
 });
 function renderJournalList() {
   const res = reservations();
-  $("journalList").innerHTML = journals().map(j => {
+  $("journalList").innerHTML = journals().filter(j => j || !accountV4()).map(j => {
     const fs = [...res.entries()].filter(([, js]) => js.includes(j)).map(([f]) => `<span class="f"><span class="sw" style="background:${facetColor(facetKey(f, j)) || "var(--line)"}"></span>${esc(f)}</span>`);
     const acct = (withJ(j, () => LS.getItem(K("acct"))) || "");
     // The version of the journal (8.11e) and the level of access (audit U2): owner, ally
@@ -11435,27 +11468,58 @@ async function mirrorAccountV4() {
     log("account: copied to " + jl(t) + " (version 4); its words open the account too");
     return true;
   }
+  // Every open line of the account, so that the journal of version 4 holds it whole and can
+  // be its primary file (stage 3): private lines, views, definitions, its name. The pointer
+  // for the file of version 3 stays there only.
+  // Separated (stage 3), the journal of version 4 is the account itself: only the lines changed
+  // on this device are written; lines of other devices are neither replaced nor removed.
+  const sep = accountV4() === t, pend = sep ? sepPending() : null, closed = new Set();
   const want = new Map();
   for (const e of withJ("", () => currentOf(parseLines(S.snap)).values())) {
-    if (has(e, "done") || has(e, "removed") || !(PRIVATE_RE.test(e.text) || /^View:/.test(e.text))) continue;
+    if (sep && !pend.has(e.id)) continue;
+    // Entries moved to the journal of version 4 (tombstones) are not account lines.
+    if (!e.id || has(e, "done") || has(e, "removed") || has(e, "moved") || ACCOUNT4_RE.test(e.text)) { if (sep && e.id) closed.add(e.id); continue; }
     want.set(e.id, toLine(e).trim());
   }
   const have = await sealedAccountLines(t);
   // The former words, as a line of their own, with an id kept in the journal.
   const acctId = ([...have].find(([, v]) => ACCOUNT_RE.test((parse(v.text) || { text: "" }).text)) || [])[0] || withJ("", () => LS.getItem(K("acct4id"))) || snow();
   withJ("", () => LS.setItem(K("acct4id"), acctId));
-  const prevAcct = have.get(acctId), wordsLine = "Account: " + withJ("", () => S.phrase) + " #type-meta #id-" + acctId + " #rev-" + (prevAcct && (parse(prevAcct.text) || {}).text === "Account: " + withJ("", () => S.phrase) ? prevAcct.rev : snow());
+  const prevAcct = have.get(acctId);
+  if (sep) {
+    // The former words stay as they are; only this device's changes go out.
+    const out = [], boxPub = await publicOf("X25519", unb64(kt.box));
+    const removal = id => toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id, rev: snow() }).trim();
+    for (const [id, line] of want) {
+      const h = have.get(id), e = parse(line);
+      if (h && h.rev >= e.rev) continue;
+      const pieces = [];
+      for (let i = 0; i < line.length; i += SEALED_PART) pieces.push(line.slice(i, i + SEALED_PART));
+      const inners = pieces.length === 1 ? [line] : pieces.map((p, i) => "Part: " + e.id + " " + e.rev + " " + (i + 1) + "/" + pieces.length + " " + p);
+      const outers = h && h.outers.length === inners.length ? h.outers : inners.map(() => snow());
+      for (let i = 0; i < inners.length; i++) { const blob = await sealLine(boxPub, inners[i], 1); if (!blob) throw new Error("a private line could not be sealed: " + line.slice(0, 40)); out.push("Sealed: " + blob + " #type-meta #id-" + outers[i] + " #rev-" + snow()); }
+      if (h) for (const o of h.outers) if (!outers.includes(o)) out.push(removal(o));
+    }
+    for (const id of closed) { const h = have.get(id); if (h) for (const o of h.outers) out.push(removal(o)); }
+    if (!out.length) return false;
+    withJ(t, () => { S.outbox = S.outbox.concat(out); });
+    log("account: " + out.length + " line(s) written to " + jl(t));
+    return true;
+  }
+  const wordsLine = "Account: " + withJ("", () => S.phrase) + " #type-meta #id-" + acctId + " #rev-" + (prevAcct && (parse(prevAcct.text) || {}).text === "Account: " + withJ("", () => S.phrase) ? prevAcct.rev : snow());
   want.set(acctId, wordsLine);
   const boxPub = await publicOf("X25519", unb64(kt.box)), out = [];
   const removal = id => toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id, rev: snow() }).trim();
   for (const [id, line] of want) {
     const h = have.get(id), e = parse(line);
-    if (h && h.rev === e.rev) continue;
+    if (h && h.rev >= e.rev) continue;
     // A line that does not fit one sealed line is carried in pieces.
     const pieces = [];
     for (let i = 0; i < line.length; i += SEALED_PART) pieces.push(line.slice(i, i + SEALED_PART));
     const inners = pieces.length === 1 ? [line] : pieces.map((p, i) => "Part: " + e.id + " " + e.rev + " " + (i + 1) + "/" + pieces.length + " " + p);
-    const outers = h && h.outers.length === inners.length ? h.outers : inners.map((_, i) => i === 0 && !h ? id : snow());
+    // New sealed lines get ids of their own: the line they carry may have a line with its id in
+    // this journal already (a definition taken over by the move), which they must not replace.
+    const outers = h && h.outers.length === inners.length ? h.outers : inners.map(() => snow());
     for (let i = 0; i < inners.length; i++) {
       const blob = await sealLine(boxPub, inners[i], 1);
       if (!blob) throw new Error("a private line could not be sealed: " + line.slice(0, 40));
@@ -11469,6 +11533,109 @@ async function mirrorAccountV4() {
   withJ(t, () => { S.outbox = S.outbox.concat(out); });
   log("account: " + out.length + " line(s) copied to " + jl(t));
   return true;
+}
+// ---------------------------------------------------------------------------
+// Stage 3: two primary files. The owner separates the account: the journal of version 4
+// holds the account itself (its lines sealed to the owner, as above) and the device reads and
+// writes the account there only; the file of version 3 gets the entries back and the line
+//   Account in version 4: <journal id> <owner words of that journal> #type-meta
+// so that its words sign in to the journal of version 4. Each file reads on its own. The file
+// of version 3 is no longer written; the owner may delete it on the server.
+// ---------------------------------------------------------------------------
+const ACCOUNT4_RE = /^Account in version 4:\s*([0-9a-f]{12})\s+(.+?)\s*$/;
+const SEPARATED_RE = /^Account separated:/;
+// The journal of version 4 that is the account's primary file on this device, if separated.
+function accountV4() { return withJ("", () => LS.getItem(K("account4")) || ""); }
+let setupAdopt4 = null; // {id, words}: a setup with the words of a separated account
+let setupSeparated = null;
+const sepPending = () => new Set(JSON.parse(withJ("", () => LS.getItem(K("sepPending"))) || "[]"));
+const sepPendingSave = set => withJ("", () => LS.setItem(K("sepPending"), JSON.stringify([...set])));
+// The sync of the account when it is separated (CUR is ""): changes are applied to the
+// snapshot and copied into the journal of version 4 by mirrorAccountV4; the snapshot is the
+// sealed account there, with the changes not yet found in it. Nothing goes to the file of
+// version 3.
+async function syncSeparated() {
+  const t = accountV4();
+  if (setupAdopt4 && setupAdopt4.id === t && !extraJournals().some(x => x.id === t)) {
+    if (await adoptV4(t, setupAdopt4.words)) { await withJAsync(t, fetchJournal); setupAdopt4 = null; }
+  }
+  if (!S.etag) S.etag = "separated";
+  const { raw } = derive(true);
+  if (raw.length) { S.quarantine = S.quarantine.concat(raw); S.wc = S.wc.split("\n").filter(l => !raw.includes(l.trim())).join("\n"); }
+  const pend = sepPending();
+  if (S.outbox.length) {
+    for (const l of S.outbox) { const e = parseOut(l); if (e && e.id) pend.add(e.id); }
+    S.snap = (S.snap.trim() ? S.snap + "\n" : "") + S.outbox.join("\n");
+    S.outbox = [];
+  }
+  if (v4Read.get(t)) {
+    const have = await sealedAccountLines(t), cur = currentOf(parseLines(S.snap)), lines = [];
+    for (const [, v] of have) { const e = parse(v.text); if (e && !ACCOUNT_RE.test(e.text)) lines.push(v.text); }
+    for (const id of [...pend]) {
+      const e = cur.get(id), h = have.get(id);
+      if (!e || (h && h.rev >= e.rev) || (!h && (has(e, "done") || has(e, "removed")))) { pend.delete(id); continue; }
+      lines.push(toLine(e));
+    }
+    S.snap = lines.join("\n");
+  }
+  sepPendingSave(pend);
+  rebuildWorkingCopy();
+}
+// A file of version 3 that holds the pointer: the account is separated (another device did
+// it); this device follows. Returns true when it did.
+async function followSeparated() {
+  let p = null;
+  for (const e of currentOf(parseLines(S.snap)).values()) { const m = !has(e, "done") && ACCOUNT4_RE.exec(e.text); if (m) p = { id: m[1], words: m[2] }; }
+  if (!p) return false;
+  if (!extraJournals().some(x => x.id === p.id) && !(await adoptV4(p.id, p.words))) { log("account: the journal of version 4 " + p.id.slice(0, 4) + " named in the file of version 3 does not open"); return false; }
+  await withJAsync(p.id, fetchJournal).catch(() => {});
+  if (defaultMoved() !== p.id) setDefaultMoved(p.id);
+  S.outbox = [];
+  LS.setItem(K("account4"), p.id);
+  sepPendingSave(new Set());
+  log("account: separated on another device; its primary file is " + jl(p.id));
+  addNotice("Your account continues in the journal " + journalName(p.id) + " of version 4. The file of version 3 stays until you delete it.", "separated");
+  resyncWanted = true;
+  return true;
+}
+// The owner separates the account (Settings, Account, Version 3).
+async function separateAccount() {
+  const t = defaultMoved();
+  if (!t || !ownsV4(t) || accountMovedTo() !== t) throw new Error("the account has not moved to a journal of version 4");
+  if (accountV4()) throw new Error("the account is separated already");
+  withJ("", () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Account separated: " + today() + " #type-meta"; });
+  // The journal of version 4 must hold every open line of the account before the device
+  // stops reading the file of version 3.
+  let whole = false;
+  for (let i = 0; i < 6 && !whole; i++) {
+    await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+    const have = await sealedAccountLines(t);
+    const open = withJ("", () => [...currentOf(parseLines(S.snap)).values()].filter(e => e.id && !has(e, "done") && !has(e, "removed") && !has(e, "moved") && !ACCOUNT4_RE.test(e.text)));
+    whole = withJ("", () => !S.outbox.length) && withJ(t, () => !S.outbox.length) && open.every(e => have.has(e.id) && have.get(e.id).rev === e.rev) && open.some(e => SEPARATED_RE.test(e.text));
+  }
+  if (!whole) throw new Error("the journal of version 4 does not hold the whole account yet; try again when online");
+  // The file of version 3 gets the entries back (current revisions from the journal of version
+  // 4, under their own ids) and the pointer.
+  const r = v4Read.get(t), back = [];
+  for (const [id, x] of r.entries) {
+    const e = x.entry;
+    if (x.removed || !e || !e.id || isMeta(e) || SEALED_RE.test(e.text) || PART_RE.test(e.text)) continue;
+    back.push(toLine({ ...e, tags: e.tags.filter(g => !["base", "seq", "moved"].includes(g.dim)), id, rev: snow() }).trim());
+  }
+  back.push("Account in version 4: " + t + " " + withJ(t, () => S.phrase) + " #type-meta #id-" + snow() + " #rev-" + snow());
+  let sent = 0;
+  await withJAsync("", async () => {
+    for (let i = 0; i < back.length; i += 200) {
+      const enc = [];
+      for (const l of back.slice(i, i + 200)) { const c = await encryptLine(l); if (c) enc.push(c); else log("account: a line too long for the file of version 3: " + l.slice(0, 40)); }
+      if (enc.length) { await backend().append(enc); sent += enc.length; }
+    }
+  });
+  withJ("", () => { LS.setItem(K("account4"), t); S.outbox = []; });
+  sepPendingSave(new Set());
+  log("account: separated; " + jl(t) + " is its primary file, " + (sent - 1) + " entries written back to the file of version 3");
+  await sync();
+  return sent - 1;
 }
 // At setup: the words of a journal of version 4 that holds an account lead to its former
 // words; "" if they do not.
@@ -11486,8 +11653,10 @@ async function accountFromV4(phrase, base, maxEpoch = SETUP_EPOCHS) {
     const e = parse(v.text), w = e && ACCOUNT_RE.exec(e.text);
     if (w && (!best || e.rev > best.rev)) best = { rev: e.rev, words: w[1] };
   }
+  let separated = false;
+  for (const v of lines.values()) { const e = parse(v.text); if (e && SEPARATED_RE.test(e.text) && !has(e, "done")) separated = true; }
   for (const x of f.r.entries.values()) { const m = !x.removed && /^Journal name:\s*(.+)$/.exec(x.entry.text); if (m) name = m[1].replace(/\s+#.*$/, "").trim(); }
-  return { words: best ? best.words : "", name };
+  return { words: best ? best.words : "", name, id: f.id, separated };
 }
 async function accountWordsFromV4(phrase, base) { const a = await accountFromV4(phrase, base); return a ? a.words : ""; }
 
@@ -12231,7 +12400,7 @@ async function peekJournal(server, phrase) {
     // Entries: current open lines that are neither functional lines, definitions nor examples.
     // The examples of a new journal count as none.
     const cur = [...currentOf(es).values()].filter(e => !has(e, "done"));
-    const entries = cur.filter(e => !has(e, "type-meta") && !EX_RE.test(e.text) && !DEF_RE.test(e.text) && !/^(View:|Account moved:|Default journal moved:)/.test(e.text)).length;
+    const entries = cur.filter(e => !isMeta(e) && !EX_RE.test(e.text) && !/^(View:|Account moved:|Default journal moved:)/.test(e.text)).length;
     return { exists: true, keys, name: nl ? nl.text.replace(/^Journal name:\s*/, "") : "", entries };
   }
   return { exists: false };
@@ -12421,7 +12590,12 @@ $("btnTakeOver").onclick = () => { if (serverInput()) { $("phraseInput").value =
 $("btnTakenDone").onclick = async () => { $("takenPhrase").textContent = ""; $("dlgSetup").close(); render(); await ensurePin(); sync(); };
 $("btnSetupFile").onclick = () => { $("phraseInput").value = ""; showSetup("file"); $("setupMsg").textContent = "Enter the phrase of the journal, then choose the file."; };
 $("setupBack").onclick = () => { setupOther = setupOtherName = ""; showSetup("start"); };
-$("btnExistsGo").onclick = () => { const p = setupOther, k = setupOtherKeys; setupOther = ""; setupOtherKeys = null; finishSetup(p, { mode: "server", server: serverInput() }, undefined, k); };
+$("btnExistsGo").onclick = () => {
+  const p = setupOther, k = setupOtherKeys; setupOther = ""; setupOtherKeys = null;
+  // A separated account: the device reads it from the journal of version 4 from the start.
+  if (setupSeparated) { withJ("", () => LS.setItem(K("account4"), setupSeparated.id)); setDefaultMoved(setupSeparated.id); setupAdopt4 = setupSeparated; setupSeparated = null; }
+  finishSetup(p, { mode: "server", server: serverInput() }, undefined, k);
+};
 $("btnExistsOwn").onclick = () => $("btnNewAccount").onclick();
 $("btnJoinYes").onclick = async () => { const p = setupOther; setupOther = setupOtherName = ""; $("dlgSetup").close(); await joinJournal(p); };
 $("btnJoinNo").onclick = () => { setupOther = setupOtherName = ""; $("dlgSetup").close(); };
@@ -12481,6 +12655,15 @@ $("setupOk").onclick = async () => {
       const v4 = await accountFromV4($("phraseInput").value.trim(), serverInput()).catch(() => null);
       if (v4 && v4.words) {
         const pk = await peekJournal(serverInput(), v4.words).catch(() => null);
+        // A separated account (stage 3) opens from the journal of version 4 alone, also when
+        // its file of version 3 is deleted.
+        if (v4.separated) {
+          setupOther = v4.words; setupOtherName = v4.name; setupOtherKeys = await deriveKeysV(v4.words, KEY_V3);
+          setupSeparated = { id: v4.id, words: $("phraseInput").value.trim() };
+          showSetup("exists");
+          $("setupExistsText").textContent = "These words open " + (v4.name ? "the account “" + v4.name + "”" : "an existing account") + ". If it isn't yours, please create your own first.";
+          return;
+        }
         if (pk && pk.exists) {
           setupOther = v4.words; setupOtherName = pk.name; setupOtherKeys = pk.keys;
           showSetup("exists");
