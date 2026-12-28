@@ -96,10 +96,12 @@ export default async function ({ svc, b }) {
   // words of version 4 still open the separated account, by the pointer in the file of version
   // 3, and the device takes the missing lines from there once.
   {
+    // A view without #id, as older versions wrote them, in the file of version 3.
+    await A.evaluate(() => withJAsync("", async () => backend().append([await encryptLine("View: Old | on work@ #type-meta")])));
     const stripped = await A.evaluate(async ([t, shop]) => {
-      withJ("", () => LS.setItem(K("filled"), "1"));
+      withJ("", () => LS.setItem(K("filled2"), "1"));
       const have = await sealedAccountLines(t), out = [];
-      for (const [id, v] of have) { const e = parse(v.text); if (e && (ACCOUNT_RE.test(e.text) || /^View:/.test(e.text))) continue; for (const o of v.outers) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: o, rev: snow() }).trim()); }
+      for (const [id, v] of have) { const e = parse(v.text); if (e && (ACCOUNT_RE.test(e.text))) continue; for (const o of v.outers) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: o, rev: snow() }).trim()); }
       withJ(t, () => { S.outbox = S.outbox.concat(out); });
       await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
       const left = await sealedAccountLines(t);
@@ -109,9 +111,10 @@ export default async function ({ svc, b }) {
     const H = await device(b, { phone: true });
     await joinAccount(H, svc.url, newWords);
     for (let i = 0; i < 8; i++) { await H.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(H); }
-    const sh = await H.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { sep: accountV4() === t, keys: keyLines().has(shop), shopJ: extraJournals().some(x => x.id === shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), sealedShop: [...left.values()].some(v => v.text.includes(shop)), log: logLines().filter(l => /setup:|account:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    const sh = await H.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { views: withJ("", () => currentOf(parseLines(S.snap + "\n" + S.wc))).size && [...withJ("", () => currentOf(parseLines(S.snap + "\n" + S.wc)).values())].filter(e => /^View:/.test(e.text) && !has(e, "done")).map(e => e.text), sep: accountV4() === t, keys: keyLines().has(shop), shopJ: extraJournals().some(x => x.id === shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), sealedShop: [...left.values()].some(v => v.text.includes(shop)), log: logLines().filter(l => /setup:|account:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
     const noticeH = await H.evaluate(() => (S.notices || []).some(n => /can now also be opened/.test(n.text || n.msg || JSON.stringify(n))) || document.body.innerText.includes("can now also be opened"));
     check(!noticeH, "no notice about words that open the account too");
+    check(sh.views.some(v => /^View: Work/.test(v)) && sh.views.filter(v => /^View: Old/.test(v)).length === 1, "the views are back " + JSON.stringify(sh.views));
     check(sh.sep && sh.keys && sh.shopJ && sh.mark && sh.sealedShop, "the words of version 4 open the separated account by the pointer and fill in what was missing " + JSON.stringify(sh));
     await H.close();
     // The same with the file of version 3 under the words of version 4 deleted.
@@ -125,7 +128,7 @@ export default async function ({ svc, b }) {
     await A.evaluate(async t => {
       withJ(t, () => { S.etag = ""; }); await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
       const have = await sealedAccountLines(t), out = [];
-      for (const [, v] of have) { const e = parse(v.text); if (e && (ACCOUNT_RE.test(e.text) || /^View:/.test(e.text))) continue; for (const o of v.outers) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: o, rev: snow() }).trim()); }
+      for (const [, v] of have) { const e = parse(v.text); if (e && (ACCOUNT_RE.test(e.text))) continue; for (const o of v.outers) out.push(toLine({ text: "", note: "", tags: [{ dim: "removed", val: today() }], id: o, rev: snow() }).trim()); }
       withJ(t, () => { S.outbox = S.outbox.concat(out); });
       await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
     }, t);

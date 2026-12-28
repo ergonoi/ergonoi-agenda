@@ -2691,7 +2691,11 @@ async function keptCut(j, stored, r) {
   // (decision 25, 5): an older revision left behind does not count.
   const now = new Set(stored.map(l => l.trim()).filter(Boolean)), top = new Map();
   for (const L of r.lines || []) if (L.valid && L.entry && L.entry.id && (!top.has(L.entry.id) || L.entry.rev > top.get(L.entry.id))) top.set(L.entry.id, L.entry.rev);
-  let missing = prev.lines.filter(x => x.id ? (x.open && !(top.has(x.id) && top.get(x.id) >= x.rev)) : !now.has(x.s)), covered = [];
+  // A line without #id (the chain) is there while a valid line of the same signer with the same
+  // text stands in the file, even when it is stored differently (signed anew by its owner).
+  const chain = new Set();
+  for (const L of r.lines || []) if (L.valid && !(L.entry && L.entry.id)) chain.add(L.signer + "|" + (L.entry ? L.entry.text : (L.line || "")));
+  let missing = prev.lines.filter(x => x.id ? (x.open && !(top.has(x.id) && top.get(x.id) >= x.rev)) : !now.has(x.s) && !chain.has(x.by + "|" + x.t)), covered = [];
   if (missing.length) {
     const upTo = await vouched(stored, r);
     if (upTo) { covered = missing.filter(x => x.rev && x.rev < upTo); missing = missing.filter(x => !(x.rev && x.rev < upTo)); }
@@ -2714,8 +2718,11 @@ async function afterCut(j, stored, r, cut, readAt) {
     askOutside(j, stored, cut);
     return;
   }
-  // Other members take the file as it stands and are told: a line that leaves the file without
-  // being closed, removed or replaced was deleted by hand at the location.
+  // Other members take the file as it stands and are told: an entry that leaves the file without
+  // being closed, removed or replaced was deleted by hand at the location. Lines without #id (the
+  // chain of owners, members and the journal's definitions) are the owner's: a member reads them
+  // as they stand, validated, and is told nothing.
+  if (!owner) cut = { ...cut, missing: cut.missing.filter(x => x.id), covered: cut.covered.filter(x => x.id) };
   if (!owner && (cut.missing.length || cut.covered.length)) {
     const q = xs => xs.slice(0, 5).map(x => "\u201C" + (x.t.length > 50 ? x.t.slice(0, 49) + "\u2026" : x.t) + "\u201D").join(", ") + (xs.length > 5 ? " and " + (xs.length - 5) + " more" : "");
     const n = xs => xs.length + (xs.length === 1 ? " entry" : " entries");
@@ -11622,18 +11629,28 @@ async function syncSeparated() {
   // Once: account lines missing in the journal of version 4 are taken from the file of version 3,
   // and the separation is marked there if the mark is missing. Lines the journal of version 4
   // holds are neither replaced nor removed; the file of version 3 stays as it is.
-  if (!LS.getItem(K("filled")) && v4Read.get(t)) {
+  // Lines without #id (views and definitions of older versions) get an id of their own; one
+  // whose text the journal of version 4 holds already is left out.
+  if (!LS.getItem(K("filled2")) && v4Read.get(t)) {
     try {
       const have = await sealedAccountLines(t), add = [];
+      const texts = new Set([...have.values()].map(v => { const e = parse(v.text); return e ? e.text : ""; }));
+      // Time part of those ids: the revision of the former words, the same on every device.
+      const acc = [...have.values()].map(v => parse(v.text)).find(e => e && ACCOUNT_RE.test(e.text));
+      const base = BigInt((acc && acc.rev) || snow());
       const text = await backend().raw();
       if (text && text.trim()) {
         const { plain } = await decryptFile(text);
-        for (const e of currentOf(plain.map(parse).filter(Boolean)).values()) {
-          if (!e.id || have.has(e.id) || !isMeta(e) || has(e, "done") || has(e, "removed") || has(e, "moved")) continue;
+        const es = plain.map(parse).filter(Boolean);
+        for (const e of [...currentOf(es).values(), ...es.filter(x => !x.id)]) {
+          if ((e.id && have.has(e.id)) || !isMeta(e) || has(e, "done") || has(e, "removed") || has(e, "moved")) continue;
           if (ACCOUNT4_RE.test(e.text) || SEPARATED_RE.test(e.text) || /^(Journal id|Journal version|Default journal moved|Account moved):/.test(e.text)) continue;
           const k = KEY_RE.exec(e.text);
           if (k && k[1] === t) continue;
           if (/^View:/.test(e.text) && e.text.includes("@" + t)) e.text = e.text.split("@" + t).join("@");
+          // The same id on every device that does this (from the text), so two of them add one line.
+          if (!e.id) { if (texts.has(e.text)) continue; const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e.text))); e.id = e.rev = String((base >> 22n << 22n) | (BigInt(h[0]) << 14n) | (BigInt(h[1]) << 6n) | BigInt(h[2] >> 2)).padStart(19, "0"); }
+          texts.add(e.text);
           add.push(e);
         }
       }
@@ -11646,7 +11663,7 @@ async function syncSeparated() {
         sepPendingSave(pend0);
         log("account: " + add.length + " line(s) missing in " + jl(t) + " taken from the file of version 3");
       }
-      LS.setItem(K("filled"), "1");
+      LS.setItem(K("filled2"), "1");
     } catch (err) { log("account: the missing lines were not taken from the file of version 3 yet: " + err.message); }
   }
   const pend = sepPending();

@@ -131,5 +131,26 @@ export default async function ({ svc, b }) {
   await sync(B);
   const lateB = await B.evaluate(([j, id]) => ({ back: !!v4Read.get(j).entries.get(id), late: [...lateSet(j)] }), [j, ID2]);
   check(lateB.back && lateB.late.length === 0, "the ally gets the restored line back without an arrived-late mark " + JSON.stringify(lateB));
+  // A line of the chain stored anew by its owner (same signer, same text) is not missing; a line
+  // of the chain whose text is gone is.
+  const ch = await B.evaluate(async j => {
+    const r = v4Read.get(j), cur = await withJAsync(j, () => serverBackend.get(""));
+    const stored = cur.text.split("\n").filter(l => l.trim());
+    const L = r.lines.find(L => L.valid && !(L.entry && L.entry.id) && L.signer === (r.owner && r.owner.id));
+    const t = L.entry ? L.entry.text : (L.line || "");
+    const acct = await keepAcct(j);
+    await KEEP.put(acct, { time: new Date().toISOString(), lines: [{ s: L.stored.trim() + "x", id: "", open: false, rev: "", t, by: L.signer }], life: [] });
+    const a = await keptCut(j, stored, r);
+    await KEEP.put(acct, { time: new Date().toISOString(), lines: [{ s: "gone", id: "", open: false, rev: "", t: "Journal name: Gone", by: L.signer }], life: [] });
+    const b = await keptCut(j, stored, r);
+    await KEEP.put(acct, { time: new Date().toISOString(), lines: keptOf(r), life: [] });
+    return { t, resigned: a.missing.length, gone: b.missing.length };
+  }, j);
+  // A member is told nothing about the chain: the notice is about entries.
+  const nCh = (await notesOf(B)).length;
+  await B.evaluate(async j => { const acct = await keepAcct(j), r = v4Read.get(j); await KEEP.put(acct, { time: new Date().toISOString(), lines: keptOf(r).concat([{ s: "gone", id: "", open: false, rev: "", t: "Journal name: Gone", by: r.owner.id }]), life: [] }); withJ(j, () => { S.etag = ""; }); }, j);
+  await sync(B); await sleep(500);
+  check((await notesOf(B)).length === nCh, "a member is not told about a line of the chain");
+  check(ch.resigned === 0 && ch.gone === 1, "a chain line stored anew with the same text counts as there, one whose text is gone as missing " + JSON.stringify(ch));
   await A.close(); await B.close();
 }
