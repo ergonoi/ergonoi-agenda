@@ -11604,6 +11604,7 @@ const sepPendingSave = set => withJ("", () => LS.setItem(K("sepPending"), JSON.s
 // snapshot and copied into the journal of version 4 by mirrorAccountV4; the snapshot is the
 // sealed account there, with the changes not yet found in it. Nothing goes to the file of
 // version 3.
+let sepCompared = false;
 async function syncSeparated() {
   const t = accountV4();
   if (setupAdopt4 && setupAdopt4.id === t && !extraJournals().some(x => x.id === t)) {
@@ -11665,6 +11666,25 @@ async function syncSeparated() {
       }
       LS.setItem(K("filled2"), "1");
     } catch (err) { log("account: the missing lines were not taken from the file of version 3 yet: " + err.message); }
+  }
+  // Once per start: the open entries of the file of version 3 compared with the journal of
+  // version 4, in the log only; nothing is written.
+  if (!sepCompared && v4Read.get(t)) {
+    sepCompared = true;
+    try {
+      const text = await backend().raw();
+      if (text && text.trim()) {
+        const { plain } = await decryptFile(text);
+        const open3 = [...currentOf(plain.map(parse).filter(Boolean)).values()].filter(e => e.id && !isMeta(e) && !has(e, "done") && !has(e, "removed") && !has(e, "moved"));
+        const cur4 = withJ(t, () => currentOf(parseLines(S.snap + "\n" + S.wc)));
+        const texts4 = new Set([...cur4.values()].filter(e => !has(e, "done") && !has(e, "removed")).map(e => e.text));
+        const open4 = [...cur4.values()].filter(e => !isMeta(e) && !has(e, "done") && !has(e, "removed") && !has(e, "moved")).length;
+        const absent = open3.filter(e => !cur4.has(e.id)), lost = absent.filter(e => !texts4.has(e.text));
+        const closed = open3.filter(e => cur4.has(e.id) && (has(cur4.get(e.id), "done") || has(cur4.get(e.id), "removed")) && !texts4.has(e.text));
+        const q = xs => xs.slice(0, 8).map(e => (get(e, "date") || "") + " " + e.text.slice(0, 40)).join(" | ");
+        log("compare: file of version 3 " + open3.length + " open entries, " + jl(t) + " " + open4 + "; not in " + jl(t) + ": " + absent.length + " by id, " + lost.length + " by text either (" + q(lost) + "); closed or removed in " + jl(t) + ": " + closed.length + " (" + q(closed) + ")");
+      }
+    } catch (err) { log("compare: not done: " + err.message); }
   }
   const pend = sepPending();
   if (S.outbox.length) {
