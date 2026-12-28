@@ -61,6 +61,15 @@ export default async function ({ svc, b }) {
   check(r.sealed.length >= 2, "they are in the account in the journal of version 4 " + JSON.stringify(r.sealed));
   check(r.workShows && r.workShows.includes("work") && !r.workShows.includes("home"), "the view filters by the facets of the journal of version 4 " + JSON.stringify(r.workShows));
   check(r.log.some(l => /views: 2 closed since the move .* \((Work, Home|Home, Work)\); 1 closed before left closed \(Old\)/.test(l)), "the log names what came back and what stayed closed " + JSON.stringify(r.log));
+  // A view that stands open only in another journal of the account comes to the account.
+  const shop = await A.evaluate(async () => { const before = new Set(extraJournals().map(x => x.id)); await joinJournal(newPhrase("en"), true, "Shop", true); return extraJournals().find(x => !before.has(x.id)).id; });
+  await A.evaluate(async j => { withJ(j, () => { S.wc += "\nView: Elsewhere | on work@ #type-meta"; }); await sync(); }, shop);
+  await syncA(2);
+  await A.evaluate(() => withJ("", () => LS.removeItem(K("views6"))));
+  await syncA(4);
+  const el = await A.evaluate(() => ({ names: viewLines().map(v => v.name), log: logLines().filter(l => /open in other journals/.test(l)).slice(-1) }));
+  console.log("ELSEWHERE " + JSON.stringify(el));
+  check(el.names.includes("Elsewhere") && el.names.includes("Work") && el.log.length && /Elsewhere/.test(el.log[0]), "a view open in another journal comes to the account " + JSON.stringify(el));
   check(!A.errors.length, "no page errors " + A.errors.join(" | "));
   await A.close();
 }

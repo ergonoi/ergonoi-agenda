@@ -1246,7 +1246,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.120</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.121</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1281,7 +1281,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.120</span>
+    <span class="ver">v0.9.121</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10297,7 +10297,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.120, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.121, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10858,7 +10858,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.120";
+const APP_VERSION = "0.9.121";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13689,6 +13689,39 @@ async function syncSeparated() {
       log("views: " + back.length + " closed since the move (" + (cutoff ? new Date(cutoff).toISOString().slice(0, 16) : "?") + ") written again to " + jl(t) + " (" + back.map(nameOf).join(", ") + "); " + kept.length + " closed before left closed (" + kept.join(", ") + "); closed: " + closedAt.join(", "));
       LS.setItem(K("views5"), "1");
     } catch (err) { log("account: the closed views were not taken from the file of version 3 yet: " + err.message); }
+  }
+  // Once: views that stand open in any other journal held on this device (one that was the
+  // default journal for a time, one moved to version 4 since and hidden here, or as plain lines
+  // in the journal of version 4 itself) and that the account holds under no name are written
+  // to the account, the newest of each name. The log names where views stand.
+  if (!LS.getItem(K("views6")) && v4Read.get(t)) {
+    try {
+      const have = await sealedAccountLines(t), back = [], where = [], cand = new Map();
+      const nameOf = e => VORDER_RE.test(e.text) ? "(order)" : (VIEW_RE.exec(e.text) || [, ""])[1].trim();
+      const big = e => { try { return BigInt(e.rev || e.id || "0"); } catch { return 0n; } };
+      const names4 = new Set([...have.values()].map(v => parse(v.text)).filter(e => e && VIEW_RE.test(e.text) && !has(e, "done") && !has(e, "removed")).map(nameOf));
+      for (const v of viewLines()) names4.add(v.name);
+      for (const m of extraJournals()) {
+        const text = withJ(m.id, () => (S.snap || "") + "\n" + (S.wc || ""));
+        if (!text.includes("View:")) continue;
+        const vs = [...currentOf(parseLines(text)).values()].concat(parseLines(text).filter(e => !e.id)).filter(e => VIEW_RE.test(e.text) && !has(e, "done") && !has(e, "removed"));
+        if (!vs.length) continue;
+        where.push(jl(m.id) + (m.upgraded !== undefined ? " (hidden)" : "") + ": " + vs.map(nameOf).join(", "));
+        for (const e of vs) { const n = nameOf(e), c = cand.get(n); if (!c || big(e) > big(c)) cand.set(n, e); }
+      }
+      for (const [n, e] of cand) {
+        if (names4.has(n)) continue;
+        back.push({ ...e, tags: e.tags.filter(g => !["done", "removed", "base", "seq", "moved"].includes(g.dim)), id: e.id || snow(), rev: snow() });
+      }
+      if (back.length) {
+        const pend0 = sepPending();
+        S.snap = (S.snap.trim() ? S.snap + "\n" : "") + back.map(e => toLine(e).trim()).join("\n");
+        for (const e of back) pend0.add(e.id);
+        sepPendingSave(pend0);
+      }
+      log("views: " + back.length + " open in other journals written to the account (" + back.map(nameOf).join(", ") + "); open elsewhere: " + (where.join("; ") || "none") + "; in the account: " + ([...names4].join(", ") || "none"));
+      LS.setItem(K("views6"), "1");
+    } catch (err) { log("account: the views of other journals were not taken yet: " + err.message); }
   }
   // Once per start: the open entries of the file of version 3 compared with the journal of
   // version 4, in the log only; nothing is written.

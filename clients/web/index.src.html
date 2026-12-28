@@ -11782,6 +11782,39 @@ async function syncSeparated() {
       LS.setItem(K("views5"), "1");
     } catch (err) { log("account: the closed views were not taken from the file of version 3 yet: " + err.message); }
   }
+  // Once: views that stand open in any other journal held on this device (one that was the
+  // default journal for a time, one moved to version 4 since and hidden here, or as plain lines
+  // in the journal of version 4 itself) and that the account holds under no name are written
+  // to the account, the newest of each name. The log names where views stand.
+  if (!LS.getItem(K("views6")) && v4Read.get(t)) {
+    try {
+      const have = await sealedAccountLines(t), back = [], where = [], cand = new Map();
+      const nameOf = e => VORDER_RE.test(e.text) ? "(order)" : (VIEW_RE.exec(e.text) || [, ""])[1].trim();
+      const big = e => { try { return BigInt(e.rev || e.id || "0"); } catch { return 0n; } };
+      const names4 = new Set([...have.values()].map(v => parse(v.text)).filter(e => e && VIEW_RE.test(e.text) && !has(e, "done") && !has(e, "removed")).map(nameOf));
+      for (const v of viewLines()) names4.add(v.name);
+      for (const m of extraJournals()) {
+        const text = withJ(m.id, () => (S.snap || "") + "\n" + (S.wc || ""));
+        if (!text.includes("View:")) continue;
+        const vs = [...currentOf(parseLines(text)).values()].concat(parseLines(text).filter(e => !e.id)).filter(e => VIEW_RE.test(e.text) && !has(e, "done") && !has(e, "removed"));
+        if (!vs.length) continue;
+        where.push(jl(m.id) + (m.upgraded !== undefined ? " (hidden)" : "") + ": " + vs.map(nameOf).join(", "));
+        for (const e of vs) { const n = nameOf(e), c = cand.get(n); if (!c || big(e) > big(c)) cand.set(n, e); }
+      }
+      for (const [n, e] of cand) {
+        if (names4.has(n)) continue;
+        back.push({ ...e, tags: e.tags.filter(g => !["done", "removed", "base", "seq", "moved"].includes(g.dim)), id: e.id || snow(), rev: snow() });
+      }
+      if (back.length) {
+        const pend0 = sepPending();
+        S.snap = (S.snap.trim() ? S.snap + "\n" : "") + back.map(e => toLine(e).trim()).join("\n");
+        for (const e of back) pend0.add(e.id);
+        sepPendingSave(pend0);
+      }
+      log("views: " + back.length + " open in other journals written to the account (" + back.map(nameOf).join(", ") + "); open elsewhere: " + (where.join("; ") || "none") + "; in the account: " + ([...names4].join(", ") || "none"));
+      LS.setItem(K("views6"), "1");
+    } catch (err) { log("account: the views of other journals were not taken yet: " + err.message); }
+  }
   // Once per start: the open entries of the file of version 3 compared with the journal of
   // version 4, in the log only; nothing is written.
   if (!sepCompared && v4Read.get(t)) {
