@@ -1246,7 +1246,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.116</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.117</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1281,7 +1281,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.116</span>
+    <span class="ver">v0.9.117</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10297,7 +10297,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.116, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.117, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10858,7 +10858,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.116";
+const APP_VERSION = "0.9.117";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13599,6 +13599,34 @@ async function syncSeparated() {
       }
       LS.setItem(K("filled2"), "1");
     } catch (err) { log("account: the missing lines were not taken from the file of version 3 yet: " + err.message); }
+  }
+  // Once: views (and their order) open in the file of version 3 but closed or missing in the
+  // journal of version 4 are written there again, as a new revision under their id. The faulty
+  // versions 0.9.104 to 0.9.107 closed them there; other account lines are left as they are.
+  if (!LS.getItem(K("views2")) && v4Read.get(t)) {
+    try {
+      const have = await sealedAccountLines(t), add = [];
+      const openTexts = new Set([...have.values()].map(v => parse(v.text)).filter(e => e && !has(e, "done") && !has(e, "removed")).map(e => e.text));
+      const text = await backend().raw();
+      if (text && text.trim()) {
+        const { plain } = await decryptFile(text);
+        for (const e of currentOf(plain.map(parse).filter(Boolean)).values()) {
+          if (!e.id || has(e, "done") || has(e, "removed") || !(VIEW_RE.test(e.text) || VORDER_RE.test(e.text)) || openTexts.has(e.text)) continue;
+          const h = have.get(e.id), he = h && parse(h.text);
+          if (he && !has(he, "done") && !has(he, "removed")) continue;
+          add.push({ ...e, tags: e.tags.slice(), rev: snow() });
+          openTexts.add(e.text);
+        }
+      }
+      if (add.length) {
+        const pend0 = sepPending();
+        S.snap = (S.snap.trim() ? S.snap + "\n" : "") + add.map(e => toLine(e).trim()).join("\n");
+        for (const e of add) pend0.add(e.id);
+        sepPendingSave(pend0);
+        log("account: " + add.length + " view line(s) open in the file of version 3 written again to " + jl(t));
+      }
+      LS.setItem(K("views2"), "1");
+    } catch (err) { log("account: the views were not taken from the file of version 3 yet: " + err.message); }
   }
   // Once per start: the open entries of the file of version 3 compared with the journal of
   // version 4, in the log only; nothing is written.

@@ -108,6 +108,13 @@ export default async function ({ svc, b }) {
       return { removed: out.length, left: left.size, mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), shop: [...left.values()].some(v => v.text.includes(shop)) };
     }, [t, shop]);
     check(stripped.removed > 0 && !stripped.mark && !stripped.shop, "the copy of the account lost lines and the mark " + JSON.stringify(stripped));
+    // A view closed in the account in the journal of version 4 by a faulty version.
+    const vClosed = await A.evaluate(async () => {
+      const ok = withJ("", () => { const ls = S.wc.split("\n"); const i = ls.findIndex(l => /^View: Work/.test(l)); if (i < 0) return false; const e = parse(ls[i]); addTag(e, "done", today()); ls[i] = toLine(e); S.wc = ls.join("\n"); return true; });
+      await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      return ok && !viewLines().some(v => v.name === "Work");
+    });
+    check(vClosed, "a view is closed in the account in the journal of version 4");
     // An entry closed in the journal of version 4 by a faulty version, open in the file of version 3.
     const closedOk = await A.evaluate(async t => {
       const e = [...withJ(t, () => currentOf(parseLines(S.snap))).values()].find(x => /Plane the boards/.test(x.text));
@@ -173,7 +180,7 @@ export default async function ({ svc, b }) {
     const I = await device(b, { phone: true });
     await joinAccount(I, svc.url, newWords);
     for (let i = 0; i < 8; i++) { await I.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(I); }
-    const si = await I.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { open: (() => { const e = [...withJ(t, () => currentOf(parseLines(S.snap))).values()].find(x => /Plane the boards/.test(x.text)); return !!e && !has(e, "done"); })(), again: logLines().some(l => /written again/.test(l)), sep: accountV4() === t, keys: keyLines().has(shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), log: logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    const si = await I.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { open: (() => { const e = [...withJ(t, () => currentOf(parseLines(S.snap))).values()].find(x => /Plane the boards/.test(x.text)); return !!e && !has(e, "done"); })(), again: logLines().some(l => /entr\(y\/ies\) open in the file of version 3 written again/.test(l)), sep: accountV4() === t, keys: keyLines().has(shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), log: logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
     const stl = await I.evaluate(async ([t, id]) => { for (let i = 0; i < 6; i++) { await sync(); while (syncing) await new Promise(r => setTimeout(r, 100)); } const r = v4Read.get(t), y = r.entries.get(id); return { alts: y ? realAlternatives(r, y).length : -1, open: y && !has(y.entry, "done"), flags: withJ("", () => [LS.getItem(K("reopened")), LS.getItem(K("settled")), LS.getItem(K("settledRuns"))]), wc: withJ(t, () => S.wc.trim().length), ob: withJ(t, () => S.outbox.length), signer: (() => { const L = r.lines.find(L => L.valid && L.entry && L.entry.rev === realAlternatives(r, y)[0]?.rev); return L ? L.signer === withJ(t, () => S.keys.me) : "none"; })(), log: logLines().filter(l => /settled|compare/.test(l)).map(l => l.slice(25)) }; }, [t, conc.id]);
     check(stl.alts === 0, "the versions made at the same time are settled, the entry as it counted " + JSON.stringify(stl));
     check(si.open && !si.again, "on another device the entry is open from the server, nothing written again " + JSON.stringify({ open: si.open, again: si.again }));

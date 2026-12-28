@@ -11692,6 +11692,34 @@ async function syncSeparated() {
       LS.setItem(K("filled2"), "1");
     } catch (err) { log("account: the missing lines were not taken from the file of version 3 yet: " + err.message); }
   }
+  // Once: views (and their order) open in the file of version 3 but closed or missing in the
+  // journal of version 4 are written there again, as a new revision under their id. The faulty
+  // versions 0.9.104 to 0.9.107 closed them there; other account lines are left as they are.
+  if (!LS.getItem(K("views2")) && v4Read.get(t)) {
+    try {
+      const have = await sealedAccountLines(t), add = [];
+      const openTexts = new Set([...have.values()].map(v => parse(v.text)).filter(e => e && !has(e, "done") && !has(e, "removed")).map(e => e.text));
+      const text = await backend().raw();
+      if (text && text.trim()) {
+        const { plain } = await decryptFile(text);
+        for (const e of currentOf(plain.map(parse).filter(Boolean)).values()) {
+          if (!e.id || has(e, "done") || has(e, "removed") || !(VIEW_RE.test(e.text) || VORDER_RE.test(e.text)) || openTexts.has(e.text)) continue;
+          const h = have.get(e.id), he = h && parse(h.text);
+          if (he && !has(he, "done") && !has(he, "removed")) continue;
+          add.push({ ...e, tags: e.tags.slice(), rev: snow() });
+          openTexts.add(e.text);
+        }
+      }
+      if (add.length) {
+        const pend0 = sepPending();
+        S.snap = (S.snap.trim() ? S.snap + "\n" : "") + add.map(e => toLine(e).trim()).join("\n");
+        for (const e of add) pend0.add(e.id);
+        sepPendingSave(pend0);
+        log("account: " + add.length + " view line(s) open in the file of version 3 written again to " + jl(t));
+      }
+      LS.setItem(K("views2"), "1");
+    } catch (err) { log("account: the views were not taken from the file of version 3 yet: " + err.message); }
+  }
   // Once per start: the open entries of the file of version 3 compared with the journal of
   // version 4, in the log only; nothing is written.
   if (!sepCompared && v4Read.get(t)) {
