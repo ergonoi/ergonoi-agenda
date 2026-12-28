@@ -11727,6 +11727,54 @@ async function syncSeparated() {
       LS.setItem(K("views3"), "1");
     } catch (err) { log("account: the views were not taken from the file of version 3 yet: " + err.message); }
   }
+  // Once: views (and their order) that the file of version 3 holds only closed, closed on or
+  // after 2026-12-27 05:00 UTC (the faulty versions 0.9.104 to 0.9.107 began then), and that the
+  // account in the journal of version 4 holds neither open nor under the same name, are written
+  // there again with their last open content, under their id. A view closed before then was
+  // closed by its owner and stays closed; of several views of one name the newest comes back.
+  if (!LS.getItem(K("views4")) && v4Read.get(t)) {
+    try {
+      const have = await sealedAccountLines(t), back = [], kept = [];
+      const open4 = [...have.values()].map(v => parse(v.text)).filter(e => e && !has(e, "done") && !has(e, "removed"));
+      const nameOf = e => VORDER_RE.test(e.text) ? "(order)" : (VIEW_RE.exec(e.text) || [, ""])[1].trim();
+      const names4 = new Set(open4.filter(e => VIEW_RE.test(e.text) || VORDER_RE.test(e.text)).map(nameOf));
+      const text = await backend().raw();
+      if (text && text.trim()) {
+        const { plain } = await decryptFile(text), byId = new Map();
+        for (const e of plain.map(parse).filter(Boolean)) {
+          if (!e.id || !(VIEW_RE.test(e.text) || VORDER_RE.test(e.text))) continue;
+          if (!byId.has(e.id)) byId.set(e.id, []);
+          byId.get(e.id).push(e);
+        }
+        const big = e => { try { return BigInt(e.rev || e.id); } catch { return 0n; } };
+        const cand = new Map();
+        for (const [id, revs] of byId) {
+          revs.sort((a, b) => (big(a) < big(b) ? -1 : big(a) > big(b) ? 1 : 0));
+          const last = revs[revs.length - 1];
+          if (!has(last, "done") && !has(last, "removed")) continue;
+          const name = nameOf(last), at = snowTime(last.rev || id);
+          if (!at || at.getTime() < (window.viewsFaultySince || Date.parse("2026-12-27T05:00:00Z"))) { kept.push(name); continue; }
+          const content = [...revs].reverse().find(x => !has(x, "done") && !has(x, "removed")) || last;
+          const c = cand.get(name);
+          if (!c || big(content) > big(c.e)) cand.set(name, { e: content, id });
+        }
+        for (const [name, c] of cand) {
+          if (names4.has(name)) continue;
+          const e = { ...c.e, tags: c.e.tags.filter(g => !["done", "removed", "base", "seq", "moved"].includes(g.dim)), id: c.id, rev: snow() };
+          if (e.text.includes("@" + t)) e.text = e.text.split("@" + t).join("@");
+          back.push(e);
+        }
+      }
+      if (back.length) {
+        const pend0 = sepPending();
+        S.snap = (S.snap.trim() ? S.snap + "\n" : "") + back.map(e => toLine(e).trim()).join("\n");
+        for (const e of back) pend0.add(e.id);
+        sepPendingSave(pend0);
+      }
+      log("views: " + back.length + " closed after 2026-12-27 05:00 UTC written again to " + jl(t) + " (" + back.map(nameOf).join(", ") + "); " + kept.length + " closed before left closed (" + kept.join(", ") + ")");
+      LS.setItem(K("views4"), "1");
+    } catch (err) { log("account: the closed views were not taken from the file of version 3 yet: " + err.message); }
+  }
   // Once per start: the open entries of the file of version 3 compared with the journal of
   // version 4, in the log only; nothing is written.
   if (!sepCompared && v4Read.get(t)) {
