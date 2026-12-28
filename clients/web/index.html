@@ -741,6 +741,10 @@
   #toast button { flex:none; font-weight:500; color:var(--fg); }
   .notice { border-left:3px solid var(--amber); padding:8px 12px; margin:12px 0 0; font-size:15px; }
   .notice button { min-height:var(--bs); font-size:14px; margin-left:8px; }
+  /* dismiss always at the same place: the right end of the notice, beside its first line */
+  .notice.dm { display:flex; align-items:flex-start; gap:12px; }
+  .notice.dm .ntext { flex:1; min-width:0; line-height:1.5; padding-top:calc((var(--bs) - 1.5em) / 2); }
+  .notice.dm button { flex:none; margin-left:0; }
   dialog { border:.5px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); max-width:460px; width:92vw; }
   dialog label, #viewSettings label { display:block; font-size:13px; color:var(--muted); margin:14px 0 4px; }
   dialog input, #viewSettings input { width:100%; font:inherit; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); background:transparent; color:var(--fg); outline:none; }
@@ -1242,7 +1246,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.114</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.115</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1277,7 +1281,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.114</span>
+    <span class="ver">v0.9.115</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -5577,7 +5581,7 @@ function renderNotices() {
       ? `<div class="notice">${esc(journalName(j))} holds several upgrade pointers to different journals. None is followed. Ask the owner which one is right.</div>`
       : `<div class="notice">${esc(journalName(j))} says it was upgraded to version 3 and points to another journal. Follow it? If in doubt, ask the owner first.<br><button class="ghost" style="margin:8px 8px 0 0" data-ptr="follow" data-pj="${esc(j)}">Follow</button><button class="ghost" style="margin:8px 8px 0 0" data-ptr="later" data-pj="${esc(j)}">Not now</button><button class="ghost" style="margin:8px 8px 0 0" data-ptr="ignore" data-pj="${esc(j)}">Ignore</button></div>`;
   }
-  html += n.map((m, i) => `<div class="notice">${esc(noticeText(m).replace(NOTICE_KEY, ""))} <button class="ghost" data-dismiss="${i}">dismiss</button></div>`).join("");
+  html += n.map((m, i) => `<div class="notice dm"><span class="ntext">${esc(noticeText(m).replace(NOTICE_KEY, ""))}</span><button class="ghost" data-dismiss="${i}">dismiss</button></div>`).join("");
   $("notices").innerHTML = html;
 }
 
@@ -6289,6 +6293,10 @@ async function keysFromCode(code, wantId, created) {
 // Brings this browser in line with the key lines of the default journal; returns
 // true when journals were added or removed here.
 const keyLineFailed = new Set(); // logged once per page
+// Key lines whose words open no journal (the journal deleted, the line not closed): tried once
+// per page, not at every sync.
+const deadKeys = new Map();
+function markDeadKey(id, phrase) { deadKeys.set(id, phrase); }
 async function adoptJournals() {
   const keys = keyLines(), closed = closedKeyIds();
   let changed = false;
@@ -6296,11 +6304,14 @@ async function adoptJournals() {
   const p4 = !accountV4() ? pointer4() : "";
   for (const [id, k] of keys) {
     if (!codeKind(k.phrase) || id === p4) continue;
+    if (deadKeys.get(id) === k.phrase && !extraJournals().some(x => x.id === id)) continue;
     // A journal of version 4: found from the words on other devices,
     // step 2; until then a device that holds it keeps it and one that does not leaves it.
     if (k.role === "own4") {
       if (!extraJournals().some(x => x.id === id)) {
-        try { if (await adoptV4(id, k.phrase)) changed = true; } catch (err) { log(jl(id) + ": journal of version 4 not adopted: " + err.message); }
+        let ok = null;
+        try { ok = await adoptV4(id, k.phrase); if (ok) changed = true; } catch (err) { log(jl(id) + ": journal of version 4 not adopted: " + err.message); }
+        if (ok === false) { markDeadKey(id, k.phrase); log("key line for " + id.slice(0, 4) + ": no journal of version 4 found; not tried again on this page"); }
       }
       continue;
     }
@@ -6330,12 +6341,15 @@ async function adoptJournals() {
     if (acct.slice(0, 12) !== id) {
       // The key line of a journal of version 4 written without its role (own4): its words open
       // that journal, not one of version 3.
+      let failed = false;
       if (codeKind(k.phrase) === "phrase") {
         let ok = false;
-        try { ok = await adoptV4(id, k.phrase); } catch (err) { log(jl(id) + ": journal of version 4 not adopted: " + err.message); }
+        try { ok = await adoptV4(id, k.phrase); } catch (err) { failed = true; log(jl(id) + ": journal of version 4 not adopted: " + err.message); }
         if (ok) { log("key line for " + id.slice(0, 4) + ": a journal of version 4, adopted"); changed = true; continue; }
       }
-      log("key line for " + id.slice(0, 4) + " does not match its phrase; ignored"); continue;
+      // Not tried again unless the attempt failed for want of a connection.
+      if (!failed) markDeadKey(id, k.phrase);
+      log("key line for " + id.slice(0, 4) + " does not match its phrase; ignored" + (failed ? "" : ", not tried again on this page")); continue;
     }
     if (withJ("", () => S.keys && LS.getItem(K("acct"))) === acct) continue;
     saveExtraJournals(extraJournals().concat([{ id, role: k.role }]));
@@ -10274,7 +10288,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.114, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.115, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10835,7 +10849,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.114";
+const APP_VERSION = "0.9.115";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -12443,7 +12457,9 @@ async function findOwnV4(phrase, base, maxEpoch = 100000) {
   return { id, keys, r };
 }
 async function adoptV4(id, phrase) {
-  const f = await findOwnV4(phrase);
+  // A key line of a deleted journal finds no place: the search stops after the first 256
+  // epochs instead of asking for 100000 places.
+  const f = await findOwnV4(phrase, undefined, 256);
   if (!f) { withJ(id, () => { S.keys = null; }); forgetJournal(id); return false; }
   if (f.id !== id) { log("key line for " + id.slice(0, 4) + " (version 4) does not match its words; ignored"); return false; }
   const keys = f.keys;

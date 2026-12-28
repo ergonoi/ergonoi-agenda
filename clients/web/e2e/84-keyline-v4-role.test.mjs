@@ -42,6 +42,19 @@ export default async function ({ svc, b }) {
     return { calls, threw };
   });
   check(m4.calls.includes("ab12cd34ef56") && !m4.threw, "a member code under the role joined is adopted as a member of a journal of version 4 " + JSON.stringify(m4));
+  // A key line whose words open no journal (a deleted one): looked for once per page and in
+  // bounded time, not at every sync.
+  const dk = await B.evaluate(async () => {
+    const id = "0f0e0d0c0b0a", words = withJ("", () => S.phrase);
+    withJ("", () => { S.wc += "\nJournal key: " + id + " own4 " + words; });
+    let calls = 0; const was = findOwnV4; findOwnV4 = async (...a) => { calls++; return was(...a); };
+    const t0 = Date.now(); await adoptJournals(); const first = Date.now() - t0;
+    const t1 = Date.now(); await adoptJournals(); const second = Date.now() - t1;
+    findOwnV4 = was;
+    withJ("", () => { S.wc = S.wc.split("\n").filter(l => !l.includes(id)).join("\n"); });
+    return { calls, first, second };
+  });
+  check(dk.calls === 1 && dk.first < 20000 && dk.second < 2000, "a dead key line is looked for once, in bounded time " + JSON.stringify(dk));
   check(!A.errors.length && !B.errors.length, "no page errors " + A.errors.concat(B.errors).join(" | "));
   await A.close(); await B.close();
 }
