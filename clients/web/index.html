@@ -1246,7 +1246,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.119</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.120</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1281,7 +1281,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.119</span>
+    <span class="ver">v0.9.120</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10297,7 +10297,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.119, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.120, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10858,7 +10858,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.119";
+const APP_VERSION = "0.9.120";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -13635,14 +13635,16 @@ async function syncSeparated() {
       LS.setItem(K("views3"), "1");
     } catch (err) { log("account: the views were not taken from the file of version 3 yet: " + err.message); }
   }
-  // Once: views (and their order) that the file of version 3 holds only closed, closed on or
-  // after 2026-12-27 05:00 UTC (the faulty versions 0.9.104 to 0.9.107 began then), and that the
-  // account in the journal of version 4 holds neither open nor under the same name, are written
-  // there again with their last open content, under their id. A view closed before then was
-  // closed by its owner and stays closed; of several views of one name the newest comes back.
-  if (!LS.getItem(K("views4")) && v4Read.get(t)) {
+  // Once: views (and their order) that the file of version 3 holds only closed, closed when the
+  // default journal moved or later (the move closes them there and hands them on; the faulty
+  // versions 0.9.104 to 0.9.107 then lost them in the journal of version 4), and that the account
+  // in the journal of version 4 holds neither open nor under the same name, are written there
+  // again with their last open content, under their id. A view closed before the move was closed
+  // by its owner and stays closed; of several views of one name the newest comes back.
+  if (!LS.getItem(K("views5")) && v4Read.get(t)) {
     try {
-      const have = await sealedAccountLines(t), back = [], kept = [];
+      const have = await sealedAccountLines(t), back = [], kept = [], closedAt = [];
+      let cutoff = 0;
       const open4 = [...have.values()].map(v => parse(v.text)).filter(e => e && !has(e, "done") && !has(e, "removed"));
       const nameOf = e => VORDER_RE.test(e.text) ? "(order)" : (VIEW_RE.exec(e.text) || [, ""])[1].trim();
       const names4 = new Set(open4.filter(e => VIEW_RE.test(e.text) || VORDER_RE.test(e.text)).map(nameOf));
@@ -13655,13 +13657,18 @@ async function syncSeparated() {
           byId.get(e.id).push(e);
         }
         const big = e => { try { return BigInt(e.rev || e.id); } catch { return 0n; } };
+        // The move: the earliest revision of a line Default journal moved: or Account moved: naming t,
+        // less a minute (the views are closed in the same change); else 2026-12-27 05:00 UTC.
+        const moves = plain.map(parse).filter(e => e && /^(Default journal|Account) moved:/.test(e.text) && e.text.includes(t.slice(0, 12)) && (e.rev || e.id)).map(e => snowTime(e.rev || e.id)).filter(Boolean).map(d => d.getTime());
+        cutoff = moves.length ? Math.min(...moves) - 60000 : Date.parse("2026-12-27T05:00:00Z");
         const cand = new Map();
         for (const [id, revs] of byId) {
           revs.sort((a, b) => (big(a) < big(b) ? -1 : big(a) > big(b) ? 1 : 0));
           const last = revs[revs.length - 1];
           if (!has(last, "done") && !has(last, "removed")) continue;
           const name = nameOf(last), at = snowTime(last.rev || id);
-          if (!at || at.getTime() < (window.viewsFaultySince || Date.parse("2026-12-27T05:00:00Z"))) { kept.push(name); continue; }
+          closedAt.push(name + " " + (at ? at.toISOString().slice(0, 16) : "?"));
+          if (!at || at.getTime() < cutoff) { kept.push(name); continue; }
           const content = [...revs].reverse().find(x => !has(x, "done") && !has(x, "removed")) || last;
           const c = cand.get(name);
           if (!c || big(content) > big(c.e)) cand.set(name, { e: content, id });
@@ -13679,8 +13686,8 @@ async function syncSeparated() {
         for (const e of back) pend0.add(e.id);
         sepPendingSave(pend0);
       }
-      log("views: " + back.length + " closed after 2026-12-27 05:00 UTC written again to " + jl(t) + " (" + back.map(nameOf).join(", ") + "); " + kept.length + " closed before left closed (" + kept.join(", ") + ")");
-      LS.setItem(K("views4"), "1");
+      log("views: " + back.length + " closed since the move (" + (cutoff ? new Date(cutoff).toISOString().slice(0, 16) : "?") + ") written again to " + jl(t) + " (" + back.map(nameOf).join(", ") + "); " + kept.length + " closed before left closed (" + kept.join(", ") + "); closed: " + closedAt.join(", "));
+      LS.setItem(K("views5"), "1");
     } catch (err) { log("account: the closed views were not taken from the file of version 3 yet: " + err.message); }
   }
   // Once per start: the open entries of the file of version 3 compared with the journal of
