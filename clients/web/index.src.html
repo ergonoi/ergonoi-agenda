@@ -11695,18 +11695,25 @@ async function syncSeparated() {
   // Once: views (and their order) open in the file of version 3 but closed or missing in the
   // journal of version 4 are written there again, as a new revision under their id. The faulty
   // versions 0.9.104 to 0.9.107 closed them there; other account lines are left as they are.
-  if (!LS.getItem(K("views2")) && v4Read.get(t)) {
+  if (!LS.getItem(K("views3")) && v4Read.get(t)) {
     try {
       const have = await sealedAccountLines(t), add = [];
       const openTexts = new Set([...have.values()].map(v => parse(v.text)).filter(e => e && !has(e, "done") && !has(e, "removed")).map(e => e.text));
       const text = await backend().raw();
       if (text && text.trim()) {
         const { plain } = await decryptFile(text);
-        for (const e of currentOf(plain.map(parse).filter(Boolean)).values()) {
-          if (!e.id || has(e, "done") || has(e, "removed") || !(VIEW_RE.test(e.text) || VORDER_RE.test(e.text)) || openTexts.has(e.text)) continue;
-          const h = have.get(e.id), he = h && parse(h.text);
+        const es = plain.map(parse).filter(Boolean), isView = e => VIEW_RE.test(e.text) || VORDER_RE.test(e.text);
+        const v3 = [...currentOf(es).values()].filter(isView), v3bare = es.filter(e => !e.id && isView(e));
+        const v4all = [...have.values()].map(v => parse(v.text)).filter(e => e && isView(e));
+        log("views: file of version 3 " + v3.filter(e => !has(e, "done") && !has(e, "removed")).length + " open, " + v3.filter(e => has(e, "done") || has(e, "removed")).length + " closed, " + v3bare.length + " without id (" + v3.concat(v3bare).map(e => (VIEW_RE.exec(e.text) || [, "order"])[1]).join(", ") + "); account in " + jl(t) + " " + v4all.filter(e => !has(e, "done") && !has(e, "removed")).length + " open, " + v4all.filter(e => has(e, "done") || has(e, "removed")).length + " closed; working copy " + viewLines().length);
+        for (const e of v3.concat(v3bare)) {
+          if (has(e, "done") || has(e, "removed") || openTexts.has(e.text)) continue;
+          const h = e.id && have.get(e.id), he = h && parse(h.text);
           if (he && !has(he, "done") && !has(he, "removed")) continue;
-          add.push({ ...e, tags: e.tags.slice(), rev: snow() });
+          // A line without id gets one from its text, the same on every device.
+          let id = e.id;
+          if (!id) { const hb = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e.text))); const acc = [...have.values()].map(v => parse(v.text)).find(x => x && ACCOUNT_RE.test(x.text)); id = String((BigInt((acc && acc.rev) || snow()) >> 22n << 22n) | (BigInt(hb[0]) << 14n) | (BigInt(hb[1]) << 6n) | BigInt(hb[2] >> 2)).padStart(19, "0"); }
+          add.push({ ...e, tags: e.tags.slice(), id, rev: snow() });
           openTexts.add(e.text);
         }
       }
@@ -11717,7 +11724,7 @@ async function syncSeparated() {
         sepPendingSave(pend0);
         log("account: " + add.length + " view line(s) open in the file of version 3 written again to " + jl(t));
       }
-      LS.setItem(K("views2"), "1");
+      LS.setItem(K("views3"), "1");
     } catch (err) { log("account: the views were not taken from the file of version 3 yet: " + err.message); }
   }
   // Once per start: the open entries of the file of version 3 compared with the journal of
