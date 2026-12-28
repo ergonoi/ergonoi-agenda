@@ -108,10 +108,22 @@ export default async function ({ svc, b }) {
       return { removed: out.length, left: left.size, mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), shop: [...left.values()].some(v => v.text.includes(shop)) };
     }, [t, shop]);
     check(stripped.removed > 0 && !stripped.mark && !stripped.shop, "the copy of the account lost lines and the mark " + JSON.stringify(stripped));
+    // An entry closed in the journal of version 4 by a faulty version, open in the file of version 3.
+    const closedOk = await A.evaluate(async t => {
+      const e = [...withJ(t, () => currentOf(parseLines(S.snap))).values()].find(x => /Plane the boards/.test(x.text));
+      if (!e) return "no entry";
+      withJ(t, () => { S.wc += "\n" + toLine({ ...e, tags: e.tags.concat([{ dim: "done", val: today() }]), rev: snow() }); });
+      await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      const c = withJ(t, () => currentOf(parseLines(S.snap))).get(e.id);
+      return has(c, "done") ? "" : "not closed";
+    }, t);
+    check(closedOk === "", "an entry is closed in the journal of version 4 " + closedOk);
     const H = await device(b, { phone: true });
     await joinAccount(H, svc.url, newWords);
     for (let i = 0; i < 8; i++) { await H.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(H); }
     const sh = await H.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { views: withJ("", () => currentOf(parseLines(S.snap + "\n" + S.wc))).size && [...withJ("", () => currentOf(parseLines(S.snap + "\n" + S.wc)).values())].filter(e => /^View:/.test(e.text) && !has(e, "done")).map(e => e.text), sep: accountV4() === t, keys: keyLines().has(shop), shopJ: extraJournals().some(x => x.id === shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), sealedShop: [...left.values()].some(v => v.text.includes(shop)), log: logLines().filter(l => /setup:|account:|compare:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    const reopened = await H.evaluate(t => { const e = [...withJ(t, () => currentOf(parseLines(S.snap + "\n" + S.wc))).values()].find(x => /Plane the boards/.test(x.text)); return !!e && !has(e, "done"); }, t);
+    check(reopened && sh.log.some(l => /written again to/.test(l)), "the entry closed there is open again " + JSON.stringify(sh.log.filter(l => /compare|again/.test(l))));
     check(sh.log.some(l => /^compare: file of version 3 \d+ open entries/.test(l)), "the log compares the open entries " + JSON.stringify(sh.log.filter(l => /compare/.test(l))));
     const noticeH = await H.evaluate(() => (S.notices || []).some(n => /can now also be opened/.test(n.text || n.msg || JSON.stringify(n))) || document.body.innerText.includes("can now also be opened"));
     check(!noticeH, "no notice about words that open the account too");
@@ -136,7 +148,8 @@ export default async function ({ svc, b }) {
     const I = await device(b, { phone: true });
     await joinAccount(I, svc.url, newWords);
     for (let i = 0; i < 8; i++) { await I.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(I); }
-    const si = await I.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { sep: accountV4() === t, keys: keyLines().has(shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), log: logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    const si = await I.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { open: (() => { const e = [...withJ(t, () => currentOf(parseLines(S.snap))).values()].find(x => /Plane the boards/.test(x.text)); return !!e && !has(e, "done"); })(), again: logLines().some(l => /written again/.test(l)), sep: accountV4() === t, keys: keyLines().has(shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), log: logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    check(si.open && !si.again, "on another device the entry is open from the server, nothing written again " + JSON.stringify({ open: si.open, again: si.again }));
     check(del === true && si.sep && si.keys && si.mark && si.log.some(l => /by the pointer/.test(l)), "with the file under the words of version 4 deleted, likewise " + JSON.stringify({ del, si }));
     await I.close();
   }

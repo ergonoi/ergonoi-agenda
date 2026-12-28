@@ -11682,6 +11682,17 @@ async function syncSeparated() {
         const absent = open3.filter(e => !cur4.has(e.id)), lost = absent.filter(e => !texts4.has(e.text));
         const closed = open3.filter(e => cur4.has(e.id) && (has(cur4.get(e.id), "done") || has(cur4.get(e.id), "removed")) && !texts4.has(e.text));
         const q = xs => xs.slice(0, 8).map(e => (get(e, "date") || "") + " " + e.text.slice(0, 40)).join(" | ");
+        // Once: entries open in the file of version 3 that the journal of version 4 holds only
+        // closed or removed, or not at all, are written there again as they stand in the file of
+        // version 3, as a new revision. The faulty versions 0.9.104 to 0.9.107 closed entries
+        // there; nothing else is changed.
+        const back = closed.concat(lost);
+        if (back.length && !LS.getItem(K("reopened"))) {
+          withJ(t, () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + back.map(e => toLine({ ...e, tags: e.tags.slice(), rev: snow() }).trim()).join("\n"); });
+          LS.setItem(K("reopened"), "1");
+          resyncWanted = true;
+          log("account: " + back.length + " entr(y/ies) open in the file of version 3 written again to " + jl(t) + " (" + q(back) + ")");
+        } else if (!back.length) LS.setItem(K("reopened"), "1");
         log("compare: file of version 3 " + open3.length + " open entries, " + jl(t) + " " + open4 + "; not in " + jl(t) + ": " + absent.length + " by id, " + lost.length + " by text either (" + q(lost) + "); closed or removed in " + jl(t) + ": " + closed.length + " (" + q(closed) + ")");
       }
     } catch (err) { log("compare: not done: " + err.message); }
