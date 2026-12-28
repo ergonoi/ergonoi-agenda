@@ -145,10 +145,37 @@ export default async function ({ svc, b }) {
       withJ(t, () => { S.outbox = S.outbox.concat(out); });
       await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
     }, t);
+    // Two versions of an entry made at the same time on devices of the owner.
+    const conc = await A.evaluate(async t => {
+      await withJAsync(t, async () => { S.etag = ""; }); await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      const x = [...withJ(t, () => currentOf(parseLines(S.snap))).values()].find(e => /Plane the boards/.test(e.text));
+      withJ(t, () => {
+        const r1 = snow(); madeOn(x.id + "/" + r1, x.rev); S.wc += "\n" + toLine({ ...x, tags: x.tags.filter(g => !["base", "seq"].includes(g.dim)).concat([{ dim: "prio", val: "high" }]), rev: r1 });
+      });
+      await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      withJ(t, () => {
+        const r2 = snow(); madeOn(x.id + "/" + r2, x.rev); S.wc += "\n" + toLine({ ...x, tags: x.tags.filter(g => !["base", "seq"].includes(g.dim)).concat([{ dim: "prio", val: "low" }]), rev: r2 });
+      });
+      await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      const r = v4Read.get(t), y = r.entries.get(x.id);
+      return { id: x.id, alts: y ? realAlternatives(r, y).length : -1 };
+    }, t);
+    check(conc.alts > 0, "an entry has a version made at the same time " + JSON.stringify(conc));
+    // A counter of sequence numbers that starts again (a person set up anew in the same
+    // browser) does not use a number twice.
+    const sq = await A.evaluate(async t => {
+      withJ(t, () => { LS.setItem(K("seq4"), "0"); S.wc += "\nCheck the counter #topic-work"; });
+      await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      await withJAsync(t, async () => { S.etag = ""; }); await sync(); while (syncing) await new Promise(r => setTimeout(r, 100));
+      return v4Read.get(t).invalid.filter(L => /twice/.test(L.reason)).length;
+    }, t);
+    check(sq === 0, "a counter that starts again uses no sequence number twice " + sq);
     const I = await device(b, { phone: true });
     await joinAccount(I, svc.url, newWords);
     for (let i = 0; i < 8; i++) { await I.evaluate(() => sync()).catch(() => {}); await sleep(400); await settled(I); }
     const si = await I.evaluate(async ([t, shop]) => { const left = await sealedAccountLines(t); return { open: (() => { const e = [...withJ(t, () => currentOf(parseLines(S.snap))).values()].find(x => /Plane the boards/.test(x.text)); return !!e && !has(e, "done"); })(), again: logLines().some(l => /written again/.test(l)), sep: accountV4() === t, keys: keyLines().has(shop), mark: [...left.values()].some(v => /^Account separated:/.test(v.text)), log: logLines().filter(l => /setup:/.test(l)).map(l => l.slice(25)) }; }, [t, shop]);
+    const stl = await I.evaluate(async ([t, id]) => { for (let i = 0; i < 6; i++) { await sync(); while (syncing) await new Promise(r => setTimeout(r, 100)); } const r = v4Read.get(t), y = r.entries.get(id); return { alts: y ? realAlternatives(r, y).length : -1, open: y && !has(y.entry, "done"), flags: withJ("", () => [LS.getItem(K("reopened")), LS.getItem(K("settled")), LS.getItem(K("settledRuns"))]), wc: withJ(t, () => S.wc.trim().length), ob: withJ(t, () => S.outbox.length), signer: (() => { const L = r.lines.find(L => L.valid && L.entry && L.entry.rev === realAlternatives(r, y)[0]?.rev); return L ? L.signer === withJ(t, () => S.keys.me) : "none"; })(), log: logLines().filter(l => /settled|compare/.test(l)).map(l => l.slice(25)) }; }, [t, conc.id]);
+    check(stl.alts === 0, "the versions made at the same time are settled, the entry as it counted " + JSON.stringify(stl));
     check(si.open && !si.again, "on another device the entry is open from the server, nothing written again " + JSON.stringify({ open: si.open, again: si.again }));
     check(del === true && si.sep && si.keys && si.mark && si.log.some(l => /by the pointer/.test(l)), "with the file under the words of version 4 deleted, likewise " + JSON.stringify({ del, si }));
     await I.close();

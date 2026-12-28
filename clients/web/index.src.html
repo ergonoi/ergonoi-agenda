@@ -2135,7 +2135,16 @@ async function encryptLineV4(text) {
     const prev = fz && fz.has(fk) ? fz.get(fk) : (v4Last.get(j) || new Map()).get(e.id);
     e.tags = e.tags.filter(t => t.dim !== "base" && t.dim !== "seq");
     if (prev && prev !== e.rev) e.tags.push({ dim: "base", val: prev });
-    const n = Number(LS.getItem(K("seq4")) || "0") + 1;
+    // The next sequence number of this stream (signer and machine): above the last one this
+    // device kept and above every one the journal already holds for the stream, so that a
+    // device set up anew, or one whose counter was not stored, never uses one twice.
+    let last = Number(LS.getItem(K("seq4")) || "0");
+    const r = v4Read.get(j);
+    if (r && k.me) {
+      const mine = machineOf(snow());
+      for (const L of r.lines) { const q = L.entry && get(L.entry, "seq"); if (q && L.signer === k.me && L.entry.rev && machineOf(L.entry.rev) === mine && Number(q) > last) last = Number(q); }
+    }
+    const n = last + 1;
     LS.setItem(K("seq4"), String(n));
     e.tags.push({ dim: "seq", val: String(n) });
     text = outLine(e);
@@ -11712,6 +11721,29 @@ async function syncSeparated() {
         log("compare: file of version 3 " + open3.length + " open entries, " + jl(t) + " " + open4 + "; not in " + jl(t) + ": " + absent.length + " by id, " + lost.length + " by text either (" + q(lost) + "); closed or removed in " + jl(t) + ": " + closed.length + " (" + q(closed) + ")");
       }
     } catch (err) { log("compare: not done: " + err.message); }
+  }
+  // Once, after the entries are written again: versions of the owner made at the same time
+  // (by the faulty versions 0.9.104 to 0.9.107, on devices of the owner) stop showing as
+  // "changed twice". For each such version the device writes the counting one again, made on
+  // that version, so that no head differs from what counts; the content stays as it is.
+  if (LS.getItem(K("reopened")) && !LS.getItem(K("settled")) && v4Read.get(t) && withJ(t, () => !S.outbox.length && !derive(false).changed)) {
+    try {
+      const r = v4Read.get(t), k = withJ(t, () => S.keys), out = [];
+      const byRev = new Map(r.lines.filter(L => L.valid && L.entry && L.entry.rev).map(L => [L.entry.rev, L]));
+      for (const [, x] of r.entries) {
+        if (x.removed || !x.alternatives.length || isMeta(x.entry)) continue;
+        const alts = realAlternatives(r, x);
+        if (!alts.length || !alts.every(a => { const L = byRev.get(a.rev); return L && L.signer === k.me; })) continue;
+        // One per entry and sync: two revisions of one entry in one working copy count as one.
+        out.push({ e: { ...x.entry, tags: x.entry.tags.filter(g => !["base", "seq"].includes(g.dim)), rev: snow() }, on: alts[0].rev });
+      }
+      if (out.length) withJ(t, () => {
+        for (const o of out) { madeOn(o.e.id + "/" + o.e.rev, o.on); S.outbox = S.outbox.concat([toLine(o.e).trim()]); }
+      });
+      if (!out.length || (Number(LS.getItem(K("settledRuns")) || "0") >= 5)) LS.setItem(K("settled"), "1");
+      LS.setItem(K("settledRuns"), String(Number(LS.getItem(K("settledRuns")) || "0") + 1));
+      if (out.length) { resyncWanted = true; log("account: " + out.length + " version(s) of yours made at the same time settled in " + jl(t)); }
+    } catch (err) { log("account: versions made at the same time not settled: " + err.message); }
   }
   const pend = sepPending();
   if (S.outbox.length) {
