@@ -11796,6 +11796,7 @@ async function syncSeparated() {
       const big = e => { try { return BigInt(e.rev || e.id || "0"); } catch { return 0n; } };
       const names4 = new Set([...have.values()].map(v => parse(v.text)).filter(e => e && VIEW_RE.test(e.text) && !has(e, "done") && !has(e, "removed")).map(nameOf));
       for (const v of viewLines()) names4.add(v.name);
+    for (const e of parseLines((S.snap || "") + "\n" + (S.wc || ""))) if (VIEW_RE.test(e.text) && !has(e, "done") && !has(e, "removed")) names4.add(nameOf(e));
       for (const m of extraJournals()) {
         const text = withJ(m.id, () => (S.snap || "") + "\n" + (S.wc || ""));
         if (!text.includes("View:")) continue;
