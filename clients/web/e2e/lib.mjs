@@ -109,3 +109,13 @@ export async function addLine(p, line) {
 }
 
 export const itemTexts = p => p.evaluate(() => [...document.querySelectorAll("#agenda .item .text")].map(x => x.textContent.trim()));
+
+// Deleting on the server asks for the name to be typed: tap, type the name the field asks for,
+// tap again.
+export async function typedDelete(p, id) {
+  await p.evaluate(id => {
+    const b = document.getElementById(id); b.click();
+    const i = b.nextElementSibling, name = i.placeholder.replace(/^Type /, "").replace(/ to delete$/, "");
+    i.value = name; i.dispatchEvent(new Event("input")); b.click();
+  }, id);
+}

@@ -315,12 +315,7 @@
     #pinLevel button { justify-content:flex-start; min-height:52px; border:0; border-bottom:.5px solid var(--line); border-radius:0; font-size:17px; opacity:1 !important; color:var(--fg); padding:0 0 0 30px; position:relative; background:transparent; }
     #pinLevel button .ck { position:absolute; left:2px; color:var(--teal); font-weight:700; visibility:hidden; }
     #pinLevel button[aria-checked="true"] .ck { visibility:visible; }
-    /* actions as rows */
-    #viewSettings .btnrow { flex-direction:column; gap:0; }
-    #viewSettings .btnrow button { width:100%; justify-content:flex-start; text-align:left; min-height:52px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font-size:17px; color:var(--fg); padding:0; }
-    #viewSettings .btnrow button.danger, #viewSettings .btnrow button.warn { color:var(--danger); background:transparent; }
-    /* Compact now stays a button on the phone too: an action asked for as a button, not a row. */
-    #viewSettings .btnrow button#btnCompact { width:auto; justify-content:center; text-align:center; min-height:var(--bm); border:.5px solid var(--wisteria); border-radius:6px; background:var(--wisteria); color:#1A1A1A; font-size:15px; padding:0 14px; }
+    /* Actions are buttons on the phone too (design 13): Default, Primary, Danger; no rows. */
     #viewSettings .btnrow .hint { padding:8px 0; }
   }
   #fline { display:flex; align-items:center; gap:8px; padding:4px 16px; font-size:14px; color:var(--fg2); border-bottom:.5px solid var(--line); }
@@ -764,6 +759,8 @@
   #exGroups .exr span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #exGroups select { flex:none; max-width:55%; }
   button.danger { background:transparent; border:1px solid var(--danger); color:var(--danger); border-radius:6px; }
+  input.typedname { flex-basis:100%; margin-top:8px; }
+  button.danger[data-armed]:not(:disabled) { background:var(--danger); color:#fff; }
   @media (prefers-color-scheme: dark) { button.sec { background:transparent; border:1px solid var(--wisteria); color:var(--wisteria); } }
   .jr { display:flex; align-items:center; gap:12px; min-height:52px; padding:14px 0; border-bottom:.5px solid var(--line); }
   .jr:last-child { border-bottom:0; }
@@ -8150,7 +8147,31 @@ document.addEventListener("click", ev => {
   b.parentElement.dispatchEvent(new Event("change"));
 });
 function disarm() {
-  for (const b of document.querySelectorAll("[data-armed]")) { delete b.dataset.armed; b.textContent = b.dataset.label; }
+  for (const b of document.querySelectorAll("[data-armed]")) { delete b.dataset.armed; b.textContent = b.dataset.label; b.disabled = false; }
+  for (const i of document.querySelectorAll("input.typedname")) i.remove();
+}
+// Deleting on the server (an account, a journal, a file of version 3) asks for its name to be
+// typed: two taps on one spot, a double tap, must not delete it (markus, 2026-12-29).
+function typedDelete(btn, label, nameOf, action) {
+  btn.onclick = () => {
+    const name = (nameOf() || "").trim() || "delete";
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = "1"; btn.disabled = true;
+      btn.textContent = "Delete";
+      const inp = document.createElement("input");
+      inp.className = "typedname"; inp.autocomplete = "off"; inp.autocapitalize = "none"; inp.spellcheck = false;
+      inp.placeholder = "Type " + name + " to delete";
+      inp.setAttribute("aria-label", "Type " + name + " to delete");
+      inp.oninput = () => { btn.disabled = inp.value.trim() !== name; };
+      btn.after(inp); inp.focus();
+      return;
+    }
+    const inp = btn.nextElementSibling;
+    if (!inp || !inp.classList.contains("typedname") || inp.value.trim() !== name) return;
+    inp.remove(); btn.disabled = false;
+    action();
+  };
+  btn.dataset.label = label;
 }
 
 // Settings are a view like the filter; its sub-dialogs open on top of it.
@@ -8354,7 +8375,7 @@ twoTap($("btnSeparate"), "Separate the accounts", () => "Tap again to separate t
   catch (err) { $("v3Msg").textContent = "Not separated: " + err.message; }
   b.disabled = false; delete b.dataset.armed; b.textContent = b.dataset.label; renderV3Section();
 });
-twoTap($("btnDeleteV3"), "Delete the version 3 file on server", () => "Tap again: delete the file of version 3 on the server", async () => {
+typedDelete($("btnDeleteV3"), "Delete the version 3 file on server", () => journalOwnName("") ? cleanJournalName(journalOwnName("")) : "", async () => {
   const b = $("btnDeleteV3"); b.disabled = true;
   try { await deleteOnServer(""); withJ("", () => LS.setItem(K("v3deleted"), "1")); $("v3Msg").textContent = "The file of version 3 is deleted on the server."; }
   catch (err) { $("v3Msg").textContent = "Not deleted: " + err.message; }
@@ -9172,7 +9193,7 @@ twoTap($("cfgReset"), "Clear data in this browser", () => "Tap again to clear (u
   // A running log survives, so that what happened before and after can be compared.
   clearThisBrowser(logOn() ? LS.getItem("agenda.log") : null);
 });
-twoTap($("btnDeleteAccount"), "Delete account on server", () => "Tap again: delete your account on the server. For 7 days your words can restore it", async () => {
+typedDelete($("btnDeleteAccount"), "Delete account on server", () => accountLabel(), async () => {
   try {
     // With the delete token of the owner.
     await deleteOnServer("");
@@ -9962,7 +9983,7 @@ $("jCodeOk").onclick = async () => {
     sync();
   } catch (err) { $("jMsg").textContent = err.message; }
 };
-twoTap($("jV1Delete"), "Delete the old journal on server", () => "Tap again: delete the old journal; whoever still uses it loses access", async () => {
+typedDelete($("jV1Delete"), "Delete the old journal on server", () => journalName(upgradedFrom(jEditing)), async () => {
   const v1 = upgradedFrom(jEditing);
   try {
     await sync();
@@ -12371,7 +12392,7 @@ twoTap($("jStop"), "Stop sharing for anybody", () => "Tap again: new words for t
     sync();
   } catch (err) { $("jMsg").textContent = "Stopping failed: " + err.message; log(jl(j) + ": stop sharing failed: " + err.message); disarm(); }
 });
-twoTap($("jDelete"), "Delete on server", () => "Tap again: delete it. Nobody can open it any more, and you can undo it for 7 days", async () => {
+typedDelete($("jDelete"), "Delete on server", () => journalName(jEditing), async () => {
   const j = jEditing;
   try {
     const keys = withJ(j, () => S.keys), u = { name: journalName(j), acct: await acctOf(keys), phrase: withJ(j, () => S.phrase), dh: deleteHeaders(keys), mirrors: mirrorServers(j), until: new Date(Date.now() + 7 * 86400000).toISOString() };

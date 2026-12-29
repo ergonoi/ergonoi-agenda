@@ -2,7 +2,7 @@
 // at the next sync, with its backups; the owner can undo it for 7 days. Backups in this
 // browser (8.4c) and the backup list of the journal dialog. Deleting the account: the
 // words restore it within 7 days.
-import { device, newAccount, check, sleep, settled, startService, choosePin } from "./lib.mjs";
+import { device, newAccount, check, sleep, settled, startService, choosePin, typedDelete } from "./lib.mjs";
 
 // A service of its own: the suite's service has used up the new accounts per address and day.
 export default async function ({ b }) {
@@ -33,6 +33,9 @@ async function run(svc, b) {
 
   // The owner deletes it.
   await A.evaluate(() => { $("jDelete").click(); $("jDelete").click(); }); await sleep(800);
+  check(await A.evaluate(j => extraJournals().some(x => x.id === j) && $("jDelete").disabled && !!document.querySelector("input.typedname"), id), "a double tap deletes nothing: the name must be typed");
+  await A.evaluate(() => disarm());
+  await typedDelete(A, "jDelete"); await sleep(800);
   check(await A.evaluate(j => !extraJournals().some(x => x.id === j) && undoList().length === 1, id), "deleted on the owner's device, with a way back");
   await B.evaluate(() => sync()); await sleep(1200); await settled(B);
   const gone = await B.evaluate(async j => ({ still: extraJournals().some(x => x.id === j), notice: S.notices.some(n => /was deleted by its owner/.test(n)) }), id);
@@ -49,7 +52,7 @@ async function run(svc, b) {
   check(!(await B.evaluate(c => joinJournal(c), sh.ally)), "after the undo the ally can add it again");
 
   // Deleting the account, and the words restore it.
-  await A.evaluate(() => { $("btnDeleteAccount").click(); $("btnDeleteAccount").click(); });
+  await typedDelete(A, "btnDeleteAccount");
   await sleep(2000);
   await A.waitForFunction(() => document.getElementById("dlgSetup")?.open, { timeout: 15000 });
   await sleep(500);

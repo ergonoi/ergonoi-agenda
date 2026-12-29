@@ -3,7 +3,7 @@
 // reached the client reads from and writes to the secondary, and merges both when the
 // primary returns; deleting reaches both; a changed primary location gets a copy of every
 // own journal first. (Before 0.9.79: further servers per journal.)
-import { device, newAccount, check, sleep, settled, startService } from "./lib.mjs";
+import { device, newAccount, check, sleep, settled, startService, typedDelete } from "./lib.mjs";
 
 export default async function ({ b }) {
   const main = await startService(), second = await startService(), third = await startService();
@@ -74,7 +74,7 @@ async function run(main, second, third, b) {
   // Deleting reaches both locations.
   const hdr = await A.evaluate(j => withJ(j, () => authHeaders(S.keys)), id);
   await A.evaluate(j => openJournal(j), id); await sleep(300);
-  await A.evaluate(() => { $("jDelete").click(); $("jDelete").click(); }); await sleep(1500);
+  await typedDelete(A, "jDelete"); await sleep(1500);
   const gone = async u => A.evaluate(async (u, h) => (await fetch(u + "/journal", { headers: { ...h, "X-Agenda-Member": "0".repeat(64) } })).status, u, hdr);
   check(await gone(tu) === 410 && await gone(su) === 410, "deleting reaches both locations");
 

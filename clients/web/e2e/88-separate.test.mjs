@@ -3,7 +3,7 @@
 // of the journal of version 4, so that the words of version 3 sign in to it; the file of version 3
 // is no longer written and can be deleted, after which the words of version 4 still open the
 // account.
-import { device, newAccount, joinAccount, check, sleep, settled } from "./lib.mjs";
+import { device, newAccount, joinAccount, check, sleep, settled, typedDelete } from "./lib.mjs";
 export default async function ({ svc, b }) {
   const A = await device(b, { width: 1440, height: 900 });
   await newAccount(A, svc.url); await settled(A);
@@ -190,7 +190,7 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => { setView("settings"); settingsTab("account"); prepSettings(); });
   const shown = await A.evaluate(() => ({ sec: !document.getElementById("v3Section").classList.contains("hidden"), del: !document.getElementById("btnDeleteV3").classList.contains("hidden"), sepBtn: document.getElementById("btnSeparate").classList.contains("hidden") }));
   check(shown.sec && shown.del && shown.sepBtn, "Settings show Delete the version 3 file " + JSON.stringify(shown));
-  await A.evaluate(() => { document.getElementById("btnDeleteV3").click(); document.getElementById("btnDeleteV3").click(); }); await sleep(1500);
+  await typedDelete(A, "btnDeleteV3"); await sleep(1500);
   const gone = await A.evaluate(async w => { const p = await peekJournal(location.origin, w); return !!(p && p.deleted); }, oldWords);
   check(gone, "the file of version 3 is deleted on the server");
   await syncA(2);

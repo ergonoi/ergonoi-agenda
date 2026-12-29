@@ -3,7 +3,7 @@
 // starts without messages; the old journal stays on the server as the former journal until its
 // owner deletes it, and nothing written there reaches the new one. Another device of the account
 // follows. The journal list names the kind of every journal.
-import { device, newAccount, joinAccount, check, sleep, settled } from "./lib.mjs";
+import { device, newAccount, joinAccount, check, sleep, settled, typedDelete } from "./lib.mjs";
 export default async function ({ svc, b }) {
   const A = await device(b, { width: 1440, height: 900 });
   await newAccount(A, svc.url); await settled(A);
@@ -74,7 +74,7 @@ export default async function ({ svc, b }) {
   await A.evaluate(n => openJournal(n), n4); await sleep(300);
   const dlg = await A.evaluate(() => ({ row: !$("jV1Row").classList.contains("hidden"), label: $("jV1Row").querySelector("label").textContent, back: $("jV4Back").classList.contains("hidden"), del: !$("jV1Delete").classList.contains("hidden") }));
   check(dlg.row && /stopped sharing/.test(dlg.label) && dlg.back && dlg.del, "the dialog of the new journal shows the old one with Delete, without Back " + JSON.stringify(dlg));
-  await A.evaluate(() => { $("jV1Delete").click(); $("jV1Delete").click(); }); await sleep(1500);
+  await typedDelete(A, "jV1Delete"); await sleep(1500);
   check(await A.evaluate(o => !extraJournals().some(x => x.id === o), ag4), "Delete removes the old journal");
   for (let i = 0; i < 3; i++) { await C.evaluate(x => withJAsync(x, syncOne), ag4).catch(() => {}); await sleep(300); }
   check(await C.evaluate(x => withJ(x, () => S.gone) || !extraJournals().some(m => m.id === x), ag4), "the ally sees the old journal deleted");
