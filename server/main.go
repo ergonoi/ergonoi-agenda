@@ -32,6 +32,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -45,6 +46,7 @@ var (
 	dataDir      = flag.String("data", "accounts", "directory for account files")
 	membersDir   = flag.String("members-dir", "", "keep the member table of each journal also in this directory (default: memory only)")
 	maxAccountMB = flag.Int("max-account-mb", 20, "size limit of one account file in MB")
+	filesReport  = flag.String("files-report", "files.txt", "list of every journal file, oldest last access first, written once a day; a name without a directory goes into the data directory (empty: none)")
 	backupSlots  = flag.Int("backup-slots", 9, "places for daily backups, rotated as in the towers of Hanoi (9: about one year back; 0: none)")
 )
 
@@ -433,6 +435,17 @@ func (s *server) housekeeping() {
 			log.Printf("expire: %v", err)
 		} else if n > 0 {
 			log.Printf("deleted %d inactive accounts", n)
+		}
+		if *filesReport != "" {
+			path := *filesReport
+			if !filepath.IsAbs(path) && filepath.Dir(path) == "." {
+				path = filepath.Join(*dataDir, path)
+			}
+			if n, err := s.relay.Report(path, *membersDir); err != nil {
+				log.Printf("files report: %v", err)
+			} else {
+				log.Printf("files report: %d accounts listed in %s", n, path)
+			}
 		}
 		for i := 0; i < 24*60; i++ {
 			time.Sleep(time.Minute)
