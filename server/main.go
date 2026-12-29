@@ -43,7 +43,7 @@ import (
 
 var (
 	listenAddr   = flag.String("listen", "127.0.0.1:41380", "listen address")
-	dataDir      = flag.String("data", "accounts", "directory for account files")
+	dataDir      = flag.String("data", "accounts", "data directory: journals in use in current/, untouched ones moved into <YYYY-MM>/ of their last touch")
 	membersDir   = flag.String("members-dir", "", "keep the member table of each journal also in this directory (default: memory only)")
 	maxAccountMB = flag.Int("max-account-mb", 20, "size limit of one account file in MB")
 	filesReport  = flag.String("files-report", "files.txt", "list of every journal file, oldest last access first, written once a day; a name without a directory goes into the data directory (empty: none)")
@@ -436,6 +436,11 @@ func (s *server) housekeeping() {
 		} else if n > 0 {
 			log.Printf("deleted %d inactive accounts", n)
 		}
+		if n, err := s.relay.Archive(*dataDir); err != nil {
+			log.Printf("archive: %v", err)
+		} else if n > 0 {
+			log.Printf("moved %d journals untouched since the month before last into their month folder", n)
+		}
 		if *filesReport != "" {
 			path := *filesReport
 			if !filepath.IsAbs(path) && filepath.Dir(path) == "." {
@@ -571,15 +576,19 @@ func main() {
 		maxAccountBytes = *maxAccountMB << 20
 	}
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
-	relay, err := newRelay(*dataDir)
+	cur, err := prepareData(*dataDir)
 	if err != nil {
 		log.Fatalf("data directory %s: %v", *dataDir, err)
+	}
+	relay, err := newRelay(cur)
+	if err != nil {
+		log.Fatalf("data directory %s: %v", cur, err)
 	}
 	s := newServer(relay, newMembers(*membersDir))
 	go s.housekeeping()
 	if *membersDir != "" {
 		log.Printf("member tables kept in %s", *membersDir)
 	}
-	log.Printf("agenda-service listening on http://%s, data in %s", *listenAddr, *dataDir)
+	log.Printf("agenda-service listening on http://%s, journals in use in %s, months untouched in %s/<YYYY-MM>", *listenAddr, cur, *dataDir)
 	log.Fatal(http.ListenAndServe(*listenAddr, s.mux()))
 }

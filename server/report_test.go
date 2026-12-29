@@ -34,7 +34,6 @@ func TestReportListsWhatCanGo(t *testing.T) {
 	got := strings.Split(strings.TrimSpace(string(b)), "\n")
 	want := map[string]bool{
 		filepath.Join(dir, act+".enc.prev"): true, filepath.Join(dir, "backups", act): true,
-		filepath.Join(dir, old+".enc"): true, filepath.Join(dir, old+".seen"): true,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d paths, want %d:\n%s", len(got), len(want), b)

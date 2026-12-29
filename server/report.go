@@ -3,14 +3,14 @@ package main
 // The file report: once a day the server writes the absolute paths of the files that can be
 // moved out of the data directory, one per line, for the operator to move them by hand (and
 // back, if need be). The server knows no owners and no content; it goes by what it knows:
-// earlier versions, backups, deleted accounts, and accounts not accessed for 30 days.
+// earlier versions, backups and deleted accounts. Accounts nobody touches move into month
+// folders by themselves (archive.go).
 
 import (
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 )
 
 type fileRow struct {
@@ -23,8 +23,6 @@ type fileRow struct {
 	backups int
 	others  []string
 }
-
-const inactiveForReport = 30 * 24 * time.Hour
 
 // Report writes the list to path and returns the number of paths.
 func (r *Relay) Report(path, membersDir string) (int, error) {
@@ -95,16 +93,15 @@ func (r *Relay) Report(path, membersDir string) (int, error) {
 		}
 	}
 	// Files that can go: every earlier version (.prev), every left-over (.tmp), every backup,
-	// and all files of an account that is deleted or was not accessed for inactiveForReport.
+	// and all files of an account that is deleted.
 	// Kept: the current file of every account in use (and its .seen).
 	abs, err := filepath.Abs(r.dir)
 	if err != nil {
 		return 0, err
 	}
 	var out []string
-	cut := r.now().UTC().Add(-inactiveForReport).Format("2006-01-02")
 	for _, x := range rows {
-		inactive := x.gone != "" || x.seen == "" || x.seen < cut
+		inactive := x.gone != ""
 		for _, f := range x.others {
 			if inactive || strings.HasSuffix(f, ".prev") || strings.HasSuffix(f, ".tmp") || strings.HasPrefix(f, "backups"+string(filepath.Separator)) {
 				if filepath.IsAbs(f) {
