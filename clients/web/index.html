@@ -1246,7 +1246,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.123</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.124</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1281,7 +1281,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.123</span>
+    <span class="ver">v0.9.124</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -6425,7 +6425,7 @@ function facetChoices() {
   for (const f of facetValues()) for (const j of facetOwners(f, res)) if (!readOnly(j) && shownKind(j) && entryJournal(j)) out.push({ f, j, k: multi ? f + "@" + j : f, label: multi ? journalName(j) : "" });
   // Own facets first: the default journal, then the other own journals, then
   // shared ones; within each group the order stays.
-  const rank = j => j === "" ? 0 : isOwner(j) ? 1 : 2;
+  const oj = ownJournal(), rank = j => j === oj ? 0 : isOwner(j) ? 1 : 2;
   return out.map((c, i) => [rank(c.j), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
 }
 // Tag definitions of one value (facet or topic) in one journal, open ones.
@@ -6874,7 +6874,9 @@ function filterValue(e, dim) {
 // All facet keys of an item (up to three); "" for none.
 // A facet from the user's overlay is the user's own facet (default journal), not one of
 // the journal the entry is in (architecture 8.11c).
-function facetKeysOf(e) { const ts = e.tags.filter(t => t.dim === "facet"); return ts.length ? ts.map(t => facetKey(t.val, t.ov ? "" : e._j || "")) : [""]; }
+// The journal of the user's own facets: the default journal, or the journal of version 4 it moved to.
+function ownJournal() { return defaultMoved() || ""; }
+function facetKeysOf(e) { const ts = e.tags.filter(t => t.dim === "facet"); if (!ts.length) return [""]; const oj = ts.some(t => t.ov) ? ownJournal() : ""; return ts.map(t => facetKey(t.val, t.ov ? oj : e._j || "")); }
 function passesFacet(e, f) { return facetKeysOf(e).some(v => !f.facet.includes(v)); }
 function passesOther(e, f) { return FILTER_DIMS.every(d => !f.off[d].includes(filterValue(e, d))); }
 function otherActive(f) { return FILTER_DIMS.some(d => f.off[d].length); }
@@ -8137,7 +8139,7 @@ function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) 
     if (t.dim === "skip" && t.val < today()) return "";
     // A tag of the user's own overlay (dashed: only this user sees it).
     if (t.ov) {
-      const c = t.dim === "facet" ? facetColor(facetKey(t.val, "")) : "";
+      const c = t.dim === "facet" ? facetColor(facetKey(t.val, ownJournal())) : "";
       const all = t.ov === "journal";
       return `<button class="chip ov" data-line="${idx}" data-ov="${all ? "journal" : "entry"}" data-dim="${esc(t.dim)}" data-val="${esc(t.val)}" title="${all ? "Only you see this tag; you gave it to every entry of this journal" : "Only you see this tag"}">${c ? `<span class="sw" style="background:${c}"></span>` : ""}${esc(t.dim)}:<b>${esc(t.val)}</b></button>`;
     }
@@ -9946,7 +9948,7 @@ function openFacetSheet(v, only) {
   const cs = only ? facetOwners(only).map(j => ({ f: only, j, k: only + "@" + j, label: journalName(j) })) : facetChoices();
   $("facetAsk").classList.toggle("hidden", !only);
   $("facetAsk").textContent = only ? "#facet-" + only + " belongs to " + (facetOwners(only).length > 1 ? "several journals" : "another journal") + ". Write the entry to:" : "";
-  if (only && !cs.some(c => c.j === "")) cs.push({ f: only, j: "", k: only, label: journalName("") + ", new here" });
+  { const oj = ownJournal(); if (only && !cs.some(c => c.j === oj)) cs.push({ f: only, j: oj, k: only + (oj ? "@" + oj : ""), label: journalName(oj) + ", new here" }); }
   $("facetButtons").innerHTML = cs.map(c =>
     `<button class="tag" data-facet="${esc(c.f)}" data-j="${esc(c.j)}"><span class="ln" style="background:${facetColor(c.k) || "var(--line)"}"></span>${esc(c.f)}${c.label ? `<small>${esc(c.label)}</small>` : ""}</button>`).join("")
     + (only ? "" : `<div class="newf"><label class="pfx"><span>#facet-</span><input placeholder="new facet" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label><button class="qm" type="button" data-help="1" title="What happens with a new facet">?</button><button class="primary" type="button" data-ok="1">Add</button></div>`);
@@ -10297,7 +10299,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.123, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.124, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10858,7 +10860,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.123";
+const APP_VERSION = "0.9.124";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -11786,10 +11788,10 @@ function openJournal(j) {
   $("jHandDone").textContent = handed ? "Taken over by its new owner; you are an ally of the new journal (" + journalName(handed) + "). Delete this one on the server once nobody needs it any more." : "";
   if (j && !gone) {
     jOvSel = journalOverlay(j)[0] || "";
-    const own = [...new Set(facetChoices().filter(c => c.j === "").map(c => c.f))];
+    const oj = ownJournal(), own = [...new Set(facetChoices().filter(c => c.j === oj).map(c => c.f))];
     if (jOvSel && !own.includes(jOvSel)) own.push(jOvSel);
     // One tag value: the buttons of the facet choice.
-    $("jOv").innerHTML = own.sort((a, b) => a.localeCompare(b)).map(v => `<button type="button" data-jov="${esc(v)}" aria-pressed="${v === jOvSel}"><span class="ln" style="background:${facetColor(facetKey(v, "")) || "var(--line)"}"></span>${esc(v)}</button>`).join("") || `<p class="hint">You have no facets of your own yet.</p>`;
+    $("jOv").innerHTML = own.sort((a, b) => a.localeCompare(b)).map(v => `<button type="button" data-jov="${esc(v)}" aria-pressed="${v === jOvSel}"><span class="ln" style="background:${facetColor(facetKey(v, oj)) || "var(--line)"}"></span>${esc(v)}</button>`).join("") || `<p class="hint">You have no facets of your own yet.</p>`;
   }
   if (!adding) showMembers(j);
   $("jBkRow").classList.toggle("hidden", adding || gone);
