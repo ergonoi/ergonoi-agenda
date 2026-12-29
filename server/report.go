@@ -1,12 +1,11 @@
 package main
 
-// The file report: once a day the server writes a list of every journal file it keeps, so
-// that the operator can see what is no longer used and move it away by hand. The server
-// knows no owners and no content; the list holds what it does know per account: size, last
-// access, last write, whether it is deleted, and which other files belong to it.
+// The file report: once a day the server writes the absolute paths of the files that can be
+// moved out of the data directory, one per line, for the operator to move them by hand (and
+// back, if need be). The server knows no owners and no content; it goes by what it knows:
+// earlier versions, backups, deleted accounts, and accounts not accessed for 30 days.
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,8 +24,9 @@ type fileRow struct {
 	others  []string
 }
 
-// Report writes the list to path, oldest last access first. It returns the number of
-// accounts listed.
+const inactiveForReport = 30 * 24 * time.Hour
+
+// Report writes the list to path and returns the number of paths.
 func (r *Relay) Report(path, membersDir string) (int, error) {
 	rows := map[string]*fileRow{}
 	row := func(acc string) *fileRow {
@@ -94,49 +94,37 @@ func (r *Relay) Report(path, membersDir string) (int, error) {
 			}
 		}
 	}
-	list := make([]*fileRow, 0, len(rows))
-	for _, x := range rows {
-		list = append(list, x)
+	// Files that can go: every earlier version (.prev), every left-over (.tmp), every backup,
+	// and all files of an account that is deleted or was not accessed for inactiveForReport.
+	// Kept: the current file of every account in use (and its .seen).
+	abs, err := filepath.Abs(r.dir)
+	if err != nil {
+		return 0, err
 	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].seen != list[j].seen {
-			return list[i].seen < list[j].seen
+	var out []string
+	cut := r.now().UTC().Add(-inactiveForReport).Format("2006-01-02")
+	for _, x := range rows {
+		inactive := x.gone != "" || x.seen == "" || x.seen < cut
+		for _, f := range x.others {
+			if inactive || strings.HasSuffix(f, ".prev") || strings.HasSuffix(f, ".tmp") || strings.HasPrefix(f, "backups"+string(filepath.Separator)) {
+				if filepath.IsAbs(f) {
+					out = append(out, f)
+				} else {
+					out = append(out, filepath.Join(abs, strings.TrimSuffix(f, "/")))
+				}
+			}
 		}
-		return list[i].acc < list[j].acc
-	})
+	}
+	sort.Strings(out)
 	var b strings.Builder
-	now := r.now().UTC()
-	fmt.Fprintf(&b, "agenda-service file report, %s UTC, data directory %s\n", now.Format("2006-01-02 15:04"), r.dir)
-	fmt.Fprintf(&b, "%d accounts, oldest last access first. Journal = the first 12 characters, as Techō shows them.\n", len(list))
-	b.WriteString("Moving all files of an account (and its backups/ folder) to another directory takes it out of use; moving them back restores it.\n\n")
-	b.WriteString("journal       last access  days  last write        size KB  prev KB  backups  deleted     files\n")
-	for _, x := range list {
-		days := "?"
-		if t, err := time.Parse("2006-01-02", x.seen); err == nil {
-			days = fmt.Sprint(int(now.Sub(t).Hours() / 24))
-		}
-		id := x.acc
-		if len(id) > 12 {
-			id = id[:12]
-		}
-		seen, written, gone := x.seen, x.written, x.gone
-		if seen == "" {
-			seen = "-"
-		}
-		if written == "" {
-			written = "-"
-		}
-		if gone == "" {
-			gone = "-"
-		}
-		sort.Strings(x.others)
-		fmt.Fprintf(&b, "%-12s  %-11s  %4s  %-16s  %7d  %7d  %7d  %-10s  %s\n", id, seen, days, written, (x.size+1023)/1024, (x.prev+1023)/1024, x.backups, gone, strings.Join(x.others, " "))
+	for _, f := range out {
+		b.WriteString(f + "\n")
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(b.String()), 0o600); err != nil {
 		return 0, err
 	}
-	return len(list), os.Rename(tmp, path)
+	return len(out), os.Rename(tmp, path)
 }
 
 // isAccountName: an account is named by 64 hexadecimal characters (accountID).

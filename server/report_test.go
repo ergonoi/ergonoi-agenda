@@ -7,34 +7,41 @@ import (
 	"testing"
 )
 
-func TestReportListsEveryAccountOldestFirst(t *testing.T) {
+func TestReportListsWhatCanGo(t *testing.T) {
 	dir := t.TempDir()
-	r, err0 := newRelay(dir)
-	if err0 != nil {
-		t.Fatal(err0)
+	r, err := newRelay(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	acc1 := strings.Repeat("a", 64)
-	acc2 := strings.Repeat("b", 64)
-	os.WriteFile(filepath.Join(dir, acc1+".enc"), []byte("x\n"), 0o600)
-	os.WriteFile(filepath.Join(dir, acc1+".seen"), []byte("2026-12-29\n"), 0o600)
-	os.WriteFile(filepath.Join(dir, acc2+".enc"), []byte("y\n"), 0o600)
-	os.WriteFile(filepath.Join(dir, acc2+".enc.prev"), []byte("y\n"), 0o600)
-	os.WriteFile(filepath.Join(dir, acc2+".seen"), []byte("2025-01-02\n"), 0o600)
-	os.MkdirAll(filepath.Join(dir, "backups", acc2), 0o700)
-	os.WriteFile(filepath.Join(dir, "backups", acc2, "0.enc"), []byte("y\n"), 0o600)
+	today := r.now().UTC().Format("2006-01-02")
+	act, old := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	w := func(name, s string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700)
+		os.WriteFile(filepath.Join(dir, name), []byte(s), 0o600)
+	}
+	w(act+".enc", "x\n")
+	w(act+".enc.prev", "x\n")
+	w(act+".seen", today+"\n")
+	w(filepath.Join("backups", act, "0.enc"), "x\n")
+	w(old+".enc", "y\n")
+	w(old+".seen", "2025-01-02\n")
 	out := filepath.Join(dir, "files.txt")
-	os.WriteFile(out, []byte("old report\n"), 0o600)
-	n, err := r.Report(out, "")
-	if err != nil || n != 2 { // the report itself is not an account
-		t.Fatalf("report: %d %v", n, err)
+	w("files.txt", "old report\n")
+	if _, err := r.Report(out, ""); err != nil {
+		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(out)
-	s := string(b)
-	i1, i2 := strings.Index(s, "aaaaaaaaaaaa "), strings.Index(s, "bbbbbbbbbbbb ")
-	if i1 < 0 || i2 < 0 || i2 > i1 {
-		t.Fatalf("not listed oldest first:\n%s", s)
+	got := strings.Split(strings.TrimSpace(string(b)), "\n")
+	want := map[string]bool{
+		filepath.Join(dir, act+".enc.prev"): true, filepath.Join(dir, "backups", act): true,
+		filepath.Join(dir, old+".enc"): true, filepath.Join(dir, old+".seen"): true,
 	}
-	if !strings.Contains(s, "backups/"+acc2+"/") || !strings.Contains(s, acc2+".enc.prev") {
-		t.Fatalf("related files missing:\n%s", s)
+	if len(got) != len(want) {
+		t.Fatalf("got %d paths, want %d:\n%s", len(got), len(want), b)
+	}
+	for _, g := range got {
+		if !want[g] {
+			t.Fatalf("unexpected path %s in\n%s", g, b)
+		}
 	}
 }
