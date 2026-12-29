@@ -46,7 +46,8 @@ export default async function ({ svc, b }) {
   await C.evaluate(async x => { await withJAsync(x, async () => { S.wc += "\nWritten after the firewall #facet-work"; }); await sync(); }, ag4);
   await syncN(C, ag4, 2);
   await A.evaluate(() => sync()); await settled(A); await A.evaluate(() => sync()); await settled(A);
-  check(await A.evaluate(([o, n]) => withJ(o, () => S.snap.includes("Written after the firewall")) && !withJ(n, () => (S.snap + S.wc).includes("Written after the firewall")), [ag4, n4]), "what is written in the old journal does not reach the new one");
+  // The owner's devices no longer read the old version at all (2026-12-29).
+  check(await A.evaluate(([o, n]) => !withJ(n, () => (S.snap + S.wc).includes("Written after the firewall")), [ag4, n4]), "what is written in the old journal does not reach the new one");
   check(await C.evaluate(x => !withJ(x, () => S.gone), ag4), "the ally still has the old journal");
 
   // A chat starts anew without messages.

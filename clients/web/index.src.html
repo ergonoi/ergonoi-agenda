@@ -830,7 +830,9 @@
   dialog .acct { font:inherit; font-size:13px; color:var(--fg); margin:0; }
   dialog .phrase { margin:12px 0 0; }
   /* The close button of every dialog. */
-  dialog .dclose { position:absolute; top:10px; right:10px; width:36px; height:36px; min-height:0; padding:0; border:0; background:none; color:var(--muted); cursor:pointer; line-height:0; display:flex; align-items:center; justify-content:center; border-radius:6px; }
+  dialog .dcloseholder { position:sticky; top:-10px; height:0; z-index:5; display:flex; justify-content:flex-end; margin:-10px -12px 0 0; pointer-events:none; }
+  dialog .dcloseholder .dclose { pointer-events:auto; background:var(--bg); }
+  dialog .dclose { position:relative; top:0; right:0; width:36px; height:36px; min-height:0; padding:0; border:0; background:none; color:var(--muted); cursor:pointer; line-height:0; display:flex; align-items:center; justify-content:center; border-radius:6px; }
   dialog .dclose:hover { color:var(--fg); background:var(--mist); }
   dialog { position:fixed; }
   /* First start: the setup is a page of its own, like the first visit of the map:
@@ -1205,6 +1207,12 @@
       <p class="hint" style="margin-top:0" id="v3Hint"></p>
       <div class="btnrow"><button type="button" class="sec" id="btnSeparate">Separate the accounts</button><button type="button" class="danger" id="btnDeleteV3">Delete the version 3 file on server</button></div>
       <p class="hint" id="v3Msg"></p>
+    </section>
+    <section data-st="account" id="oldSection" class="hidden">
+      <h3>Old versions</h3>
+      <p class="hint" style="margin-top:0" id="oldHint"></p>
+      <div class="btnrow"><button type="button" class="danger" id="btnDeleteOld">Delete old versions on the server</button></div>
+      <p class="hint" id="oldMsg"></p>
     </section>
     <section data-st="device">
       <h3>Name in this browser</h3>
@@ -3151,6 +3159,11 @@ async function sync() {
       }
       try { if (await checkHandovers()) resyncWanted = true; } catch (err) { log("handover check failed: " + err.message); }
       for (const m of upgradedJournals()) {
+        // An old version is no longer read: nobody is meant to work in it any more, and read
+        // it would count as in use on the server. Before it is deleted (Settings → Account →
+        // Old versions) it is read once more. Only a journal taken over is still read, to see
+        // when its former owner deletes it.
+        if (!m.handover) continue;
         try {
           await withJAsync(m.id, async () => { await fetchJournal(); if (!S.gone) await adoptLinesWithoutId(); });
           if (withJ(m.id, () => S.gone)) {
@@ -8205,6 +8218,7 @@ function prepSettings() { withJ("", () => {
   const c = S.cfg;
   renderJournalList();
   renderV3Section();
+  renderOldSection();
   renderStorage();
   renderExRow();
   $("journalSection").classList.toggle("hidden", c.mode === "local");
@@ -8259,7 +8273,23 @@ for (const d of document.querySelectorAll("dialog")) {
     const cancel = [...d.querySelectorAll('button[id$="Cancel"]')].find(c => !c.classList.contains("hidden") && c.offsetParent);
     if (cancel) cancel.click(); else d.close();
   };
-  d.append(b); // last, so that opening the dialog does not focus it
+  // First, so that it stays at the top right while the dialog scrolls (position: sticky);
+  // left out of the tab order, so that opening the dialog does not focus it.
+  b.tabIndex = -1;
+  const holder = document.createElement("div"); holder.className = "dcloseholder";
+  holder.append(b); d.prepend(holder);
+}
+// Opening a dialog focuses its first focusable element; the close button is not meant.
+{
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () {
+    show.call(this);
+    const a = document.activeElement;
+    if (a && a.classList && a.classList.contains("dclose")) {
+      const next = [...this.querySelectorAll("input, select, textarea, button, [tabindex]:not([tabindex='-1'])")].find(e => !e.classList.contains("dclose") && !e.disabled && e.offsetParent);
+      if (next) next.focus(); else a.blur();
+    }
+  };
 }
 $("btnShowPhrase").onclick = async () => { if ($("phraseBox").classList.contains("hidden") && !(await pinGate())) return; $("phraseBox").textContent = accountPhrase(); $("phraseBox").classList.toggle("hidden"); };
 $("btnShowQr").onclick = async () => { if ($("qrBox").classList.contains("hidden") && !(await pinGate())) return; toggleQr($("qrBox"), accountPhrase()); };
@@ -8372,6 +8402,46 @@ $("btnCompact").onclick = async () => {
   b.disabled = false;
   scheduleSync();
 };
+// Settings → Account → Old versions: every former version of the user's journals (version 2
+// or 3, replaced by a newer one) and the account's own file of version 3 once it is separated,
+// deleted on the server in one go, after the move went well. Each is read once more first
+// and what is missing in the newer version carried over. Deleting marks them as deleted by
+// their owner: every device, a former participant's too, removes its copy.
+function oldVersionsToDelete() {
+  const list = upgradedJournals().filter(m => !m.handover && withJ(m.id, () => S.keys && S.keys.d)).map(m => ({ id: m.id, m }));
+  if (accountV4() && !withJ("", () => LS.getItem(K("v3deleted"))) && withJ("", () => S.keys && S.keys.d)) list.push({ id: "" });
+  return list;
+}
+function renderOldSection() {
+  const n = S.cfg.mode === "local" ? 0 : oldVersionsToDelete().length;
+  $("oldSection").classList.toggle("hidden", !n);
+  $("oldHint").textContent = n === 1 ? "One old version of your journals is still on the server." : n + " old versions of your journals are still on the server.";
+}
+typedDelete($("btnDeleteOld"), "Delete old versions on the server", () => "all", async () => {
+  const b = $("btnDeleteOld"), msg = $("oldMsg");
+  b.disabled = true; msg.textContent = "Deleting…";
+  let done = 0; const failed = [];
+  for (const { id, m } of oldVersionsToDelete()) {
+    try {
+      if (id) {
+        await withJAsync(id, async () => { await fetchJournal(); if (!S.gone) await adoptLinesWithoutId(); });
+        if (!withJ(id, () => S.gone)) {
+          if (!m.stopped && carryOver(id, m.upgraded)) await syncJournalNow(m.upgraded);
+          await deleteOnServer(id);
+        }
+        changeKeyLines(id, null); forgetJournal(id);
+      } else {
+        await deleteOnServer("");
+        withJ("", () => LS.setItem(K("v3deleted"), "1"));
+      }
+      log((id ? jl(id) : "the file of version 3") + ": old version deleted on the server");
+      done++;
+    } catch (err) { failed.push((id ? journalName(id) : "file of version 3") + ": " + err.message); }
+  }
+  b.disabled = false; delete b.dataset.armed; b.textContent = b.dataset.label;
+  msg.textContent = (done ? done + " deleted on the server; for 7 days each can be restored." : "Nothing deleted.") + (failed.length ? " Not deleted: " + failed.join("; ") : "");
+  renderOldSection(); renderV3Section(); scheduleSync();
+});
 // Settings → Account → Version 3: separating the account from its file of version 3,
 // and deleting that file afterwards.
 function renderV3Section() {
