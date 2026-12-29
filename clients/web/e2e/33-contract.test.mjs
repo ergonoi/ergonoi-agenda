@@ -10,7 +10,7 @@ const SCALE = [12, 14, 15, 17, 22];
 
 // Runs in the page: every rule over the visible part of the document; returns "rule|where|value".
 function audit(screen) {
-  const RADII = ["0px", "6px", "8px", "50%"], HEIGHTS = [44, 32], SCALE_LIST = window.SCALE_LIST;
+  const RADII = ["0px", "6px", "8px", "50%"], HEIGHTS = [44, 36, 32], SCALE_LIST = window.SCALE_LIST;
   const out = new Set();
   const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const c = getComputedStyle(e); return c.visibility !== "hidden" && c.display !== "none" && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
   const opaque = e => { for (let x = e; x; x = x.parentElement) if (parseFloat(getComputedStyle(x).opacity) < 1) return false; return true; };
@@ -41,7 +41,7 @@ function audit(screen) {
       if (Math.abs(x.y - y.y) < 70 && (Math.abs(x.h - y.h) > 1 || x.f !== y.f)) out.add(`block|${where(p)}|${label(x.e)}:${x.h}/${x.f} next to ${label(y.e)}:${y.h}/${y.f}`);
     }
   }
-  // 2. Control heights 44 or 32.
+  // 2. Control heights: 36 normal, 32 small, 44 rows and symbols (decision 32).
   for (const e of controls) if (surfaced(e) || e.tagName === "INPUT") {
     const h = Math.round(e.getBoundingClientRect().height);
     if (!HEIGHTS.some(x => Math.abs(x - h) <= 1)) out.add(`height|${where(e)}|${label(e)}:${h}`);

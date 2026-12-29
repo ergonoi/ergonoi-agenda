@@ -39,7 +39,7 @@
     --teal:#218380; --amber:#FFB400; --scarlet:#FF2E00; --wisteria:#C490D1; --aqua:#97EAD2; --amethyst:#460A46;
     /* Not a journal colour: only marks a filled clipboard. */
     --blue:#2B3BD6;
-    --tap:44px; --off:.45; --bs:32px; --bm:44px;
+    --tap:44px; --off:.45; --bs:32px; --bm:36px; /* decision 32: normal 36, small 32, symbols 44 */
     --veil:rgba(255,255,255,.92);
     --side:#F8F7F7; --mist:#E8E6E6;
     /* #focus-off: text of entries out of focus (architecture 4.5) */
@@ -84,7 +84,7 @@
   header h1 .caret { flex:none; margin-top:2px; }
   #viewName { display:none; }
   header h1.hasview #viewName { display:block; }
-  header h1.hasview .brand { font-size:11px; font-weight:400; letter-spacing:.02em; line-height:1.1; }
+  header h1.hasview .brand { font-size:12px; font-weight:400; letter-spacing:.02em; line-height:1.1; }
   header h1.hasview .vwrap { display:flex; flex-direction:column; }
   #viewName.changed::after { content:" •"; }
   header .row { position:relative; }
@@ -108,7 +108,7 @@
   #fpanel.open { transform:none; }
   #fdim { position:fixed; inset:0; z-index:19; background:rgba(26,26,26,.3); }
   #fdim.hidden { display:none; }
-  #fpanel h3 { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); font-weight:500; margin:16px 18px 4px; display:flex; align-items:center; gap:8px; }
+  #fpanel h3 { font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); font-weight:500; margin:16px 18px 4px; display:flex; align-items:center; gap:8px; }
   /* Edit / Done: a small button like Select below it, not a label. */
   #fpanel h3 .ghost { margin-left:auto; min-height:var(--bs); padding:0 10px; font-size:14px; font-weight:400; letter-spacing:0; text-transform:none; background:var(--btn); border-color:var(--btn); color:var(--fg); }
   #fpanel .fall { display:flex; gap:8px; padding:4px 18px 0; }
@@ -119,7 +119,7 @@
   #fpanel .lock { color:var(--muted); flex:none; }
   #fpanel .fac { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; min-height:40px; padding:0 18px; font-size:16px; color:var(--fg); -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; transition:opacity .2s; }
   #fpanel .fac .sw { width:4px; height:22px; border-radius:2px; flex:none; }
-  #fpanel .fac .n { margin-left:auto; color:var(--muted); font-size:12px; }
+  #fpanel .fac .n { margin-left:auto; color:var(--muted); font-size:14px; }
   #fpanel .fac.off { opacity:var(--off); }
   #fpanel .fac.on { font-weight:600; }
   #fpanel .fac:focus-visible, #fpanel .jh:focus-visible { outline:0; text-decoration:underline; text-underline-offset:4px; }
@@ -137,17 +137,17 @@
   #fpanel summary .fchev { flex:none; color:var(--fg2); transition:transform .15s; }
   #fpanel details[open] > summary .fchev { transform:rotate(90deg); }
   #fpanel summary .fhid { margin-left:-6px; font-weight:400; color:var(--muted); }
-  #fpanel .more h4 { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); font-weight:500; margin:14px 0 2px; }
+  #fpanel .more h4 { font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); font-weight:500; margin:14px 0 2px; }
   #fpanel .vals { display:flex; flex-wrap:wrap; gap:0 18px; }
   #fpanel .vals button { min-height:var(--bm); padding:0; border:0; border-radius:0; background:transparent; font-size:15px; display:inline-flex; align-items:center; gap:7px; color:var(--fg); -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   #fpanel .vals button.off { opacity:var(--off); }
-  #fpanel .vals .n { color:var(--muted); font-size:12px; }
+  #fpanel .vals .n { color:var(--muted); font-size:14px; }
   #fpanel .vedit { display:flex; align-items:center; gap:8px; padding:4px 18px; }
   #fpanel .vedit button { min-height:var(--bs); padding:0 10px; font-size:14px; }
   /* The selected view: its name as a single-line field, the actions below. */
   #fpanel .vedit.sel { flex-direction:column; align-items:stretch; gap:8px; padding:8px 18px 12px; }
   #fpanel .vedit.sel .vname2 { display:flex; align-items:center; gap:10px; }
-  #fpanel .vedit.sel input { flex:1; min-width:0; min-height:var(--tap); padding:0; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font:inherit; font-size:17px; color:var(--fg); outline:none; }
+  #fpanel .vedit.sel input { flex:1; min-width:0; min-height:var(--bm); padding:0; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font:inherit; font-size:17px; color:var(--fg); outline:none; }
   #fpanel .vedit.sel input:focus { border-bottom:1px solid var(--fg); }
   #fpanel .vedit.sel .vbtns { display:flex; gap:8px; justify-content:flex-end; }
   /* The same small buttons as Select and Edit around them. */
@@ -239,7 +239,7 @@
   .ctest .run .mk { color:var(--muted); }
   .ctest .dt { grid-column:2; color:var(--muted); }
   #setHead { display:none; }
-  select.wsel { font:inherit; font-size:16px; min-height:var(--tap); padding:0 8px; border:0; border-bottom:.5px solid var(--line); background:transparent; color:var(--fg); max-width:280px; }
+  select.wsel { font:inherit; font-size:16px; min-height:var(--bm); padding:0 8px; border:0; border-bottom:.5px solid var(--line); background:transparent; color:var(--fg); max-width:280px; }
   #detail { display:none; }
   @media (min-width: 1440px) {
     html main { margin-left:280px; margin-right:400px; max-width:none; }
@@ -254,7 +254,7 @@
     #detail .dnote { margin:20px 0 0; }
     #detail .dexp { border:0; background:transparent; min-height:32px; min-width:32px; padding:0; color:var(--fg2); display:inline-flex; align-items:center; justify-content:center; }
     #detail #dNote { display:block; width:100%; box-sizing:border-box; min-height:72px; padding:10px 12px; border:.5px solid var(--line); border-radius:0; background:var(--bg); color:var(--fg); font:15px/1.45 "Inter", var(--font, sans-serif); white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:hidden; overflow-y:hidden; resize:none; }
-    #detail .dcount { text-align:right; font-size:12px; color:var(--muted); margin-top:4px; }
+    #detail .dcount { text-align:right; font-size:14px; color:var(--muted); margin-top:4px; }
     #detail .dre { margin:24px 0 0; padding-top:14px; border-top:.5px solid var(--line); }
     #detail .dre button, #detail .dre .dpick { min-height:44px; font-size:14px; }
     #detail .dre .dseries { width:100%; }
@@ -343,14 +343,14 @@
   #storageList .stbar { height:6px; background:var(--btn); overflow:hidden; }
   #storageList .stbar i { display:block; height:100%; background:var(--teal); }
   #storageList .stbar i.hi { background:var(--scarlet); }
-  #storageList .stv { font-size:13px; color:var(--fg2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #storageList .stv { font-size:14px; color:var(--fg2); font-variant-numeric:tabular-nums; white-space:nowrap; }
   #storageList .more { padding:0; min-height:40px; }
   #storageList .stlbl:first-child { margin-top:0; }
   #storageList .stlbl { margin:16px 0 4px; font-size:12px; font-weight:500; letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); }
   #storageList .stitem { display:grid; grid-template-columns:110px minmax(0, 1fr) auto; align-items:center; gap:12px; width:100%; min-height:44px; padding:0; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; text-align:left; font-size:15px; color:var(--fg); }
-  #storageList .stw { font-size:13px; color:var(--fg2); }
+  #storageList .stw { font-size:14px; color:var(--fg2); }
   #storageList .stt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #storageList .sts { font-size:13px; color:var(--fg2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #storageList .sts { font-size:14px; color:var(--fg2); font-variant-numeric:tabular-nums; white-space:nowrap; }
   @media (max-width:600px) { #storageList .stitem { grid-template-columns:minmax(0, 1fr) auto; } #storageList .stw { display:none; } #storageList .strow { grid-template-columns:minmax(0, 1fr) 70px auto; } }
   #sline button.sshow { margin-left:6px; min-height:28px; padding:0 10px; vertical-align:middle; }
   /* Closed entries found by the search stay usable: a note can be read, a tag changed, and removing #done reopens them. */
@@ -394,12 +394,12 @@
   #viewChat .chead { position:relative; display:flex; align-items:center; gap:8px; min-height:52px; border-bottom:.5px solid var(--line); padding:0 16px; }
   #viewChat .chead .cname { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font:500 17px "Inter", var(--font, sans-serif); color:var(--fg); min-height:var(--tap); }
   #viewChat .chead .cname:focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
-  #viewChat .chead .cmem { all:unset; cursor:pointer; margin-left:auto; font-size:13px; color:var(--muted); min-height:var(--tap); display:inline-flex; align-items:center; }
+  #viewChat .chead .cmem { all:unset; cursor:pointer; margin-left:auto; font-size:14px; color:var(--muted); min-height:var(--tap); display:inline-flex; align-items:center; }
   #viewChat h2 { font:500 12px "Inter", var(--font, sans-serif); letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); margin:20px 16px 4px; }
   #viewChat .msg { display:block; width:100%; text-align:left; border:0; border-radius:0; background:transparent; padding:8px 16px 10px; min-height:0; font:inherit; color:inherit; }
   #viewChat .msg.mine { cursor:pointer; }
   #viewChat .msg .who { font-size:14px; font-weight:500; color:var(--fg2); }
-  #viewChat .msg .who span { font-weight:400; color:var(--muted); margin-left:8px; font-size:13px; }
+  #viewChat .msg .who span { font-weight:400; color:var(--muted); margin-left:8px; font-size:14px; }
   #viewChat .msg .tx { font-size:17px; line-height:1.45; color:var(--fg); margin-top:2px; white-space:pre-wrap; overflow-wrap:anywhere; }
   #viewChat .msg .tx.gone { color:var(--muted); font-style:italic; }
   #viewChat .msg .mk { font-size:13px; color:var(--muted); margin-top:2px; }
@@ -418,8 +418,8 @@
   #viewChat .creq button { min-height:var(--bs); padding:0 12px; font-size:14px; }
   #viewChat .cnew { display:flex; flex-direction:column; padding:0 0 8px; }
   #viewChat .cmenu .cnew { padding:4px 18px 12px; }
-  #viewChat .cnew label { display:block; font-size:13px; color:var(--muted); margin:14px 0 4px; }
-  #viewChat .cnew input { font:inherit; font-size:17px; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
+  #viewChat .cnew label { display:block; font-size:14px; color:var(--muted); margin:14px 0 4px; }
+  #viewChat .cnew input { font:inherit; font-size:16px; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
   #viewChat .cnew input:focus { border-bottom-color:var(--fg); }
   #viewChat .cnew .cbtns { display:flex; justify-content:flex-end; margin-top:16px; }
   #viewChat .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.18); padding:6px 0; }
@@ -427,7 +427,7 @@
   #viewChat .cmenu .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
   #viewChat .cmenu .vsep { border-top:.5px solid var(--line); margin:6px 0; }
   #viewChat .cmenu .vlbl { padding:12px 18px 4px; font-size:12px; font-weight:500; letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); }
-  #viewChat .cmenu .vrow .cn { margin-left:auto; font-size:13px; color:var(--muted); }
+  #viewChat .cmenu .vrow .cn { margin-left:auto; font-size:14px; color:var(--muted); }
   @media (max-width: 600px) { #viewChat .cform { bottom:calc(var(--bn) + env(safe-area-inset-bottom)); } }
   @media (max-width: 430px) {
     header h1 { font-size:22px; }
@@ -447,15 +447,15 @@
   #agenda .setview .sethead { display:flex; align-items:center; gap:10px; min-height:var(--tap); border-bottom:.5px solid var(--line); }
   #agenda .setview .sethead .sw { width:6px; height:28px; border-radius:2px; flex:none; }
   #agenda .setview .sethead h2 { margin:0; padding:0; border:0; font-size:20px; text-transform:none; letter-spacing:0; color:var(--fg); }
-  #agenda .setview .sethead .n { color:var(--muted); font-size:13px; }
+  #agenda .setview .sethead .n { color:var(--muted); font-size:14px; }
   #agenda .setview .sethead .dx { margin-left:auto; border:0; background:transparent; font-size:24px; min-height:var(--tap); min-width:var(--tap); padding:0; color:var(--fg2); display:inline-flex; align-items:center; justify-content:center; }
   #agenda .setview .setacts { display:flex; flex-wrap:wrap; gap:8px; padding:10px 0; }
   #agenda .setview .setacts button { min-height:32px; padding:0 12px; font-size:14px; }
   #agenda .setview .setfind { padding:4px 0 8px; }
-  #agenda .setview .setfind input { box-sizing:border-box; width:100%; font:inherit; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
+  #agenda .setview .setfind input { box-sizing:border-box; width:100%; font:inherit; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
   #agenda .setview .setfind input:focus { border-bottom-color:var(--fg); }
   #agenda .setview #setHits button { display:flex; align-items:center; width:100%; min-height:var(--tap); border:0; border-bottom:.5px solid var(--line); background:transparent; text-align:left; padding:0 4px; font-size:15px; color:var(--fg); border-radius:0; }
-  #agenda .setview #setHits button .own { margin-left:auto; color:var(--muted); font-size:12px; }
+  #agenda .setview #setHits button .own { margin-left:auto; color:var(--muted); font-size:14px; }
   #agenda .setview .setrow { display:flex; align-items:stretch; }
   #agenda .setview .setrow > .item { flex:1; min-width:0; }
   #agenda .setview .setrow .grip { flex:none; width:32px; border:0; background:transparent; color:var(--muted); padding:0; display:flex; align-items:center; justify-content:center; cursor:grab; touch-action:none; border-bottom:.5px solid var(--line); border-radius:0; }
@@ -465,7 +465,7 @@
   #agenda .memolist .item { cursor:pointer; }
   #memoNote { display:block; width:calc(100% - 32px); box-sizing:border-box; margin:10px 16px 0; min-height:max(240px, 45vh); padding:12px 14px; border:.5px solid var(--line); border-radius:0; background:var(--bg); color:var(--fg); font:15px/1.5 "Inter", var(--font, sans-serif); white-space:pre-wrap; overflow-wrap:anywhere; resize:vertical; }
   #memoNote:focus { outline:none; border-color:var(--fg2); }
-  #agenda .memotop .mcount { margin:4px 16px 0; text-align:right; font-size:12px; color:var(--muted); }
+  #agenda .memotop .mcount { margin:4px 16px 0; text-align:right; font-size:14px; color:var(--muted); }
   /* The clipboard has no symbol of its own (0.9.15): a ring around the sync dot shows that it holds something. */
   header #btnClip { display:none !important; }
   #status .dot[data-clip] { cursor:pointer; }
@@ -479,14 +479,14 @@
   dialog.person .phead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
   dialog.person .phead strong { margin:0; }
   dialog.person .er .ptxt { display:flex; flex-direction:column; flex:1; min-width:0; }
-  dialog.person .er .ptxt small { color:var(--muted); font-size:13px; font-weight:400; }
+  dialog.person .er .ptxt small { color:var(--muted); font-size:14px; font-weight:400; }
   dialog.person .prow { cursor:default; }
   dialog.person .er:focus:not(:focus-visible) { outline:none; }
   #viewMenu .person { display:flex; align-items:center; gap:10px; font-weight:600; }
   #viewMenu .person .pstick { display:inline-block; width:4px; height:18px; }
   .srvlist .joinreq { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .srvlist .joinreq .btnrow { margin:0; flex:none; }
-  .srvlist .joinreq small { color:var(--muted); font-size:12px; margin-left:6px; }
+  .srvlist .joinreq small { color:var(--muted); font-size:14px; margin-left:6px; }
   .srvlist label.permgrp { display:block; margin-top:10px; }
   .srvlist .permpick { padding:2px 0 6px; border-bottom:.5px solid var(--line); }
   .srvlist .permname { display:flex; align-items:flex-end; gap:12px; padding-top:6px; }
@@ -495,7 +495,7 @@
   .proposal { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .proposal .dl { color:var(--fg2); }
   .proposal .btnrow { margin:0; flex:none; display:flex; gap:8px; }
-  .srvlist > p.hint, label .opt { font-size:12px; }
+  .srvlist > p.hint, label .opt { font-size:14px; }
   .srvlist .srv { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:.5px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .srvadd { display:flex; gap:8px; align-items:center; margin-top:8px; }
   .srvadd input { flex:1; min-width:0; }
@@ -533,7 +533,7 @@
   #btnSync.spin svg { animation:syncspin .8s linear infinite; }
   #btnSync.failed { color:var(--scarlet); }
   @keyframes syncspin { to { transform:rotate(360deg); } }
-  #status { display:flex; flex-wrap:wrap; align-items:center; gap:2px 14px; flex:1; min-width:0; padding:0 12px 0 28px; font-size:13px; color:var(--muted); }
+  #status { display:flex; flex-wrap:wrap; align-items:center; gap:2px 14px; flex:1; min-width:0; padding:0 12px 0 28px; font-size:14px; color:var(--muted); }
   /* Narrow screens: title and the four icons in the first row; below, the status on the
      left and the views (List, Text) on the right. */
   @media (max-width: 600px) {
@@ -542,12 +542,12 @@
   .imp { margin:10px 0; max-height:45vh; overflow:auto; border-top:.5px solid var(--line); border-bottom:.5px solid var(--line); }
   .imp div { padding:6px 2px; border-bottom:.5px solid var(--line); font-size:14px; }
   .imp div:last-child { border-bottom:0; }
-  .imp .tags { color:var(--muted); font-size:13px; }
+  .imp .tags { color:var(--muted); font-size:14px; }
   .imp.skip div { color:var(--muted); }
   .imp .icsrow { display:flex; gap:8px; align-items:flex-start; justify-content:space-between; }
   .imp .icsrow select { max-width:42%; font-size:13px; min-height:32px; }
   .imp .upd { font-size:12px; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:0 5px; margin-right:4px; }
-  .imp .note { display:block; font-size:12px; color:var(--amber-text, #8A5A00); }
+  .imp .note { display:block; font-size:14px; color:var(--amber-text, #8A5A00); }
   #dlgImport { max-width:640px; }
   /* View log: 20 lines, the newest at the bottom; scrolls in both directions. */
   #dlgLog { max-width:960px; }
@@ -561,7 +561,7 @@
   #add { display:flex; gap:6px; padding:14px 16px; border-bottom:.5px solid var(--line); }
   #add .qwrap { flex:1; display:flex; align-items:center; position:relative; min-width:0; }
   #addLine { padding-right:28px !important; }
-  #add input, #searchQ { flex:1; min-width:0; font:inherit; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
+  #add input, #searchQ { flex:1; min-width:0; font:inherit; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
   #add input:focus, #searchQ:focus { border-bottom-color:var(--fg); }
   #add button[type=submit], #add > button:last-child { background:var(--amethyst); border-color:var(--amethyst); color:#fff; }
   #btnMic { border:0; min-width:var(--tap); padding:0 8px; align-self:center; display:inline-flex; align-items:center; justify-content:center; }
@@ -584,7 +584,7 @@
   #dlgNote .nrow #noteCount { margin:0 0 0 auto; }
   #noteMic { border:0; background:none; min-height:var(--tap); min-width:var(--tap); padding:0; margin-left:-10px; display:inline-flex; align-items:center; justify-content:center; color:var(--fg2); }
   #noteMic.hidden { display:none; }
-  section h2 { margin:0; padding:22px 16px 8px; font-size:11px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); }
+  section h2 { margin:0; padding:22px 16px 8px; font-size:12px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); }
   .more { display:block; width:100%; text-align:left; border:0; border-bottom:.5px solid var(--line); border-radius:0; padding:0 16px; color:var(--fg2); font-size:15px; }
   .item { -webkit-user-select:none; -webkit-touch-callout:none; }
   .item { position:relative; display:flex; flex-direction:column; gap:2px; padding:14px 16px 14px 10px; border-left:6px solid transparent; border-bottom:.5px solid var(--line); background:var(--bg); touch-action:pan-y; user-select:none; transition:transform .15s; }
@@ -595,7 +595,7 @@
   .item.overdue .when { color:var(--scarlet); }
   .item .body { flex:1; min-width:0; }
   .item .text { font-size:19px; font-weight:500; line-height:1.3; letter-spacing:-.005em; cursor:text; }
-  .item .text input { width:100%; font:inherit; min-height:var(--tap); padding:0 2px; border:0; border-bottom:1px solid var(--fg); border-radius:0; background:transparent; color:var(--fg); outline:none; }
+  .item .text input { width:100%; font:inherit; min-height:var(--bm); padding:0 2px; border:0; border-bottom:1px solid var(--fg); border-radius:0; background:transparent; color:var(--fg); outline:none; }
   /* Tags start at one third of the item width, so the text leads and the tags stay secondary. */
   .item .text, .item .when, .item .marks { padding-right:40px; }
   .item:not(.open) .chips { display:none; }
@@ -608,7 +608,7 @@
   .mk.review { color:var(--amber); }
   .mk.late { color:var(--muted); }
   .chips { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0 0 33.333%; }
-  .jtag { font-size:12px; font-weight:400; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:1px 6px; margin-left:8px; vertical-align:2px; white-space:nowrap; }
+  .jtag { font-size:14px; font-weight:400; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:1px 6px; margin-left:8px; vertical-align:2px; white-space:nowrap; }
   .chip { position:relative; min-height:var(--bs); padding:0 8px; font-size:14px; white-space:nowrap; color:var(--muted); border:.5px solid var(--line); border-radius:6px; background:transparent; }
   @media (pointer: coarse) { .chip::after, .cal .nav button::after { content:""; position:absolute; inset:-6px 0; } .cal .nav button { position:relative; } }
   .chip b { font-weight:400; color:var(--fg2); }
@@ -692,9 +692,9 @@
   /* Version and documentation link : end of the page,
      on very wide screens fixed at the bottom left of the side area. */
   #appfoot { display:flex; flex-direction:column; gap:2px; padding:28px 16px 8px; }
-  #appfoot .ver { font-size:11px; color:var(--muted); }
+  #appfoot .ver { font-size:12px; color:var(--muted); }
   .about p { margin:0 0 8px; } .about .am { font-weight:600; } .about .al { display:flex; flex-wrap:wrap; gap:6px 18px; } .about .al a { display:inline-flex; align-items:center; gap:4px; color:var(--fg2); text-underline-offset:2px; } .about .am .one { display:block; white-space:nowrap; font-size:min(14px, calc((100vw - 32px) / 25.5)); }
-  #appfoot a { font-size:12px; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:3px; }
+  #appfoot a { font-size:14px; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:3px; }
   #appfoot a:hover { color:var(--fg); }
   @media (min-width: 1500px) { #appfoot { position:fixed; left:0; bottom:0; padding:0 20px 16px; } }
   #agenda section h2, #agenda .more, #agenda > .hint { border-left:6px solid var(--mist); padding-left:10px; }
@@ -703,6 +703,7 @@
   .cal .nav { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
   .cal .nav b { flex:1; text-align:center; font-weight:500; }
   .cal .nav button { min-height:var(--bs); min-width:var(--bs); padding:0 10px; font-size:14px; }
+  .cal .nav button.arr { min-height:var(--tap); min-width:var(--tap); padding:0; border:0; background:transparent; font-size:22px; color:var(--fg2); }
   .cal .grid { display:grid; grid-template-columns:30px repeat(7, minmax(0, 1fr)); row-gap:2px; text-align:center; }
   /* Calendar weeks: a narrow column on the left, centred in the row, apart from
      Monday; a tap shows the whole week. */
@@ -716,14 +717,14 @@
   .cal .cd.wk:has(+ .cwk), .cal .cd.wk:last-child { border-radius:0 6px 6px 0; }
   #agenda .wkhead { padding:16px 16px 0; font-size:15px; font-weight:500; }
   #agenda section.calday.wk .when .d.implied { display:none; }
-  .cal .wd { font-size:11px; color:var(--muted); padding-bottom:4px; }
+  .cal .wd { font-size:12px; color:var(--muted); padding-bottom:4px; }
   .cal .cd { height:46px; display:flex; flex-direction:column; align-items:center; gap:4px; padding:5px 0 0; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--fg); font:inherit; font-size:15px; font-variant-numeric:tabular-nums; }
   .cal .cd.out { color:var(--muted); }
   .cal .cd.today > span:first-child { border-bottom:1.5px solid var(--fg); }
   .cal .cd.sel { border-color:var(--fg); }
   .cal .dots { display:flex; gap:2px; align-items:center; height:6px; }
   .cal .dots i { width:5px; height:5px; border-radius:50%; background:var(--line); }
-  .cal .dots small { font-size:10px; line-height:6px; color:var(--muted); }
+  .cal .dots svg.calplus { width:6px; height:6px; color:var(--muted); flex:none; }
   #agenda section.calday .hint { margin:0; padding:4px 16px 16px 10px; border-left:6px solid var(--mist); }
   #agenda section.calday h2 { text-transform:none; letter-spacing:0; font-size:15px; color:var(--fg); font-weight:500; }
   #notices { padding:0 16px; }
@@ -743,8 +744,8 @@
   .notice.dm .ntext { flex:1; min-width:0; line-height:1.5; padding-top:calc((var(--bs) - 1.5em) / 2); }
   .notice.dm button { flex:none; margin-left:0; }
   dialog { border:.5px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); max-width:460px; width:92vw; }
-  dialog label, #viewSettings label { display:block; font-size:13px; color:var(--muted); margin:14px 0 4px; }
-  dialog input, #viewSettings input { width:100%; font:inherit; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); background:transparent; color:var(--fg); outline:none; }
+  dialog label, #viewSettings label { display:block; font-size:14px; color:var(--muted); margin:14px 0 4px; }
+  dialog input, #viewSettings input { width:100%; font:inherit; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); background:transparent; color:var(--fg); outline:none; }
   dialog .primary, #viewSettings .primary, #facetSheet .primary { background:var(--amethyst); border-color:var(--amethyst); color:#fff; }
   /* Button roles: primary (Dark Amethyst), secondary (Wisteria), ghost (text only), danger (Scarlet outline). */
   button.sec { background:var(--wisteria); border-color:var(--wisteria); color:#1A1A1A; }
@@ -771,7 +772,7 @@
   .jr .nm .unnamed { font-style:italic; color:var(--fg2); }
   .jr .meta { font-size:13px; color:var(--muted); }
   .jr .meta .sw { display:inline-block; width:4px; height:16px; border-radius:2px; vertical-align:-3px; margin-right:6px; }
-  .jr .def { margin-left:auto; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:2px 6px; }
+  .jr .def { margin-left:auto; font-size:14px; color:var(--muted); }
   .jr button { margin-left:auto; }
   .jr .def + button { margin-left:0; }
   /* Text view: one tab per journal. */
@@ -788,7 +789,7 @@
   /* As in the facet bar: chosen dark, not chosen lighter, nothing in between. */
   #dlgRename .vals button[aria-pressed="true"], .valbtns button[aria-pressed="true"], .tog button:not(.off), #facetSheet .facets button.tag { opacity:1; }
   #facetSheet .facets button.tag { color:var(--fg); }
-  #dlgRename .vals small, .valbtns small, #facetSheet .facets small { color:var(--muted); font-size:12px; font-weight:400; }
+  #dlgRename .vals small, .valbtns small, #facetSheet .facets small { color:var(--muted); font-size:14px; font-weight:400; }
   .ln { display:inline-block; flex:none; width:22px; height:3px; border-radius:1px; background:var(--line); }
   #dlgRename .vals button:focus-visible, .valbtns button:focus-visible, #facetSheet .facets button.tag:focus-visible, .tog button:focus-visible { outline:0; text-decoration:underline; text-underline-offset:4px; }
   #jFixFacets button .anc { margin-left:4px; display:inline-flex; color:var(--line); }
@@ -812,22 +813,24 @@
   .help { padding-left:18px; font-size:15px; line-height:1.5; }
   .help li { margin:8px 0; }
   .help code { font:13px "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace; word-break:break-word; }
-  button.qm { border:.5px solid var(--line); border-radius:50%; min-width:var(--bs); min-height:var(--bs); width:var(--bs); height:var(--bs); padding:0; font-size:15px; color:var(--fg2); flex:none; align-self:center; }
+  /* help: a symbol, drawn as a small circle, with a tap area of 44 (decision 32) */
+  button.qm { position:relative; border:0; border-radius:50%; background:transparent; min-width:var(--tap); min-height:var(--tap); width:var(--tap); height:var(--tap); padding:0; font-size:15px; color:var(--fg2); flex:none; align-self:center; }
+  button.qm::before { content:""; position:absolute; inset:11px; border:.5px solid var(--line); border-radius:50%; }
   .prev { margin-top:14px; padding:8px 12px; border-left:3px solid var(--amber); font-size:14px; line-height:1.5; }
   .prev:empty { display:none; }
-  a.btnlink { display:inline-flex; align-items:center; min-height:var(--tap); padding:0 14px; border-radius:6px; text-decoration:none; color:#1A1A1A; background:var(--wisteria); border:.5px solid var(--wisteria); }
+  a.btnlink { display:inline-flex; align-items:center; min-height:var(--bm); padding:0 14px; border-radius:6px; text-decoration:none; color:#1A1A1A; background:var(--wisteria); border:.5px solid var(--wisteria); }
   details.more { margin-top:12px; }
   details.more summary { cursor:pointer; color:var(--muted); font-size:14px; }
   /* Dialogs: one scale for text, captions, hints and buttons. */
   dialog { padding:20px 22px 18px; font-size:15px; line-height:1.45; }
   dialog form > strong:first-child, dialog form > .dhead strong { display:block; font-size:17px; font-weight:600; margin:0 32px 4px 0; }
   dialog label { margin:16px 0 6px; line-height:1.35; }
-  dialog .hint { font-size:13px; line-height:1.45; margin:6px 0 0; }
+  dialog .hint { font-size:14px; line-height:1.45; margin:6px 0 0; }
   dialog p { margin:10px 0 0; }
   dialog .btnrow { margin-top:12px; gap:8px; }
   dialog label.check { font-size:15px; line-height:1.45; color:var(--fg); margin:14px 0 0; gap:10px; }
   dialog label.check input { width:18px; height:18px; margin:2px 0 0; }
-  dialog .acct { font:inherit; font-size:13px; color:var(--fg); margin:0; }
+  dialog .acct { font:inherit; font-size:14px; color:var(--fg); margin:0; }
   dialog .phrase { margin:12px 0 0; }
   /* The close button of every dialog. */
   dialog .dcloseholder { position:sticky; top:-10px; height:0; z-index:5; display:flex; justify-content:flex-end; margin:-10px -12px 0 0; pointer-events:none; }
@@ -860,7 +863,7 @@
   #dlgSetup .er > svg, dialog.person .er > svg { flex:none; width:22px; height:22px; color:var(--fg2); }
   #dlgSetup .er span, dialog.person .er span { display:flex; flex-direction:column; gap:2px; flex:1; }
   #dlgSetup .er b, dialog.person .er b { font-weight:500; font-size:16px; }
-  #dlgSetup .er small, dialog.person .er small { font-size:13px; color:var(--muted); }
+  #dlgSetup .er small, dialog.person .er small { font-size:14px; color:var(--muted); }
   #dlgSetup .er .chev, dialog.person .er .chev { color:var(--muted); }
   #dlgSetup .smore + .smore { padding-top:6px; border-top:0; }
   #dlgSetup .smore { margin:0; padding:14px 0 0; font-size:14px; color:var(--fg2); display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; }
@@ -875,7 +878,7 @@
   /* Journal dialog in sections (audit U1) */
   .jsect { border-top:.5px solid var(--line); margin-top:20px; }
   .jsect.first { border-top:0; margin-top:8px; }
-  .jsh { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:12px 0 0; }
+  .jsh { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:12px 0 0; }
   .jsect > label:not(.check):first-of-type { margin-top:10px; }
   .jend { margin-top:14px; }
   .jend .hint { margin:6px 0 0; }
@@ -899,7 +902,7 @@
   .phrase { font:18px/1.6 "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace; padding:12px; margin:12px 0; border:.5px solid var(--line); border-radius:6px; word-spacing:.3em; }
   #pop { position:absolute; z-index:20; background:var(--bg); border:.5px solid var(--line); border-radius:6px; box-shadow:0 8px 28px rgba(0,0,0,.12); width:min(340px, 92vw); max-height:62vh; overflow:auto; }
   #pop.sheet { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; max-height:70vh; border-radius:8px 8px 0 0; border-width:.5px 0 0; box-shadow:0 -8px 28px rgba(0,0,0,.12); padding-bottom:env(safe-area-inset-bottom); }
-  #pop .head { display:flex; justify-content:space-between; align-items:center; padding:0 0 0 16px; border-bottom:.5px solid var(--line); font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); }
+  #pop .head { display:flex; justify-content:space-between; align-items:center; padding:0 0 0 16px; border-bottom:.5px solid var(--line); font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); }
   #pop .head .x { border:0; min-width:var(--tap); font-size:22px; color:var(--fg2); }
   /* The second step of "Add tag" on phones keeps the sheet's height, so its heading stays where the
      finger was. A line closes the shorter list, the space below stays empty. */
@@ -912,7 +915,7 @@
   #pop .opt.danger { color:var(--danger); }
   #pop .opt.fo { display:flex; align-items:center; }
   #pop .opt .ln { flex:none; width:14px; height:2px; margin-right:10px; }
-  #pop .opt .own { margin-left:auto; font-size:11px; letter-spacing:.4px; color:var(--muted); padding-left:12px; }
+  #pop .opt .own { margin-left:auto; font-size:14px; letter-spacing:.4px; color:var(--muted); padding-left:12px; }
   #pop .sep { border-top:.5px solid var(--line); }
   #pop .row { display:flex; gap:4px; align-items:center; padding:6px 8px 6px 16px; }
   .pfx { flex:1; min-width:0; display:flex; align-items:baseline; border-bottom:.5px solid var(--line); cursor:text; }
@@ -922,21 +925,21 @@
   .pfx input { flex:1; min-width:0; border:0 !important; padding-left:0 !important; }
   /* overflow hidden: iOS gives a date field a minimum width of its own; without clipping the
      invisible field reaches over the ✓ beside it, whose tap then reopens the picker. */
-  .pick { position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; gap:2px; min-width:var(--tap); min-height:var(--tap); padding:0 4px; color:var(--fg2); cursor:pointer; flex:none; }
+  .pick { position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; gap:2px; min-width:var(--tap); min-height:var(--bm); padding:0 4px; color:var(--fg2); cursor:pointer; flex:none; }
   .pick span { font-size:12px; }
   .pick input { position:absolute; inset:0; width:100%; height:100%; min-width:0; max-width:100%; opacity:0; border:0; padding:0; margin:0; font-size:16px; cursor:pointer; -webkit-appearance:none; appearance:none; }
   #pop .row { position:relative; }
-  #pop .row input { flex:1; min-width:0; font:inherit; min-height:var(--tap); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
+  #pop .row input { flex:1; min-width:0; font:inherit; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
   #pop .row input:focus { border-bottom-color:var(--fg); }
   #pop .row input.bad { border-bottom-color:var(--scarlet); color:var(--scarlet); }
   #pop .row .ok { border:0; min-width:var(--tap); font-size:22px; color:var(--teal); }
   #pop .row .x { border:0; min-width:var(--tap); font-size:22px; color:var(--fg2); }
   #sheet { position:fixed; inset:0; background:var(--veil); z-index:30; display:flex; align-items:flex-end; justify-content:center; }
   #sheet .panel { background:var(--bg); width:100%; max-width:540px; border-top:.5px solid var(--line); padding:8px 16px calc(16px + env(safe-area-inset-bottom)); }
-  #sheet .title { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); margin:14px 0 8px; }
+  #sheet .title { font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); margin:14px 0 8px; }
   #sheet .grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:12px; }
   #sheet .grid .sheetpick { margin:0; font-size:15px; } /* as the steps beside it */
-  #sheet .sheetpick { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; width:100%; min-height:var(--tap); margin:0 0 12px; border:1px solid var(--line); border-radius:6px; background:var(--wisteria); border-color:var(--wisteria); color:#1A1A1A; font-size:16px; cursor:pointer; }
+  #sheet .sheetpick { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; width:100%; min-height:var(--bm); margin:0 0 12px; border:1px solid var(--line); border-radius:6px; background:var(--wisteria); border-color:var(--wisteria); color:#1A1A1A; font-size:16px; cursor:pointer; }
   #sheet .sheetpick, #sheet .sheetpick input, #sheet .sheetpick input::-webkit-calendar-picker-indicator, #sheet .sheetpick input::-webkit-datetime-edit { cursor:pointer; } /* a button like the others */
   #sheet .sheetpick input { position:absolute; inset:0; opacity:0; width:100%; height:100%; min-width:0; max-width:100%; border:0; padding:0; margin:0; font-size:16px; -webkit-appearance:none; appearance:none; }
   #sheet button { min-height:var(--bm); font-size:15px; }
@@ -957,7 +960,7 @@
   #facetSheet .thead { display:flex; align-items:flex-start; gap:8px; border-bottom:.5px solid var(--line); margin:6px 0 12px; }
   #facetSheet .title { flex:1; min-width:0; font-size:17px; font-weight:500; margin:8px 0 12px; overflow-wrap:anywhere; }
   #facetSheet .tpick { display:flex; flex:none; gap:2px; color:var(--fg2); }
-  #facetSheet .tpick .pick { min-height:var(--tap); padding:0 6px; }
+  #facetSheet .tpick .pick { min-height:var(--bm); padding:0 6px; }
   #facetSheet .tpick button.pick { border:0; background:transparent; }
   #facetSheet .tpick .pick.memo[aria-pressed="true"] { color:var(--fg); }
   #facetSheet .tpick .pick.memo[aria-pressed="true"] svg { fill:currentColor; }
@@ -971,33 +974,32 @@
   #facetSheet .newf .pfx { font-size:15px; min-height:var(--bm); align-items:center; }
   #facetSheet .newf input { flex:1; min-width:0; font:inherit; min-height:54px; padding:0; border:0; background:transparent; color:var(--fg); outline:none; }
   #facetSheet .newf button { min-height:var(--bm); font-size:15px; }
-  #facetSheet .newf button.qm { min-height:var(--bs); }
   #facetSheet .newf .hint { grid-column:1 / -1; }
   #facetSheet .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
   #facetSheet .grid2 button { min-height:var(--bm); font-size:15px; color:var(--fg2); }
   .hidden { display:none !important; }
   /* ===== Experimental: compact layout. Measures and surfaces only, no structure. ===== */
-  html.compact { --bs:28px; --bm:36px; --panel:#F8F7F7; }
+  html.compact { --panel:#F8F7F7; }
   @media (prefers-color-scheme: dark) { html.compact { --panel:#222; } }
   html.compact body { font-size:15px; }
-  html.compact button { font-size:14px; padding:0 12px; }
+  html.compact button { padding:0 12px; }
   /* Header: smaller, views as a segmented control */
   html.compact header .row { min-height:48px; padding:2px 6px 2px 16px; }
   html.compact header h1 { font-size:19px; font-weight:600; }
-  html.compact #status { font-size:12px; }
+  
   @media (max-width: 600px) { html.compact header .vtabs { align-self:center; padding-bottom:6px; } html.compact #status { padding-bottom:6px; } }
   /* Function area: add field, facet bar, search and filter lines on a quiet surface */
   html.compact #add, html.compact #sbar, html.compact #sline, html.compact #fline { background:var(--panel); }
   html.compact #add { padding:8px 16px; border-bottom:0; gap:4px; }
-  html.compact #add input, html.compact #searchQ { min-height:36px; font-size:16px; }
-  html.compact #add > button:last-child { min-height:36px; }
-  html.compact #btnMic { min-height:36px; }
+  
+  
+  
   /* Groups and entries */
-  html.compact section h2 { padding:14px 16px 4px; font-size:13px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--fg2); }
+  html.compact section h2 { padding:14px 16px 4px; font-size:14px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--fg2); }
   html.compact #agenda section h2, html.compact #agenda .more, html.compact #agenda > .hint { border-left-width:3px; padding-left:13px; }
   html.compact .more { min-height:36px; font-size:14px; }
   html.compact .item { display:grid; grid-template-columns:86px minmax(0, 1fr); column-gap:10px; padding:9px 16px 9px 13px; border-left-width:3px; }
-  html.compact .item .when { grid-column:1; grid-row:1 / span 3; font-size:13px; font-weight:400; color:var(--fg2); padding:2px 0 0; white-space:normal; letter-spacing:0; }
+  html.compact .item .when { grid-column:1; grid-row:1 / span 3; font-size:14px; font-weight:400; color:var(--fg2); padding:2px 0 0; white-space:normal; letter-spacing:0; }
   html.compact .item .when .d.implied { display:none; }
   html.compact .item.overdue .when { color:var(--scarlet); }
   html.compact .item .body { grid-column:2; }
@@ -1006,7 +1008,7 @@
   html.compact .item .body { padding-right:28px; }
   html.compact .marks { margin-top:2px; font-size:12px; gap:8px; }
   html.compact .chips { margin:6px 0 0; }
-  html.compact .chip { font-size:13px; padding:0 7px; }
+  html.compact .chip { padding:0 7px; }
   html.compact .chip.plus { font-size:15px; }
   html.compact .fold { top:2px; right:0; min-width:36px; min-height:36px; }
   html.compact .fold svg { width:18px; height:18px; }
@@ -1018,7 +1020,7 @@
   html.compact #agenda section.calday h2 { font-size:14px; }
   /* Sheets */
   html.compact #sheet .panel, html.compact #facetSheet .panel { border-radius:12px 12px 0 0; border:.5px solid var(--line); border-bottom:0; padding:6px 14px calc(14px + env(safe-area-inset-bottom)); }
-  html.compact #sheet .title { font-size:12px; letter-spacing:0; text-transform:none; color:var(--fg2); margin:10px 0 6px; }
+  html.compact #sheet .title { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); margin:10px 0 6px; }
   html.compact #sheet .grid, html.compact #facetSheet .facets, html.compact #facetSheet .grid2 { gap:6px; }
   html.compact #sheet .sheetpick { min-height:36px; font-size:14px; margin-bottom:10px; }
   html.compact #facetSheet .title { font-size:16px; margin:6px 0 8px; }
@@ -1027,7 +1029,7 @@
   /* Wide screens */
   @media (min-width: 1100px) {
     html.compact #agenda .item { grid-template-columns:170px minmax(0, 1fr); padding:6px 16px 6px 13px; }
-    html.compact #agenda .item .when { font-size:13px; grid-row:auto; padding:0; }
+    html.compact #agenda .item .when { font-size:14px; grid-row:auto; padding:0; }
     html.compact #agenda .item .text { font-size:15px; }
     html.compact #agenda .item .body { padding-right:0; }
   }
@@ -1056,8 +1058,6 @@
   html.minimal #add > button:last-child, html.minimal .primary, html.minimal dialog .primary, html.minimal #viewSettings .primary, html.minimal #facetSheet .primary, html.minimal .jchoice .primary, html.minimal .mbar .primary, html.minimal #sheet .done:not(.series) { background:var(--btn); border:1px solid var(--fg); color:var(--fg); font-weight:500; }
   html.minimal #sheet .done.series { background:var(--btn); }
   html.minimal #demoBar button { background:transparent; border-color:currentColor; }
-  html.minimal button.tab { min-height:28px; padding:0 10px; font-size:14px; border:1px solid var(--btn); border-radius:6px; color:var(--fg); margin-left:4px; }
-  html.minimal button.tab[aria-pressed="true"] { border-color:var(--fg); }
   /* The view tabs in the header are tabs, not buttons: symbol and name as in the phone's
      bottom bar, in the dark of the header's symbols; the chosen one bold and underlined; no frame, no fill. */
   header .vtabs button.tab, html.minimal header .vtabs button.tab { display:inline-flex; align-items:center; gap:6px; min-height:var(--tap); margin:0; padding:0 10px; border:0; border-top:2px solid transparent; border-bottom:2px solid transparent; border-radius:0; background:transparent; font-size:14px; font-weight:400; color:var(--fg2); }
@@ -6103,7 +6103,7 @@ function renderMonth() {
   });
   const [cy, cm] = calMonth.split("-").map(Number);
   const title = fmtDT(new Date(cy, cm - 1, 15), { month: "long", year: "numeric" });
-  let html = `<div class="cal"><div class="nav"><button data-cnav="-1" title="Previous month">‹</button><b>${esc(title)}</b><button data-cnav="1" title="Next month">›</button><button data-cnav="0">Today</button></div><div class="grid">`;
+  let html = `<div class="cal"><div class="nav"><button class="arr" data-cnav="-1" title="Previous month" aria-label="Previous month"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M13.5 5l-6 6 6 6"/></svg></button><b>${esc(title)}</b><button class="arr" data-cnav="1" title="Next month" aria-label="Next month"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8.5 5l6 6-6 6"/></svg></button><button data-cnav="0">Today</button></div><div class="grid">`;
   html += `<span class="wd"></span>`;
   for (let i = 0; i < 7; i++) html += `<span class="wd">${esc(fmtDT(new Date(2026, 10, 16 + i), { weekday: "short" }))}</span>`;
   const inWeek = d => calWeek && d >= calWeek && d <= addDays(calWeek, 6);
@@ -6111,7 +6111,7 @@ function renderMonth() {
     const d = addDays(g0, i), its = byDay.get(d) || [];
     if (i % 7 === 0) html += `<button class="cwk${d === calWeek ? " sel" : ""}" data-cweek="${d}" aria-label="Week ${isoWeek(d)}" title="Show the whole week"><span><small>${isoWeek(d)}</small></span></button>`;
     const cols = its.map(it => { const f = facetsOf(it.e)[0]; return f ? facetColor(facetKey(f, it.j)) : ""; });
-    const dots = cols.slice(0, 3).map(c => `<i${c ? ` style="background:${c}"` : ""}></i>`).join("") + (cols.length > 3 ? "<small>+</small>" : "");
+    const dots = cols.slice(0, 3).map(c => `<i${c ? ` style="background:${c}"` : ""}></i>`).join("") + (cols.length > 3 ? '<svg class="calplus" width="6" height="6" viewBox="0 0 6 6" aria-hidden="true"><path d="M3 .5v5M.5 3h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>' : "");
     const cls = ["cd", d.slice(0, 7) !== calMonth.slice(0, 7) ? "out" : "", d === t0 ? "today" : "", inWeek(d) ? "wk" : d === calDay ? "sel" : ""].filter(Boolean).join(" ");
     html += `<button class="${cls}" data-cday="${d}" aria-label="${esc(fmtDate(d))}${its.length ? ", " + its.length : ""}"><span>${Number(d.slice(8))}</span><span class="dots">${dots}</span></button>`;
   }
