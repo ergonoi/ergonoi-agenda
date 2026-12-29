@@ -1245,7 +1245,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.127</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.128</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1280,7 +1280,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.127</span>
+    <span class="ver">v0.9.128</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -4102,11 +4102,22 @@ async function decryptFileV4(text) {
   for (const [id, x] of r.entries) { last.set(id, x.entry.rev); if (!x.removed) plain.push(x.line); }
   for (const L of r.lines) if (L.kind === "journal" && L.valid && !(L.entry && L.entry.id)) plain.push(L.line);
   v4Last.set(j, last);
+  // Lines with a sequence number used twice: what they are next to the line that keeps the
+  // number (same entry, same content, named as predecessor), for the log; no content.
+  const seqTwice = r.invalid.filter(L => L.reason === "sequence number used twice" && L.entry).map(L => {
+    const q = get(L.entry, "seq"), m = machineOf(L.entry.rev);
+    const K = r.lines.find(M => M !== L && M.valid && M.entry && M.signer === L.signer && get(M.entry, "seq") === q && machineOf(M.entry.rev) === m);
+    const sys = ["id", "rev", "base", "seq"], content = e => e.text + "\u0000" + e.tags.filter(t => !sys.includes(t.dim)).map(t => t.dim + "-" + t.val).sort().join(" ");
+    const named = r.lines.some(M => M.valid && M.entry && get(M.entry, "base") === L.entry.rev);
+    const x = L.entry.id ? r.entries.get(L.entry.id) : null;
+    let at = ""; try { at = new Date(snowTime(L.entry.rev)).toISOString().slice(0, 16); } catch {}
+    return "entry …" + (L.entry.id || "").slice(-4) + " " + (isMeta(L.entry) ? "meta" : "entry") + ", machine " + m + ", seq " + q + ", " + at + "; kept line: " + (K ? (K.entry.id === L.entry.id ? "same entry" : "other entry") + (K.entry.id === L.entry.id && content(K.entry) === content(L.entry) ? ", same content" : ", other content") : "none") + (named ? "; named as predecessor" : "") + (x ? "; the version that counts has " + (content(x.entry) === content(L.entry) ? "its content" : "other content") : "; the entry has no version that counts");
+  });
   { const per = new Map(); for (const L of r.lines) if (L.entry && L.entry.id) per.set(L.entry.id, (per.get(L.entry.id) || 0) + 1);
     const reasons = {}; for (const L of r.invalid) reasons[L.reason] = (reasons[L.reason] || 0) + 1;
-    v4Stat.set(j, { lines: stored.filter(l => l.trim()).length, entries: r.entries.size, invalid: r.invalid.length, reasons, datedBack: (r.datedBack || []).length, foreign: r.foreign.length, raw: r.raw.length, most: Math.max(0, ...per.values()), many: [...per.values()].filter(n => n > 5).length }); }
+    v4Stat.set(j, { lines: stored.filter(l => l.trim()).length, entries: r.entries.size, invalid: r.invalid.length, reasons, datedBack: (r.datedBack || []).length, foreign: r.foreign.length, raw: r.raw.length, seqTwice, most: Math.max(0, ...per.values()), many: [...per.values()].filter(n => n > 5).length }); }
   if (r.invalid.length) log(jl(j) + ": " + r.invalid.length + " line(s) not valid: " + [...new Set(r.invalid.map(L => L.reason))].join(", "));
-  return { plain, broken: [...r.foreign, ...r.invalid, ...r.raw].map(L => L.stored), v4: r };
+  return { plain, broken: [...r.foreign, ...r.invalid, ...r.raw].map(L => L.stored), invalid: r.invalid.map(L => L.stored), v4: r };
 }
 // Problems that rest on time stamps are told, never handled silently (plan 010, rule 10),
 // each once per cause and journal (the causes told are kept per journal):
@@ -4969,7 +4980,7 @@ async function fetchJournal() {
   // An ally or a guest of a version 2 journal cannot read the owner's private lines; that
   // is how it should be, so it is only logged.
   if (broken.length && S.keys.level !== "owner") log(jl(CUR) + ": " + broken.length + " private line(s) of the owner kept unchanged");
-  else await reportBroken(broken);
+  else { const inv = new Set(dec.invalid || []); await reportBroken(broken.filter(l => !inv.has(l))); }
 }
 // Lines the owner cannot decrypt (architecture 8.11h). Two kinds are expected and not reported:
 // the pointer an upgrade leaves for the allies (8.11h, encrypted with allyPointerKey) and
@@ -6311,7 +6322,8 @@ const keyLineFailed = new Set(); // logged once per page
 // Key lines whose words open no journal (the journal deleted, the line not closed): tried once
 // per page, not at every sync.
 const deadKeys = new Map();
-function markDeadKey(id, phrase) { deadKeys.set(id, phrase); }
+const deadKeyInfo = new Map();
+function markDeadKey(id, phrase, info) { deadKeys.set(id, phrase); if (info) deadKeyInfo.set(id, info); }
 async function adoptJournals() {
   const keys = keyLines(), closed = closedKeyIds();
   let changed = false;
@@ -6363,7 +6375,7 @@ async function adoptJournals() {
         if (ok) { log("key line for " + id.slice(0, 4) + ": a journal of version 4, adopted"); changed = true; continue; }
       }
       // Not tried again unless the attempt failed for want of a connection.
-      if (!failed) markDeadKey(id, k.phrase);
+      if (!failed) markDeadKey(id, k.phrase, { role: k.role, kind: codeKind(k.phrase), opens: acct.slice(0, 4), lines: k.idx.length, at: withJ("", () => { const e = parse(S.wc.split("\n")[k.idx[0]] || ""); try { return e && e.rev ? new Date(snowTime(e.rev)).toISOString().slice(0, 10) : ""; } catch { return ""; } }) });
       log("key line for " + id.slice(0, 4) + " does not match its phrase; ignored" + (failed ? "" : ", not tried again on this page")); continue;
     }
     if (withJ("", () => S.keys && LS.getItem(K("acct"))) === acct) continue;
@@ -10219,6 +10231,7 @@ function repairCheck() {
     const st = v4Stat.get(j);
     if (st) out.push("    stored " + st.lines + " lines for " + st.entries + " entries; most revisions of one entry " + st.most + ", entries with more than 5: " + st.many
       + "; not valid " + st.invalid + (st.invalid ? " (" + Object.entries(st.reasons).map(([k, n]) => k + " " + n).join(", ") + ")" : "") + "; dated back " + st.datedBack + "; foreign " + st.foreign + "; unreadable " + st.raw);
+    if (st && st.seqTwice) for (const d of st.seqTwice) out.push("      sequence number used twice: " + d);
   });
   // Who wrote to the account and its journal of version 4 in the last two hours: the machine
   // part of each revision (spec 4.11), with the kinds of lines; this device is marked.
@@ -10234,6 +10247,7 @@ function repairCheck() {
     out.push("  writers to " + jl(j) + " (2 h): " + ([...by.entries()].map(([m, k]) => "machine " + m + (m === me ? " (this)" : "") + ": " + Object.entries(k).map(([a, n]) => a + " " + n).join(", ")).join("; ") || "none"));
   });
   const keys = [...facetJournals().entries()].flatMap(([f, js]) => [...js].map(j => f + "@" + j));
+  for (const [id, d] of deadKeyInfo) out.push("  key line " + id.slice(0, 4) + ": role " + d.role + ", " + d.kind + ", written " + (d.at || "?") + ", " + d.lines + " line(s); its words open account " + d.opens + ", not " + id.slice(0, 4) + "; no journal of version 4 under them");
   out.push("  facets: " + keys.map(k => k.replace(/@(.{4}).*$/, "@$1")).join(" "));
   for (const v of viewLines()) out.push("  view " + v.name + ": " + v.on.map(k => k.replace(/@(.{4}).*$/, "@$1") + (keys.includes(k) ? "" : " (no such facet)")).join(" "));
   return out;
@@ -10329,7 +10343,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.127, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.128, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10890,7 +10904,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.127";
+const APP_VERSION = "0.9.128";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
