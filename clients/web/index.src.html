@@ -11785,8 +11785,11 @@ async function syncSeparated() {
   // Once: views that stand open in any other journal held on this device (one that was the
   // default journal for a time, one moved to version 4 since and hidden here, or as plain lines
   // in the journal of version 4 itself) and that the account holds under no name are written
-  // to the account, the newest of each name. The log names where views stand.
-  if (!LS.getItem(K("views6")) && v4Read.get(t)) {
+  // to the account, the newest of each name. A name found open nowhere comes back from its newest
+  // version in the file of version 3, even closed: the separation must not leave the account
+  // without the views made in version 3; one not wanted is deleted again by hand. The log names
+  // where views stand.
+  if (!LS.getItem(K("views7")) && v4Read.get(t)) {
     try {
       const have = await sealedAccountLines(t), back = [], where = [], cand = new Map();
       const nameOf = e => VORDER_RE.test(e.text) ? "(order)" : (VIEW_RE.exec(e.text) || [, ""])[1].trim();
@@ -11801,6 +11804,16 @@ async function syncSeparated() {
         where.push(jl(m.id) + (m.upgraded !== undefined ? " (hidden)" : "") + ": " + vs.map(nameOf).join(", "));
         for (const e of vs) { const n = nameOf(e), c = cand.get(n); if (!c || big(e) > big(c)) cand.set(n, e); }
       }
+      const v3text = await backend().raw(), from3 = [];
+      if (v3text && v3text.trim()) {
+        const { plain } = await decryptFile(v3text);
+        const all = plain.map(parse).filter(e => e && VIEW_RE.test(e.text));
+        for (const e of all) {
+          const n = nameOf(e); if (cand.has(n) && !from3.includes(n)) continue;
+          const c = cand.get(n);
+          if (!c || big(e) > big(c)) { cand.set(n, e); if (!from3.includes(n)) from3.push(n); }
+        }
+      }
       for (const [n, e] of cand) {
         if (names4.has(n)) continue;
         back.push({ ...e, tags: e.tags.filter(g => !["done", "removed", "base", "seq", "moved"].includes(g.dim)), id: e.id || snow(), rev: snow() });
@@ -11811,8 +11824,8 @@ async function syncSeparated() {
         for (const e of back) pend0.add(e.id);
         sepPendingSave(pend0);
       }
-      log("views: " + back.length + " open in other journals written to the account (" + back.map(nameOf).join(", ") + "); open elsewhere: " + (where.join("; ") || "none") + "; in the account: " + ([...names4].join(", ") || "none"));
-      LS.setItem(K("views6"), "1");
+      log("views: " + back.length + " written to the account (" + back.map(nameOf).join(", ") + "); from the file of version 3: " + (from3.join(", ") || "none") + "; open elsewhere: " + (where.join("; ") || "none") + "; in the account before: " + ([...names4].join(", ") || "none"));
+      LS.setItem(K("views7"), "1");
     } catch (err) { log("account: the views of other journals were not taken yet: " + err.message); }
   }
   // Once per start: the open entries of the file of version 3 compared with the journal of

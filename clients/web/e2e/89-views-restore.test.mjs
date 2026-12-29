@@ -65,9 +65,9 @@ export default async function ({ svc, b }) {
   const shop = await A.evaluate(async () => { const before = new Set(extraJournals().map(x => x.id)); await joinJournal(newPhrase("en"), true, "Shop", true); return extraJournals().find(x => !before.has(x.id)).id; });
   await A.evaluate(async j => { withJ(j, () => { S.wc += "\nView: Elsewhere | on work@ #type-meta"; }); await sync(); }, shop);
   await syncA(2);
-  await A.evaluate(() => withJ("", () => LS.removeItem(K("views6"))));
+  await A.evaluate(() => withJ("", () => LS.removeItem(K("views7"))));
   await syncA(4);
-  const el = await A.evaluate(() => ({ names: viewLines().map(v => v.name), log: logLines().filter(l => /open in other journals/.test(l)).slice(-1) }));
+  const el = await A.evaluate(() => ({ names: viewLines().map(v => v.name), log: logLines().filter(l => /views: \d+ written to the account/.test(l)).slice(-1) }));
   console.log("ELSEWHERE " + JSON.stringify(el));
   check(el.names.includes("Elsewhere") && el.names.includes("Work") && el.log.length && /Elsewhere/.test(el.log[0]), "a view open in another journal comes to the account " + JSON.stringify(el));
   check(!A.errors.length, "no page errors " + A.errors.join(" | "));
