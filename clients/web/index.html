@@ -319,6 +319,8 @@
     #viewSettings .btnrow { flex-direction:column; gap:0; }
     #viewSettings .btnrow button { width:100%; justify-content:flex-start; text-align:left; min-height:52px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; font-size:17px; color:var(--fg); padding:0; }
     #viewSettings .btnrow button.danger, #viewSettings .btnrow button.warn { color:var(--danger); background:transparent; }
+    /* Compact now stays a button on the phone too: an action asked for as a button, not a row. */
+    #viewSettings .btnrow button#btnCompact { width:auto; justify-content:center; text-align:center; min-height:var(--bm); border:.5px solid var(--wisteria); border-radius:6px; background:var(--wisteria); color:#1A1A1A; font-size:15px; padding:0 14px; }
     #viewSettings .btnrow .hint { padding:8px 0; }
   }
   #fline { display:flex; align-items:center; gap:8px; padding:4px 16px; font-size:14px; color:var(--fg2); border-bottom:.5px solid var(--line); }
@@ -1246,7 +1248,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.124</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.125</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1281,7 +1283,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.124</span>
+    <span class="ver">v0.9.125</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10299,7 +10301,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.124, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.125, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10860,7 +10862,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.124";
+const APP_VERSION = "0.9.125";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
