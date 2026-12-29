@@ -3306,11 +3306,12 @@ async function syncOne() {
       }
       S.outbox = keep.concat(S.outbox.filter(l => !batch.includes(l)));
       if (enc.length) {
-        await backend().append(enc);
         // Sent once, a line keeps its revision until it is confirmed: sent again, it must be
-        // the same revision, not a second one.
+        // the same revision, not a second one. Marked before the answer: a second run started
+        // meanwhile (an operation that syncs one journal) must not give it a new revision.
         if (!SENT.has(CUR)) SENT.set(CUR, new Set());
         for (const l of keep) { const e = parseOut(l); if (e && e.id) SENT.get(CUR).add(e.id + "/" + e.rev); }
+        await backend().append(enc);
       }
     }
 

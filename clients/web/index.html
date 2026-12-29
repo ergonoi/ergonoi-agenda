@@ -1245,7 +1245,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.126</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.127</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1280,7 +1280,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.126</span>
+    <span class="ver">v0.9.127</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -3500,6 +3500,12 @@ async function readV4(stored, ctx) {
     const rank = L => decided(L) ? -1 : isOwnerAt(L.signer, L.entry.rev) ? 0 : L.signer === author ? 1 : 2;
     // A revision counts unless another names it as predecessor (it was seen and replaced).
     const replaced = new Set(ok.map(L => get(L.entry, "base")).filter(Boolean));
+    // Compaction keeps the first revision and the one that counts and drops those between: a
+    // revision whose predecessor is gone was made on a chain that began with the first one, so
+    // a first revision (without #base) older than it was seen and replaced too.
+    const present = new Set(ok.map(L => L.entry.rev));
+    const dangling = ok.filter(L => { const b = get(L.entry, "base"); return b && !present.has(b); });
+    if (dangling.length) for (const L of ok) if (!get(L.entry, "base") && dangling.some(D => BigInt(D.entry.rev) > BigInt(L.entry.rev))) replaced.add(L.entry.rev);
     const heads = ok.filter(L => !replaced.has(L.entry.rev));
     heads.sort((a, b) => {
       const sameBase = get(a.entry, "base") && get(a.entry, "base") === get(b.entry, "base");
@@ -5214,11 +5220,12 @@ async function syncOne() {
       }
       S.outbox = keep.concat(S.outbox.filter(l => !batch.includes(l)));
       if (enc.length) {
-        await backend().append(enc);
         // Sent once, a line keeps its revision until it is confirmed: sent again, it must be
-        // the same revision, not a second one.
+        // the same revision, not a second one. Marked before the answer: a second run started
+        // meanwhile (an operation that syncs one journal) must not give it a new revision.
         if (!SENT.has(CUR)) SENT.set(CUR, new Set());
         for (const l of keep) { const e = parseOut(l); if (e && e.id) SENT.get(CUR).add(e.id + "/" + e.rev); }
+        await backend().append(enc);
       }
     }
 
@@ -10322,7 +10329,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.126, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.127, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10883,7 +10890,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.126";
+const APP_VERSION = "0.9.127";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)

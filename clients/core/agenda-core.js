@@ -1683,6 +1683,12 @@ async function readV4(stored, ctx) {
     const rank = L => decided(L) ? -1 : isOwnerAt(L.signer, L.entry.rev) ? 0 : L.signer === author ? 1 : 2;
     // A revision counts unless another names it as predecessor (it was seen and replaced).
     const replaced = new Set(ok.map(L => get(L.entry, "base")).filter(Boolean));
+    // Compaction keeps the first revision and the one that counts and drops those between: a
+    // revision whose predecessor is gone was made on a chain that began with the first one, so
+    // a first revision (without #base) older than it was seen and replaced too.
+    const present = new Set(ok.map(L => L.entry.rev));
+    const dangling = ok.filter(L => { const b = get(L.entry, "base"); return b && !present.has(b); });
+    if (dangling.length) for (const L of ok) if (!get(L.entry, "base") && dangling.some(D => BigInt(D.entry.rev) > BigInt(L.entry.rev))) replaced.add(L.entry.rev);
     const heads = ok.filter(L => !replaced.has(L.entry.rev));
     heads.sort((a, b) => {
       const sameBase = get(a.entry, "base") && get(a.entry, "base") === get(b.entry, "base");
