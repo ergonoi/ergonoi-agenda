@@ -1253,7 +1253,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.133</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.134</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1288,7 +1288,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.133</span>
+    <span class="ver">v0.9.134</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -5048,7 +5048,7 @@ async function sync() {
     try { closeIdenticalDefinitions(); } catch (err) { log("closing identical definitions failed: " + err.message); } // architecture 3.4
     try { if (S.cfg.mode !== "local") dropUnsentRestorations(); } catch (err) { log("dropping restorations failed: " + err.message); }
     for (const j of journals()) {
-      try { await withJAsync(j, async () => { await syncOne(); await mirrorFlush(); if (FILL_TEXT.has(j)) { const t = FILL_TEXT.get(j); FILL_TEXT.delete(j); await serverBackend.fillSecondary(t).catch(err => log(jl(j) + ": secondary location not filled: " + err.message)); } }); followOwnerLocation(j); reachedNow(j, true); reachedAny = true; }
+      try { await withJAsync(j, async () => { await syncOne(); traceName(j); await mirrorFlush(); if (FILL_TEXT.has(j)) { const t = FILL_TEXT.get(j); FILL_TEXT.delete(j); await serverBackend.fillSecondary(t).catch(err => log(jl(j) + ": secondary location not filled: " + err.message)); } }); followOwnerLocation(j); reachedNow(j, true); reachedAny = true; }
       catch (err) {
         if (syncCtl.signal.aborted) { log(jl(j) + ": sync cancelled for an operation"); defaultFailed = true; break; }
         reachedNow(j, false, err);
@@ -5665,7 +5665,7 @@ function aliasLine(j) {
     let best = null, idx = -1;
     S.wc.split("\n").forEach((l, i) => {
       const e = parse(l), m = e && !has(e, "done") ? ALIAS_RE.exec(e.text) : null;
-      if (m && m[1] === j && (!best || (e.rev || "z") > (best.rev || "z"))) { best = e; idx = i; }
+      if (m && m[1] === j && (!best || revKey(e) > revKey(best))) { best = e; idx = i; }
     });
     return best ? { e: best, idx, alias: ALIAS_RE.exec(best.text)[2].trim() } : null;
   });
@@ -5681,16 +5681,24 @@ function setJournalAlias(j, alias) {
   } else if (alias) withJ("", () => { S.wc = (S.wc.trim() ? S.wc + "\n" : "") + "Journal alias: " + j + " " + alias + " #type-meta"; });
   render(); scheduleSync();
 }
+// A line without a revision counts as the oldest: with "z" for it, an old name line without
+// one won over every rename (the name came back after renaming).
+const revKey = e => e.rev ? String(e.rev).padStart(20, "0") : "";
 function journalOwnName(j) {
   return withJ(j, () => {
     let best = null;
-    for (const e of parseLines(S.wc)) if (NAME_RE.test(e.text) && !has(e, "done") && (!best || (e.rev || "z") > (best.rev || "z"))) best = e;
+    for (const e of parseLines(S.wc)) if (NAME_RE.test(e.text) && !has(e, "done") && (!best || revKey(e) > revKey(best))) best = e;
     const n = best ? best.text.replace(NAME_RE, "").trim() : "";
     return n || (LS.getItem(K("acct")) || "????").slice(0, 4).toUpperCase();
   });
 }
+// The line journalOwnName reads: the newest open name line.
 function nameLineIndex(j) {
-  return withJ(j, () => S.wc.split("\n").findIndex(l => { const e = parse(l); return e && NAME_RE.test(e.text) && !has(e, "done"); }));
+  return withJ(j, () => {
+    let idx = -1, best = null;
+    S.wc.split("\n").forEach((l, i) => { const e = parse(l); if (e && NAME_RE.test(e.text) && !has(e, "done") && (!best || revKey(e) > revKey(best))) { best = e; idx = i; } });
+    return idx;
+  });
 }
 // Sets the name by changing the existing name line or adding one.
 // Journal names are display text: kept as typed, 1-40 characters,
@@ -5701,9 +5709,27 @@ function setJournalName(j, name) {
   name = cleanJournalName(name);
   if (!name) return;
   const i = nameLineIndex(j);
+  log(jl(j) + ": renamed to \"" + name + "\" (" + (i >= 0 ? "name line " + i + " changed" : "name line added") + "); " + nameLinesSummary(j));
   if (i >= 0) updateLine(j + "|" + i, x => { x.text = "Journal name: " + name; });
   else withJ(j, () => { S.wc = (S.wc ? S.wc + "\n" : "") + "Journal name: " + name + " #type-meta"; });
+  // Any other open name line is closed: one name, one line.
+  withJ(j, () => { S.wc.split("\n").forEach((l, k) => { const e = parse(l); if (k !== i && i >= 0 && e && NAME_RE.test(e.text) && !has(e, "done")) updateLine(j + "|" + k, x => addTag(x, "done", today())); }); });
   render(); scheduleSync();
+}
+// For the log: the open name lines of journal j, with revision time and the machine that wrote
+// them, so that a name that changes back shows where it came from.
+function nameLinesSummary(j) {
+  return withJ(j, () => {
+    const ls = [];
+    S.wc.split("\n").forEach((l, i) => { const e = parse(l); if (e && NAME_RE.test(e.text) && !has(e, "done")) { let at = ""; try { at = e.rev ? new Date(snowTime(e.rev)).toISOString().slice(0, 19) : "no revision"; } catch {} ls.push("line " + i + " \"" + e.text.replace(NAME_RE, "").trim() + "\" " + at + (e.rev ? " machine " + machineOf(e.rev) : "")); } });
+    return "name lines: " + (ls.join("; ") || "none") + "; in force: \"" + journalOwnName(j) + "\"";
+  });
+}
+const NAME_TRACE = new Map();
+function traceName(j) {
+  const n = journalOwnName(j);
+  if (NAME_TRACE.has(j) && NAME_TRACE.get(j) !== n) log(jl(j) + ": name in force changed from \"" + NAME_TRACE.get(j) + "\" to \"" + n + "\"; " + nameLinesSummary(j));
+  NAME_TRACE.set(j, n);
 }
 // A name chosen when the journal was added is written once its content is known.
 function writePendingName() {
@@ -10413,7 +10439,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.133, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.134, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -10974,7 +11000,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.133";
+const APP_VERSION = "0.9.134";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
