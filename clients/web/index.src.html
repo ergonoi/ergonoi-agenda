@@ -608,7 +608,8 @@
   .mk.review { color:var(--amber); }
   .mk.late { color:var(--muted); }
   .chips { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0 0 33.333%; }
-  .jtag { font-size:14px; font-weight:400; color:var(--fg2); border:.5px solid var(--line); border-radius:4px; padding:1px 6px; margin-left:8px; vertical-align:2px; white-space:nowrap; }
+  /* journal label and symbol marks at an entry: one box, 22 high, corners 6, centred on the text */
+  .jtag { display:inline-flex; align-items:center; height:22px; box-sizing:border-box; font-size:14px; line-height:1; font-weight:400; color:var(--fg2); border:.5px solid var(--line); border-radius:6px; padding:0 6px; margin-left:8px; vertical-align:middle; white-space:nowrap; }
   .chip { position:relative; min-height:var(--bs); padding:0 8px; font-size:14px; white-space:nowrap; color:var(--muted); border:.5px solid var(--line); border-radius:6px; background:transparent; }
   @media (pointer: coarse) { .chip::after, .cal .nav button::after { content:""; position:absolute; inset:-6px 0; } .cal .nav button { position:relative; } }
   .chip b { font-weight:400; color:var(--fg2); }
@@ -1070,7 +1071,7 @@
   html.minimal .stabs button.tab:first-child { padding-left:0; }
   html.minimal #tabFilter { border:0; border-radius:0; margin:0; min-height:var(--tap); border-bottom:2px solid transparent; }
   html.minimal #tabFilter[aria-pressed="true"] { border:0; border-bottom:2px solid var(--fg); }
-  html.minimal .recic { min-height:18px; min-width:20px; border:.5px solid var(--line); border-radius:4px; color:var(--fg2); }
+  html.minimal .recic { box-sizing:border-box; min-height:22px; height:22px; min-width:24px; vertical-align:middle; border:.5px solid var(--line); border-radius:6px; color:var(--fg2); }
   /* Facet stripes as wide as without minimal colours (6 px); the text keeps its place. */
   html.minimal .item { border-left-width:6px; padding-left:6px; }
   html.minimal.compact .item { padding-left:9px; }
