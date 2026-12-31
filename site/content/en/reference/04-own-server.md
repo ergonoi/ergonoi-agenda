@@ -4,7 +4,7 @@
 
 ## What runs on it
 
-One program, `agenda-service`: a single Go binary with the web application built in. It keeps one file of encrypted lines per account and hands it back. It holds no key and cannot read any journal; it needs no database. A web server such as nginx in front of it provides HTTPS.
+One program, `techo-service`: a single Go binary with the web application built in. It keeps one file of encrypted lines per account and hands it back. It holds no key and cannot read any journal; it needs no database. A web server such as nginx in front of it provides HTTPS.
 
 ## What you need
 
@@ -14,4 +14,4 @@ One program, `agenda-service`: a single Go binary with the web application built
 
 ## The guide
 
-The step-by-step guide, from DNS to updates and backups, is in the repository: [deploy/DEPLOY.md](https://github.com/ergonoi/ergonoi-agenda/blob/main/deploy/DEPLOY.md). Once the service runs, the web application at your domain asks for the server address and offers *New account*. Journals on your server can be shared with people on other servers like any other.
+The step-by-step guide, from DNS to updates and backups, is in the repository: [deploy/DEPLOY.md](https://github.com/ergonoi/ergonoi-techo/blob/main/deploy/DEPLOY.md). Once the service runs, the web application at your domain asks for the server address and offers *New account*. Journals on your server can be shared with people on other servers like any other.

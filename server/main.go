@@ -1,4 +1,4 @@
-// agenda-service: relay for encrypted agenda journals (docs/architecture.md, 8.4).
+// techo-service: relay for encrypted agenda journals (docs/architecture.md, 8.4).
 //
 // The service stores one file of encrypted lines per account and hands it back.
 // It holds no key and never decrypts, merges or compacts; clients do.
@@ -589,6 +589,6 @@ func main() {
 	if *membersDir != "" {
 		log.Printf("member tables kept in %s", *membersDir)
 	}
-	log.Printf("agenda-service listening on http://%s, journals in use in %s, months untouched in %s/<YYYY-MM>", *listenAddr, cur, *dataDir)
+	log.Printf("techo-service listening on http://%s, journals in use in %s, months untouched in %s/<YYYY-MM>", *listenAddr, cur, *dataDir)
 	log.Fatal(http.ListenAndServe(*listenAddr, s.mux()))
 }

@@ -889,8 +889,8 @@ The iPhone is not a target for local file use; browsers there offer no writable 
 | Host | any Linux server |
 | Domain | a domain or subdomain of the operator, here `techo.example.org` |
 | TLS | nginx as reverse proxy, certificate by certbot (Let's Encrypt); the service listens on `127.0.0.1:41380` only; step-by-step setup in `deploy/DEPLOY.md` |
-| Process | systemd unit `agenda-service`, dedicated system user `agenda` |
-| Data | `/var/lib/agenda/accounts/<account>.enc`, one file per account, and `<account>.seen` with the date of last access; nothing else |
+| Process | systemd unit `techo-service`, dedicated system user `techo` |
+| Data | `/var/lib/techo/accounts/<account>.enc`, one file per account, and `<account>.seen` with the date of last access; nothing else |
 | Key backup | none on the server; each user keeps their phrase |
 
 Client endpoints:

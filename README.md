@@ -24,8 +24,8 @@ Appointments, tasks and notes in one journal, just like in a paper notebook, but
 One Go binary with the web client inside. Requires Go 1.22 or later.
 
 ```
-go build -o agenda-service ./server
-./agenda-service -data accounts
+go build -o techo-service ./server
+./techo-service -data accounts
 ```
 
 Then open http://127.0.0.1:41380/. Setting it up behind HTTPS: [deploy/DEPLOY.md](deploy/DEPLOY.md).

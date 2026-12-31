@@ -4,16 +4,16 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=agenda
-Group=agenda
-WorkingDirectory=/var/lib/agenda
-ExecStart=/usr/local/bin/agenda-service -listen 127.0.0.1:41380 -data /var/lib/agenda/accounts
+User=techo
+Group=techo
+WorkingDirectory=/var/lib/techo
+ExecStart=/usr/local/bin/techo-service -listen 127.0.0.1:41380 -data /var/lib/techo/accounts
 # Member tables (architecture 8.4a) are kept in memory only and start anew with
 # every restart. To keep them across restarts, add to ExecStart:
-#   -members-dir /var/lib/agenda/members
+#   -members-dir /var/lib/techo/members
 # (/tmp does not survive a restart here: PrivateTmp gives the service a new one.)
 # Not decided yet; off by default.
-# Daily backups (architecture 8.4c) go to /var/lib/agenda/accounts/backups, 9 places
+# Daily backups (architecture 8.4c) go to /var/lib/techo/accounts/backups, 9 places
 # rotated as towers of Hanoi (about one year back); -backup-slots 0 turns them off.
 Restart=on-failure
 RestartSec=5
@@ -23,7 +23,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/agenda
+ReadWritePaths=/var/lib/techo
 
 [Install]
 WantedBy=multi-user.target
