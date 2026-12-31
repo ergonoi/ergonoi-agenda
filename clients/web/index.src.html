@@ -4842,8 +4842,33 @@ function restoreWrongTombstones() {
   if (n) { addNotice(n + " entries that an earlier version had closed by mistake are back.", "restoredTombs"); scheduleSync(); }
   return n;
 }
-// Line references in the DOM: "<journal>|<line index>".
-function lineRef(r) { const i = String(r).lastIndexOf("|"); return { j: String(r).slice(0, i), idx: Number(String(r).slice(i + 1)) }; }
+// Line references in the DOM: "<journal>|<line index>". A sync rebuilds the working copy
+// and changes the order of its lines while a reference is held (an open sheet, a menu, a
+// rendered item), so the page notes which line each reference was made for (rememberRef, at
+// every rendered item); a reference whose index now holds another line is resolved to that
+// line again by its id, or by its text for a line without id, and to nothing (index -1)
+// when the line is gone. Nothing changes the wrong line.
+const REF_ID = new Map();
+// The identity of a line: its id, and the content without id and revision for a line that
+// has none yet (it gets one at the next sync, and is still the same line).
+const lineIdentity = l => { const e = l == null ? null : parse(l); return e ? (e.id ? "id:" + e.id : "t:" + contentKey(e)) : ""; };
+const sameLine = (l, want) => { if (!want) return false; const e = l == null ? null : parse(l); if (!e) return false; return want.startsWith("id:") ? "id:" + e.id === want : "t:" + contentKey(e) === want; };
+function lineRefRaw(r) { const i = String(r).lastIndexOf("|"); return { j: String(r).slice(0, i), idx: Number(String(r).slice(i + 1)) }; }
+function rememberRef(r) {
+  if (r === "" || r == null) return;
+  const { j, idx } = lineRefRaw(r);
+  const l = withJ(j, () => S.wc.split("\n")[idx]);
+  if (l !== undefined) REF_ID.set(String(r), lineIdentity(l));
+}
+function lineRef(r) {
+  const raw = lineRefRaw(r), want = REF_ID.get(String(r));
+  if (!want) return raw;
+  const ls = withJ(raw.j, () => S.wc.split("\n"));
+  if (sameLine(ls[raw.idx], want)) return raw;
+  const k = ls.findIndex(l => sameLine(l, want));
+  if (k !== raw.idx) log((raw.j ? jl(raw.j) + ": " : "") + "line " + raw.idx + " has moved " + (k < 0 ? "away" : "to " + k) + " since it was shown");
+  return { j: raw.j, idx: k };
+}
 // An empty reference (closed entries found by the search, entries of a journal held as
 // guest) refers to nothing that may be changed.
 function entryAt(r) { if (r === "" || r == null) return null; const { j, idx } = lineRef(r); return withJ(j, () => parse(S.wc.split("\n")[idx] || "")); }
@@ -4941,8 +4966,12 @@ function updateLine(ref, fn, to) {
     if (wasOpen && has(e, "done") && e.id) closedNow = e;
     fuAfter = has(e, "done") ? [] : facetsOf(e);
     e.tags.sort((x, y) => (DIM_RANK[x.dim] ?? 99) - (DIM_RANK[y.dim] ?? 99));
+    const was = lineIdentity(lines[idx]);
     lines[idx] = toLine(e);
     S.wc = lines.join("\n");
+    // References to the line follow its new text (a line without id is known by its text).
+    const now = lineIdentity(lines[idx]);
+    if (now !== was) for (const [k, v] of REF_ID) if (v === was) REF_ID.set(k, now);
     // Choosing the first facet of another journal moves the entry there (architecture 8.11).
     if (to !== undefined && to !== j && !has(e, "done") && !DEF_RE.test(e.text)) moveTo = to;
   });
@@ -5847,6 +5876,7 @@ $("sline").addEventListener("change", ev => { if (ev.target.closest("[data-sdone
 
 function renderAgenda() {
   if (uiBusy) return;
+  REF_ID.clear();
   if (monthMode && !memoMode && !setMode && !searchTerms().length) { renderMonth(); return; }
   facetColorCache = null; facetJournalsCache = null; projCache = null;
   const groups = Object.fromEntries(GROUPS.map(g => [g.key, []]));
@@ -6260,6 +6290,7 @@ function detailAct(act, target) {
 }
 $("detail").addEventListener("change", ev => { if (ev.target.id === "dDate" && ev.target.value) detailAct("date", ev.target.value); });
 function itemHtml({ e, idx, j, d, local, overdue, closed, carried, snapId }, g) {
+  rememberRef(idx);
   drawnItems.set((j ? j + ":" : "") + (e.id || "line:" + idx), [arguments[0], g]);
   const ro = !!(j && readOnly(j));
   if (ro) idx = ""; // read only: no line to change

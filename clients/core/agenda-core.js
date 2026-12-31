@@ -65,7 +65,20 @@ function splitNote(raw) {
 }
 
 // parse returns {text, note, tags:[{dim,val}], id, rev} or null if the line has no text.
+// A sync reads every line of a journal many times; each line is read once and kept, and
+// every call gets a copy of its own, since callers change the entry they are given.
+const PARSED = new Map();
 function parse(raw) {
+  raw = raw == null ? "" : String(raw);
+  let c = PARSED.get(raw);
+  if (c === undefined) {
+    c = parseUncached(raw);
+    if (PARSED.size >= 50000) PARSED.clear();
+    PARSED.set(raw, c);
+  }
+  return c && { text: c.text, note: c.note, tags: c.tags.map(t => ({ dim: t.dim, val: t.val })), id: c.id, rev: c.rev };
+}
+function parseUncached(raw) {
   const sp = splitNote(raw);
   let line = normalizeSpace(sp ? sp[0] + " " + sp[2] : raw);
   for (const m of LIST_MARKERS) {
