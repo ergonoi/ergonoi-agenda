@@ -48,6 +48,24 @@ export default async function ({ svc, b }) {
   for (let i = 0; i < 40 && (await A.evaluate(() => mapJournals().length)) < 2; i++) await sleep(200);
   await settled(A);
   check(await A.evaluate(() => mapJournals().length === 2 && journalName(curMap()) === "Winter trip"), "a second map from an address, opened");
+  // A file of a former form of ergonoi Map (until 0.9.12: "Map:", "Group:", #id-<n> followed by
+  // pairs #id-<n> #link-<kind>) is brought into the present form first.
+  const former = [
+    "Map: Workshop plan v1",
+    "Group: Documents #group-documents #color-FFB400",
+    "Group: People #group-people #color-B071C6 #stickers",
+    "",
+    "Websites #id-2 #group-documents #id-8 #link-plain #id-93 #link-from #at-5099,3127",
+    "Website shop #id-8 #group-documents #id-2 #link-plain #at-5170,3274",
+    "Working papers {{first line\\nsecond line}} #id-93 #group-documents #id-2 #link-to #at-5068,2964",
+    "Children #id-44 #group-people #at-4389,2458",
+  ].join("\n");
+  const conv = await A.evaluate(async t => { const r = await loadMap(t, "workshop-v2.txt"); return { name: journalName(r.id), wc: withJ(r.id, () => S.wc), n: mapNodes(r.id).length }; }, former);
+  check(conv.name === "Workshop plan v1" && conv.n === 4, "a former form: name from its Map: line, four nodes " + JSON.stringify([conv.name, conv.n]));
+  check(/^Set: Documents .*#color-ffb400/m.test(conv.wc) && /^Set: People .*#role-property/m.test(conv.wc), "groups became sets, #stickers became #role-property");
+  const web = (conv.wc.split("\n").find(l => l.startsWith("Websites ")) || "");
+  check(/#link-with-\d{19}/.test(web) && /#link-from-\d{19}/.test(web) && /#set-\d{19}/.test(web) && !/#id-2 |#group-|#link-plain/.test(web), "links and sets in the present form with ids " + JSON.stringify(web.slice(0, 160)));
+  check(/Working papers \{\{first line\\nsecond line\}\}/.test(conv.wc), "the note kept");
   // A journal of another kind is refused.
   const err = await A.evaluate(() => { try { readMapText("Journal id: x #journal-agenda #type-meta\nWork #facet-work", "x"); return ""; } catch (e) { return e.message; } });
   check(/kind agenda/.test(err), "an agenda journal is not loaded as a map: " + err);

@@ -1,5 +1,5 @@
 // Offline shell: the app itself is cached; API requests always go to the network.
-const CACHE = "agenda-shell-0.9.139-110d77a6";
+const CACHE = "agenda-shell-0.9.140-a4eeb53a";
 const SHELL_WAIT = 3000; // ms the network may take before the cached shell is used
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon-32.png"];
 

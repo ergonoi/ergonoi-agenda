@@ -7750,7 +7750,19 @@ async function createMapV4(name, myName, facet = "none") {
 // its own. Name and facet come from its lines, else from the file name. The nodes keep their ids,
 // so links and sets hold; their revisions are this journal's.
 const MAP_DROP_RE = /^(Journal id|Journal version|Journal name|Journal facet|Owner|Member|Member removed|Place|Key|Deputy|Deputy resigned|Location|Join|Journal upgraded|Journal handed over|Journal replaced|Map layout):/;
+// A file of a former form of ergonoi Map (until 0.9.13: "Map:", "Group:", #id-<n> with
+// #link-<kind>, #node-<n>) is first brought into the present form, as ergonoi Map does.
+function presentMapText(text) {
+  const parsed = MapFormat.parse(String(text));
+  const former = /^Map:/m.test(text) || parsed.nodes.some(n => !n.sid) || parsed.sets.some(x => !x.sid);
+  if (!former) return String(text);
+  if (parsed.errors.length) throw new Error(parsed.errors.slice(0, 3).join("; "));
+  return MapFormat.write(MapFormat.toModel(parsed, snow, () => crypto.randomUUID()), { history: false });
+}
 function readMapText(text, fallbackName) {
+  const k = /^Journal id:.*#journal-([a-z]+)/m.exec(String(text));
+  if (k && k[1] !== "map") throw new Error("this is a journal of kind " + k[1] + ", not a map");
+  text = presentMapText(text);
   const rows = String(text).replace(/\r/g, "").split("\n").filter(l => l.trim());
   const all = rows.map(parse).filter(Boolean);
   const kind = (all.find(e => /^Journal id:/.test(e.text)) || null);
