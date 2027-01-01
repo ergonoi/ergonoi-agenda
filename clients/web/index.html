@@ -1278,7 +1278,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.140</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.141</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1314,7 +1314,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.140</span>
+    <span class="ver">v0.9.141</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -1938,7 +1938,9 @@ function parseUncached(raw) {
   if (/#edge-label-/i.test(raw)) raw = raw.replace(EDGE_LABEL_RE, (m, id, t) => "#edge-label-" + id + '-"' + normalizeSpace(t).replace(/ /g, LABEL_SPACE) + '"');
   const sp = splitNote(raw);
   let line = normalizeSpace(sp ? sp[0] + " " + sp[2] : raw);
-  for (const m of LIST_MARKERS) {
+  // A marker of a pasted list ("- ", "[ ] ", …) is dropped from a line typed or pasted in; a line
+  // with a full #id (19 digits) is a stored entry and is read as it stands (a node of a map may begin with "- ").
+  if (!/(^| )#id-\d{19}( |$)/.test(line)) for (const m of LIST_MARKERS) {
     if (line.toLowerCase().startsWith(m)) { line = line.slice(m.length).trim(); break; }
   }
   if (!line) return null;
@@ -10971,7 +10973,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.140, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.141, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -11532,7 +11534,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.140";
+const APP_VERSION = "0.9.141";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)

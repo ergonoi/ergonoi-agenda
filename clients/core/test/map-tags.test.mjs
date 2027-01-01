@@ -34,3 +34,8 @@ test("writing a line reads back the same", () => {
   assert.equal(toLine(parse(toLine(e))), toLine(e));
   assert.match(toLine(e), /#edge-label-0388092781282164739-"Before July"/);
 });
+
+test("a stored node that begins with a dash keeps it; a typed line loses the list marker", () => {
+  assert.equal(parse("- Wissensdurst #facet-none #at-1,2 #id-0389734580904325205 #rev-0389734580904325205").text, "- Wissensdurst");
+  assert.equal(parse("- Call the plumber #facet-home").text, "Call the plumber");
+});

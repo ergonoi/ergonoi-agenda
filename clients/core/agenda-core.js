@@ -86,7 +86,9 @@ function parseUncached(raw) {
   if (/#edge-label-/i.test(raw)) raw = raw.replace(EDGE_LABEL_RE, (m, id, t) => "#edge-label-" + id + '-"' + normalizeSpace(t).replace(/ /g, LABEL_SPACE) + '"');
   const sp = splitNote(raw);
   let line = normalizeSpace(sp ? sp[0] + " " + sp[2] : raw);
-  for (const m of LIST_MARKERS) {
+  // A marker of a pasted list ("- ", "[ ] ", …) is dropped from a line typed or pasted in; a line
+  // with a full #id (19 digits) is a stored entry and is read as it stands (a node of a map may begin with "- ").
+  if (!/(^| )#id-\d{19}( |$)/.test(line)) for (const m of LIST_MARKERS) {
     if (line.toLowerCase().startsWith(m)) { line = line.slice(m.length).trim(); break; }
   }
   if (!line) return null;
