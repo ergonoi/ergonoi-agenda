@@ -35,7 +35,7 @@ export default async function ({ svc, b }) {
   // A tap on a node shows it in the details, with its note and links; dragging moves the map.
   const box = await A.evaluate(() => { const el = [...document.querySelectorAll("#mapWorld .mnode")].find(e => e.textContent.startsWith("Pack the tent")); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await A.mouse.click(box.x, box.y); await sleep(200);
-  const det = await A.evaluate(() => ({ shown: !$("mapDetail").classList.contains("hidden"), t: $("mapDetail").textContent }));
+  const det = await A.evaluate(() => ({ shown: !$("mapDetail").classList.contains("hidden"), t: ($("mapNodeName") ? $("mapNodeName").value : "") + " " + ($("mapNodeNote") ? $("mapNodeNote").value : "") + " " + $("mapDetail").textContent }));
   check(det.shown && /Pack the tent/.test(det.t) && /bring the pegs/.test(det.t) && /Summer trip/.test(det.t), "the node in the details with note and link " + JSON.stringify(det.t.slice(0, 120)));
   const t0 = await A.evaluate(() => $("mapWorld").style.transform);
   const c = await A.evaluate(() => { const r = $("mapCanvas").getBoundingClientRect(); return { x: r.x + 20, y: r.y + 20 }; });
