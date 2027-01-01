@@ -23,7 +23,7 @@ const BIP39 = WORDLISTS.en.words;
 
 const BIP39_SET = new Set(BIP39);
 
-const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","deleted","revoked","review","source","link","decision","cal","base","seq","id","rev"];
+const DIM_ORDER = ["journal","facet","date","time","recurring","skip","focus","size","action","type","anchor","color","role","topic","set","done","archive","moved","removed","deleted","revoked","review","source","link","edge","at","decision","cal","base","seq","id","rev"];
 
 const DIM_RANK = Object.fromEntries(DIM_ORDER.map((d, i) => [d, i]));
 
@@ -78,7 +78,12 @@ function parse(raw) {
   }
   return c && { text: c.text, note: c.note, tags: c.tags.map(t => ({ dim: t.dim, val: t.val })), id: c.id, rev: c.rev };
 }
+// The label of a link drawn in a map (architecture 3.6) is quoted and may hold spaces:
+// #edge-label-<id>-"<text>". It is read whole, its letters as written.
+const EDGE_LABEL_RE = /#edge-label-(\d+)-"([^"\n]*)"/gi;
+const LABEL_SPACE = "\u0001";
 function parseUncached(raw) {
+  if (/#edge-label-/i.test(raw)) raw = raw.replace(EDGE_LABEL_RE, (m, id, t) => "#edge-label-" + id + '-"' + normalizeSpace(t).replace(/ /g, LABEL_SPACE) + '"');
   const sp = splitNote(raw);
   let line = normalizeSpace(sp ? sp[0] + " " + sp[2] : raw);
   for (const m of LIST_MARKERS) {
@@ -102,6 +107,8 @@ function parseUncached(raw) {
     // The former forms (journals of version 2) are read as the present ones (retag).
     if (dim === "rank" && /^(high|medium|low)$/i.test(val)) { oldFocus = oldFocus || { dim: "focus", val: val.toLowerCase() }; continue; }
     if (dim === "ref" && /^\d{19}$/.test(val)) { e.tags.push({ dim: "link", val: "refer-" + val.toLowerCase() }); continue; }
+    const lm = dim === "edge" && /^label-(\d+)-(".*")$/is.exec(val);
+    if (lm) { e.tags.push({ dim, val: "label-" + lm[1] + "-" + lm[2].replace(/\u0001/g, " ") }); continue; }
     e.tags.push({ dim, val: val.toLowerCase() });
   }
   if (e.rev && !e.id) e.rev = "";
@@ -235,6 +242,10 @@ function checkTag(dim, v) {
     case "set": return /^\d{19}$/.test(v);
     // On a Set: line: its entries act as properties of the entries they are linked to (map).
     case "role": return v === "property";
+    // How a link is drawn in a map (architecture 3.6): dashed, or with a quoted label.
+    case "edge": return /^dashed-\d{19}$/.test(v) || /^label-\d{19}-"[^"]*"$/.test(v);
+    // Position of a node on the canvas of a map, ",pinned" when placed by hand.
+    case "at": return /^-?\d+(\.\d+)?,-?\d+(\.\d+)?(,pinned)?$/.test(v);
     // "open" marks a proposal of an ally with contribute that awaits its decision.
     case "decision": return ["open", "accepted", "rejected"].includes(v);
     case "cal": return /^[0-9a-f]{10}$/.test(v);
@@ -264,7 +275,7 @@ function checkTag(dim, v) {
 
 // Tags allowed more than once (architecture 3.3): two dates make a span; up to three
 // facets, of which the first owns the entry (journal and colour).
-const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60, link: 500, set: 100 };
+const TAG_MAX = { date: 2, facet: 3, topic: 3, skip: 60, link: 500, set: 100, edge: 1000 };
 // Links (architecture 4.10c): the kind the other entry carries for the same link; refer has none.
 const LINK_COUNTER = { with: "with", to: "from", from: "to", both: "both" };
 const linksOf = e => e.tags.filter(t => t.dim === "link").map(t => { const i = t.val.indexOf("-"); return { kind: t.val.slice(0, i), id: t.val.slice(i + 1) }; });

@@ -164,6 +164,8 @@ Facet and topic values are not configured anywhere. The vocabulary of a dimensio
 
 These tags come from the map (ergonoi Map, and the part Map of Techo, which writes a map as a journal of kind `map`, 8.11f). The agenda keeps them unchanged on lines it reads. It uses `link` (4.10e) and `set` (4.10f); `edge`, `role` and `at` it keeps without acting on them.
 
+A journal of kind `map` is made from the tab *Map* (*+ New map*), without the configuration, as a chat: its identity line carries `#journal-map`, and it holds `Journal facet: none #type-meta` until a facet is chosen. Its nodes get no date (the default date of 4.2 does not apply in a map journal) and stay out of List and Month; the Text view shows and changes them. A reader takes a quoted label whole and keeps its letters as written; a label holds no `"`.
+
 | Dimension | Form | Meaning | Max per line |
 |---|---|---|---|
 | `link` | `#link-with\|to\|from\|both-<id>` | a link to the entry `<id>`, written on both entries (`to` on one, `from` on the other) | any |
