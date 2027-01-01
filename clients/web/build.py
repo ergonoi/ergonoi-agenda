@@ -23,6 +23,7 @@ core = (here.parent / "core" / "agenda-core.js").read_text(encoding="utf-8")
 core = re.sub(r"\nexport \{[^}]*\};\s*$", "\n", core)
 # The text form of a map, shared with ergonoi Map (plan 020), follows the core.
 core += "\n" + (here.parent / "core" / "map-format.js").read_text(encoding="utf-8")
+core += "\n" + (here.parent / "core" / "map-layout.js").read_text(encoding="utf-8")
 src = (here / "index.src.html").read_text(encoding="utf-8")
 marker = re.compile(r"^// @@core@@.*$", re.M)
 if len(marker.findall(src)) != 1:

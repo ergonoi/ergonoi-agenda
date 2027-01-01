@@ -475,6 +475,9 @@
   #viewMap .mname { min-width:0; }
   #viewMap .mname .mnt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #viewMap .cmenu .phone { display:none; }
+  #viewMap .cmenu.marr { left:auto; right:12px; }
+  #viewMap .cmenu .vrow .ml { display:flex; flex-direction:column; gap:2px; padding:8px 0; }
+  #viewMap .cmenu .vrow .md { font-size:14px; color:var(--fg2); font-weight:400; }
   #dlgMapStart .mstart .msec:first-child { margin-top:-8px; min-height:36px; display:flex; align-items:center; padding-right:44px; }
   @media (max-width: 600px) { #viewMap .mhead .quiet { display:none; } #viewMap .cmenu .phone { display:block; } #dlgMapStart { margin:auto 0 0; width:100%; max-width:none; border-radius:8px 8px 0 0; border-width:.5px 0 0; padding-bottom:calc(18px + env(safe-area-inset-bottom)); } #viewMap #mapSearch { margin-left:auto; } }
   #viewMap .mdl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:4px 0 8px; font-size:14px; }
@@ -7379,7 +7382,7 @@ function setView(v) {
   // The text of the chat tab is the text of the open chat, that of the map tab the open map.
   if (v === "text" && lastTab === "chat" && curChat()) textJ = curChat();
   if (v === "text" && lastTab === "map" && curMap()) textJ = curMap();
-  if (view === "map" && v !== "map") { MAP.menu = false; MAP.renaming = false; }
+  if (view === "map" && v !== "map") { MAP.menu = false; MAP.renaming = false; MAP.arrange = false; }
   view = v;
   $("viewAgenda").classList.toggle("hidden", v !== "agenda");
   $("viewChat").classList.toggle("hidden", v !== "chat");
@@ -7821,7 +7824,7 @@ async function createChatV4(name, myName) {
 // stands in "Journal facet:", which new nodes inherit. Stage 1: the nodes as a list and the
 // Text view; the canvas follows.
 // ---------------------------------------------------------------------------
-const MAP = { menu: false, renaming: false };
+const MAP = { menu: false, renaming: false, arrange: false };
 const mapJournals = () => journals().filter(j => journalKind(j) === "map");
 function curMap() {
   const js = mapJournals(), c = withJ("", () => LS.getItem(K("mapcur")) || "");
@@ -8014,18 +8017,22 @@ function renderMap() {
     v.innerHTML = `<div class="mhead"><span class="mname">Map</span></div><div class="mempty"><p class="hint">No map yet.</p>${$("dlgMapStart").open ? "" : mapStartHtml()}</div>`;
     MAPV.sig = "";
   } else {
-    const sig = j + "\n" + withJ(j, () => S.wc) + "\n" + MAP.menu + MAP.renaming;
+    const sig = j + "\n" + withJ(j, () => S.wc) + "\n" + MAP.menu + MAP.renaming + MAP.arrange;
     if (sig !== MAPV.sig || !$("mapCanvas")) {
       let h = `<div class="mhead"><button type="button" class="mname" id="mapName" aria-haspopup="true" aria-expanded="${MAP.menu}"><span class="mnt">${esc(journalName(j))}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>`
         + `<input id="mapSearch" type="search" autocomplete="off" placeholder="Search" aria-label="Search the map" value="${esc(MAPV.q)}">`
-        + `<span class="msp"></span>${readOnly(j) ? "" : `<button type="button" class="quiet" id="mapNodeNew">+ Node</button><button type="button" class="quiet" id="mapSetsOpen">Sets</button>`}<button type="button" class="quiet" id="mapStartOpen">+ New or load</button><button type="button" class="quiet" id="mapJournal">Journal</button>`;
+        + `<span class="msp"></span>${readOnly(j) ? "" : `<button type="button" class="quiet" id="mapNodeNew">+ Node</button><button type="button" class="quiet" id="mapSetsOpen">Sets</button><button type="button" class="quiet" id="mapArrangeOpen" aria-haspopup="true" aria-expanded="${MAP.arrange}">Arrange</button>`}<button type="button" class="quiet" id="mapStartOpen">+ New or load</button><button type="button" class="quiet" id="mapJournal">Journal</button>`;
       if (MAP.menu) {
         h += `<div class="cmenu" id="mapMenu"><div class="vlbl">Maps</div>`
           + js.map(x => `<button type="button" class="vrow${x === j ? " on" : ""}" data-map="${esc(x)}">${esc(journalName(x))}</button>`).join("")
-          + `<div class="phone"><div class="vsep"></div>${readOnly(j) ? "" : `<button type="button" class="vact" id="mapNodeMenu">+ Node</button><button type="button" class="vact" id="mapSetsMenu">Sets</button>`}<button type="button" class="vact" id="mapStartMenu">+ New or load a map</button><button type="button" class="vact" id="mapJournalMenu">Journal</button></div>`
+          + `<div class="phone"><div class="vsep"></div>${readOnly(j) ? "" : `<button type="button" class="vact" id="mapNodeMenu">+ Node</button><button type="button" class="vact" id="mapSetsMenu">Sets</button><button type="button" class="vact" id="mapArrangeMenu">Arrange</button>`}<button type="button" class="vact" id="mapStartMenu">+ New or load a map</button><button type="button" class="vact" id="mapJournalMenu">Journal</button></div>`
           + (mayRenameChat(j) ? `<div class="vsep"></div>` + (MAP.renaming ? `<div class="mline" style="padding:4px 18px 12px"><input id="mapRename" maxlength="40" autocomplete="off" autocapitalize="words" value="${esc(journalName(j))}" aria-label="Name of this map"><button type="button" class="primary" id="mapRenameOk">Rename</button></div>` : `<button type="button" class="vact" id="mapRenameGo">Rename this map</button>`) : "")
           + `</div>`;
       }
+      if (MAP.arrange) h += `<div class="cmenu marr" id="mapArrange"><div class="vlbl">Arrange</div>`
+        + `<button type="button" class="vrow" data-ar="untangle"><span class="ml">Untangle<span class="md">Few crossings, short links. Pinned nodes stay where they are.</span></span></button>`
+        + `<button type="button" class="vrow" data-ar="sets"><span class="ml">By sets<span class="md">Sets as areas, ranked by their arrows.</span></span></button>`
+        + `<div class="vsep"></div><button type="button" class="vact" data-ar="unpin">Unpin all</button></div>`;
       h += `</div><div class="mcanvas" id="mapCanvas"><div class="mworld" id="mapWorld"><svg class="medges" id="mapEdges" aria-hidden="true"><defs><marker id="mapArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="marrow"/></marker></defs></svg></div>`
         + `<button type="button" class="sec small mfit" id="mapFit">Fit</button></div><div class="mdetail hidden" id="mapDetail"></div>`;
       v.innerHTML = h;
@@ -8036,11 +8043,13 @@ function renderMap() {
   for (const [id, val] of keep) if ($(id)) $(id).value = val;
   if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus();
   if (!j) { wireMapStart(); return; }
-  $("mapName").onclick = () => { MAP.menu = !MAP.menu; MAP.renaming = false; renderMap(); };
+  $("mapName").onclick = () => { MAP.menu = !MAP.menu; MAP.renaming = false; MAP.arrange = false; renderMap(); };
   $("mapStartOpen").onclick = () => { MAP.menu = false; renderMap(); openMapStart(); };
   $("mapJournal").onclick = () => openJournal(j);
   if ($("mapNodeNew")) $("mapNodeNew").onclick = () => mapNewNode(j);
   if ($("mapSetsOpen")) $("mapSetsOpen").onclick = () => openMapSets(j);
+  if ($("mapArrangeOpen")) $("mapArrangeOpen").onclick = () => { MAP.arrange = !MAP.arrange; MAP.menu = false; renderMap(); };
+  for (const b of document.querySelectorAll("#mapArrange [data-ar]")) b.onclick = () => { MAP.arrange = false; mapArrange(j, b.dataset.ar); };
   $("mapFit").onclick = () => { mapFit(j); };
   $("mapSearch").oninput = () => { MAPV.q = $("mapSearch").value.trim(); MAPV.hi = 0; mapMarkSearch(j, false); };
   $("mapSearch").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); if (MAPV.hits.length) { MAPV.hi = (MAPV.hi + 1) % MAPV.hits.length; mapMarkSearch(j, true); } } else if (ev.key === "Escape") { $("mapSearch").value = ""; MAPV.q = ""; mapMarkSearch(j, false); } };
@@ -8048,6 +8057,7 @@ function renderMap() {
   if (!menu) return;
   for (const b of menu.querySelectorAll("[data-map]")) b.onclick = () => { setCurMap(b.dataset.map); MAP.menu = false; MAPV.sel = ""; renderMap(); };
   if ($("mapNodeMenu")) $("mapNodeMenu").onclick = () => { MAP.menu = false; renderMap(); mapNewNode(j); };
+  if ($("mapArrangeMenu")) $("mapArrangeMenu").onclick = () => { MAP.menu = false; MAP.arrange = true; renderMap(); };
   if ($("mapSetsMenu")) $("mapSetsMenu").onclick = () => { MAP.menu = false; renderMap(); openMapSets(j); };
   if ($("mapStartMenu")) $("mapStartMenu").onclick = () => { MAP.menu = false; renderMap(); openMapStart(); };
   if ($("mapJournalMenu")) $("mapJournalMenu").onclick = () => { MAP.menu = false; renderMap(); openJournal(j); };
@@ -8320,6 +8330,40 @@ function mapDetail(j) {
   $("mapLinkTo").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); linkTo(); } };
   // Deleting closes the line; a node with links asks what becomes of them (Bridge, Split).
   $("mapNodeDelete").onclick = () => { MAPV.sel = ""; MAPV.edLink = ""; mapChange(j, id, x => { addTag(x, "done", today()); }); };
+}
+// Arrange (plan 020, stage 4): the layouts of ergonoi Map (clients/core/map-layout.js) over
+// the drawn nodes; every node that moves gets its new position as a revision, in one step.
+// Untangle keeps pinned nodes where they are when there are any (as ergonoi Map does).
+function mapArrange(j, how) {
+  const m = MAPV.model; if (!m || readOnly(j)) return;
+  const drawn = [...m.nodes.values()].filter(n => !n.prop);
+  if (how === "unpin") {
+    const changes = drawn.filter(n => n.pinned).map(n => ({ ref: mapRef(j, n.id), fn: x => { const at = get(x, "at"); if (!at) return; x.tags = x.tags.filter(t => t.dim !== "at"); x.tags.push({ dim: "at", val: at.split(",").slice(0, 2).join(",") }); } })).filter(c => c.ref);
+    if (!changes.length) { showToast("No node is pinned."); return; }
+    changeLines("Unpinned all", changes); showToast(changes.length + (changes.length === 1 ? " node unpinned." : " nodes unpinned."));
+    return;
+  }
+  const size = new Map([...document.querySelectorAll("#mapWorld .mnode")].map(el => [el.dataset.nid, { w: el.offsetWidth, h: el.offsetHeight }]));
+  const state = {
+    nodes: drawn.map(n => ({ id: n.id, x: n.x, y: n.y, pinned: n.pinned, color: n.set ? n.set.sid : "" })),
+    edges: m.edges.map(ed => ({ from: ed.from.id, to: ed.to.id, directed: ed.arrow || ed.both, both: ed.both })),
+    stickers: {}, spacing: 1, radialCenter: null,
+  };
+  const L = MapLayout(state, n => size.get(n.id) || { w: 90, h: 40 }, new Set());
+  const keep = state.nodes.some(n => n.pinned);
+  const targets = how === "sets" ? L.layoutByGroups() : L.layoutUntangle(keep);
+  const changes = [];
+  for (const n of drawn) {
+    const t = targets.get(n.id); if (!t) continue;
+    const x = Math.round(t.x), y = Math.round(t.y);
+    if (x === Math.round(n.x) && y === Math.round(n.y)) continue;
+    const ref = mapRef(j, n.id);
+    if (ref) changes.push({ ref, fn: e => { e.tags = e.tags.filter(tg => tg.dim !== "at"); e.tags.push({ dim: "at", val: x + "," + y + (n.pinned ? ",pinned" : "") }); } });
+  }
+  if (!changes.length) { showToast(keep && how !== "sets" ? "Nothing to move: every node is pinned. Unpin all frees them." : "Nothing to move."); return; }
+  MAPV.view.delete(j);
+  changeLines(how === "sets" ? "Arranged by sets" : "Untangled", changes);
+  showToast((how === "sets" ? "Arranged by sets" : "Untangled") + (keep && how !== "sets" ? "; pinned nodes stayed where they are." : "."));
 }
 // The sets of a map: name, colour, shown as properties, delete.
 function openMapSets(j) {
