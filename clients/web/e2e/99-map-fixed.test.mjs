@@ -60,10 +60,10 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => $("mapLayoutGo").click()); await sleep(200); await syncA();
   await syncB();
   await B.evaluate(() => { MAPV.sig = ""; renderMap(); }); await sleep(300);
-  check(/#at-150,250,pinned/.test(await lineB()) && await B.evaluate(() => !!$("mapArrangeOpen") && !$("mapLock")), "the owner's move arrives; the ally has Arrange again");
+  check(/#at-150,250( |$)/.test(await lineB()) && await B.evaluate(() => !!$("mapArrangeOpen") && !$("mapLock")), "the owner's move arrives; the ally has Arrange again");
   p = await at(B, n);
   await B.mouse.move(p.x, p.y); await B.mouse.down(); await B.mouse.move(p.x + 80, p.y + 60, { steps: 6 }); await B.mouse.up(); await sleep(300);
   await syncB(); await syncA();
-  check(await A.evaluate(([j, n]) => get(v4Read.get(j).entries.get(n).entry, "at") !== "150,250,pinned", [j, n]), "with a free layout the ally's move counts");
+  check(await A.evaluate(([j, n]) => get(v4Read.get(j).entries.get(n).entry, "at") !== "150,250", [j, n]), "with a free layout the ally's move counts");
   await A.close(); await B.close();
 }

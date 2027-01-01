@@ -1,4 +1,4 @@
-// Map of Techo, stage 3 (plan 020): nodes made, named, noted, moved (pinned), linked, the link
+// Map of Techo, stage 3 (plan 020): nodes made, named, noted, moved (a pin stays as it was), linked, the link
 // given a direction, a dashed line and a label, sets made and given, a node deleted with Split.
 import { device, newAccount, check, sleep, settled } from "./lib.mjs";
 export default async function ({ svc, b }) {
@@ -39,10 +39,13 @@ export default async function ({ svc, b }) {
   await A.evaluate(tid => { MAPV.sel = tid; mapSelect(MAPV.j); }, tentId); await sleep(200);
   await A.evaluate(() => document.querySelector("[data-set]").click()); await sleep(300);
   check(/#set-\d{19}/.test(await line("^Tent ")), "the node in the set");
-  // Moving by dragging pins the node.
+  // Moving by dragging does not pin; a pinned node stays pinned.
   const nb = await A.evaluate(tid => { const r = document.querySelector(`.mnode[data-nid="${tid}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, tentId);
   await A.mouse.move(nb.x, nb.y); await A.mouse.down(); await A.mouse.move(nb.x + 80, nb.y + 30, { steps: 6 }); await A.mouse.up(); await sleep(300);
-  check(/#at--?\d+,-?\d+,pinned/.test(await line("^Tent ")), "moved and pinned: " + (/#at-\S+/.exec(await line("^Tent ")) || [""])[0]);
+  check(/#at--?\d+,-?\d+( |$)/.test(await line("^Tent ")), "moved, not pinned (as in ergonoi Map): " + (/#at-\S+/.exec(await line("^Tent ")) || [""])[0]);
+  await A.evaluate(tid => { MAPV.sel = tid; mapSelect(MAPV.j); $("mapNodePin").click(); }, tentId); await sleep(300);
+  await A.mouse.move(nb.x + 80, nb.y + 30); await A.mouse.down(); await A.mouse.move(nb.x + 20, nb.y + 60, { steps: 6 }); await A.mouse.up(); await sleep(300);
+  check(/#at--?\d+,-?\d+,pinned/.test(await line("^Tent ")), "a pinned node moved stays pinned: " + (/#at-\S+/.exec(await line("^Tent ")) || [""])[0]);
   // Deleting a node with a link asks; Split ends the link on both sides.
   await A.evaluate(tid => { MAPV.sel = tid; mapSelect(MAPV.j); }, tentId); await sleep(200);
   await A.evaluate(() => $("mapNodeDelete").click()); await sleep(300);

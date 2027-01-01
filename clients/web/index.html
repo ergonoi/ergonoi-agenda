@@ -1415,7 +1415,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.148</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.149</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1451,7 +1451,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.148</span>
+    <span class="ver">v0.9.149</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10978,8 +10978,8 @@ function mapNewLinkedNode(j, from, x, y) {
 }
 function mapMoveNode(j, id, x, y) {
   if (mapLayoutLocked(j)) return;
-  // A node placed by hand is pinned (ergonoi Map): Arrange leaves it where it is.
-  mapChange(j, id, e => { e.tags = e.tags.filter(t => t.dim !== "at"); e.tags.push({ dim: "at", val: x + "," + y + ",pinned" }); });
+  // Moving does not pin (ergonoi Map, docs/manual.md): a pin stays as it was.
+  mapChange(j, id, e => { const pinned = /,pinned$/.test(get(e, "at") || ""); e.tags = e.tags.filter(t => t.dim !== "at"); e.tags.push({ dim: "at", val: x + "," + y + (pinned ? ",pinned" : "") }); });
 }
 const edgeTagOf = (e, what, id) => e.tags.find(t => t.dim === "edge" && t.val.startsWith(what + "-" + id));
 // Label and dashed line of the link between a and b stand on a's line; b's are taken away.
@@ -12154,7 +12154,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.148, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.149, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -12715,7 +12715,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.148";
+const APP_VERSION = "0.9.149";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)

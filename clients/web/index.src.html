@@ -8369,8 +8369,8 @@ function mapNewLinkedNode(j, from, x, y) {
 }
 function mapMoveNode(j, id, x, y) {
   if (mapLayoutLocked(j)) return;
-  // A node placed by hand is pinned (ergonoi Map): Arrange leaves it where it is.
-  mapChange(j, id, e => { e.tags = e.tags.filter(t => t.dim !== "at"); e.tags.push({ dim: "at", val: x + "," + y + ",pinned" }); });
+  // Moving does not pin (ergonoi Map, docs/manual.md): a pin stays as it was.
+  mapChange(j, id, e => { const pinned = /,pinned$/.test(get(e, "at") || ""); e.tags = e.tags.filter(t => t.dim !== "at"); e.tags.push({ dim: "at", val: x + "," + y + (pinned ? ",pinned" : "") }); });
 }
 const edgeTagOf = (e, what, id) => e.tags.find(t => t.dim === "edge" && t.val.startsWith(what + "-" + id));
 // Label and dashed line of the link between a and b stand on a's line; b's are taken away.
