@@ -401,7 +401,7 @@
   #viewMap .cnew input { font:inherit; font-size:16px; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
   #viewMap .cnew input:focus { border-bottom-color:var(--fg); }
   #viewMap .cnew .cbtns { display:flex; justify-content:flex-end; margin-top:16px; }
-  #viewMap .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.18); padding:6px 0; }
+  #viewMap .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:6px; padding:6px 0; }
   #viewMap .cmenu .vrow { display:flex; align-items:center; gap:12px; width:100%; min-height:var(--tap); padding:0 18px; border:0; border-radius:0; background:transparent; font-size:16px; color:var(--fg); text-align:left; cursor:pointer; }
   #viewMap .cmenu .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
   #viewMap .cmenu .vsep { border-top:.5px solid var(--line); margin:6px 0; }
@@ -424,9 +424,16 @@
   #viewMap .msp { flex:1; }
   #viewMap #mapSearch { font:inherit; font-size:16px; width:min(220px, 30vw); min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); margin-left:12px; }
   #viewMap #mapSearch:focus { outline:none; border-bottom-color:var(--fg); }
-  #viewMap .mhead button.small { min-height:var(--bs); padding:0 12px; font-size:15px; }
-  #viewMap .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.12); padding:6px 0; }
-  #viewMap .cmenu.mstartbox { left:auto; right:12px; width:min(440px, calc(100vw - 24px)); padding:8px 18px 14px; }
+  /* Quiet (ergonoi-design 8): no ground, no frame, Ink; for header actions. */
+  button.quiet { border:0; background:transparent; color:var(--fg); min-height:var(--bm); padding:0 10px; font-size:15px; font-weight:400; }
+  button.quiet:hover { background:var(--mist); }
+  .msec { font:600 17px "Inter", var(--font, sans-serif); color:var(--fg); margin:28px 0 8px; }
+  .mstart .msec:first-child { margin-top:12px; }
+  .mstart .mline { display:flex; align-items:center; gap:8px; margin:6px 0; }
+  .mstart .mline input { flex:1; min-width:0; width:auto; font:inherit; font-size:16px; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); }
+  .mstart .mline input:focus { outline:none; border-bottom-color:var(--fg); }
+  .mstart .mline button { min-height:var(--bm); flex:none; }
+  #viewMap .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:6px; padding:6px 0; }
   #viewMap .cmenu .vrow { display:flex; align-items:center; gap:12px; width:100%; min-height:var(--tap); padding:0 18px; border:0; border-radius:0; background:transparent; font-size:16px; color:var(--fg); text-align:left; cursor:pointer; }
   #viewMap .cmenu .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
   #viewMap .cmenu .vsep { border-top:.5px solid var(--line); margin:6px 0; }
@@ -455,9 +462,9 @@
   #viewMap .mworld.searching .medges { opacity:.3; }
   #viewMap .mnode.hit { box-shadow:0 0 0 3px rgba(255,180,0,.55); }
   #viewMap .mnode.hit.cur { box-shadow:0 0 0 4px var(--amber, #ffb400); }
-  #viewMap .mfit { position:absolute; right:16px; bottom:16px; min-height:var(--bs); padding:0 12px; font-size:15px; background:var(--bg); }
+  #viewMap .mfit { position:absolute; right:16px; bottom:16px; min-height:var(--bs); padding:0 12px; font-size:15px; }
   #viewMap .mdetail { position:absolute; z-index:6; right:0; top:52px; bottom:0; width:min(360px, 100%); overflow:auto; background:var(--side, var(--bg)); border-left:.5px solid var(--line); padding:0 20px 20px; box-sizing:border-box; }
-  @media (max-width: 600px) { #viewMap .mdetail { top:auto; left:0; width:auto; max-height:55%; border-left:0; border-top:.5px solid var(--line); border-radius:8px 8px 0 0; box-shadow:0 -6px 20px rgba(0,0,0,.1); } #viewMap #mapSearch { width:28vw; } }
+  @media (max-width: 600px) { #viewMap .mdetail { top:auto; left:0; width:auto; max-height:55%; border-left:0; border-top:.5px solid var(--line); border-radius:8px 8px 0 0; } #viewMap #mapSearch { width:28vw; } }
   #viewMap .mdh { display:flex; align-items:flex-start; gap:12px; padding:14px 0 8px; }
   #viewMap .mdh .bar, #viewMap .mdlink .bar { width:6px; align-self:stretch; flex:none; }
   #viewMap .mdt { flex:1; font:500 17px "Inter", var(--font, sans-serif); color:var(--fg); overflow-wrap:anywhere; padding-top:6px; }
@@ -465,8 +472,9 @@
   #viewMap .marrow { fill:var(--muted); }
   #viewMap .mname { min-width:0; }
   #viewMap .mname .mnt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #viewMap .cmenu .vact.phone { display:none; }
-  @media (max-width: 600px) { #viewMap .mhead .small { display:none; } #viewMap .cmenu .vact.phone { display:block; } #viewMap #mapSearch { margin-left:auto; } }
+  #viewMap .cmenu .phone { display:none; }
+  #dlgMapStart .mstart .msec:first-child { margin-top:-8px; min-height:36px; display:flex; align-items:center; padding-right:44px; }
+  @media (max-width: 600px) { #viewMap .mhead .quiet { display:none; } #viewMap .cmenu .phone { display:block; } #dlgMapStart { margin:auto 0 0; width:100%; max-width:none; border-radius:8px 8px 0 0; border-width:.5px 0 0; padding-bottom:calc(18px + env(safe-area-inset-bottom)); } #viewMap #mapSearch { margin-left:auto; } }
   #viewMap .mdl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:4px 0 8px; font-size:14px; }
   #viewMap .mdl dt { color:var(--muted); }
   #viewMap .mdl dd { margin:0; color:var(--fg); }
@@ -507,7 +515,7 @@
   #viewChat .cnew input { font:inherit; font-size:16px; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); outline:none; }
   #viewChat .cnew input:focus { border-bottom-color:var(--fg); }
   #viewChat .cnew .cbtns { display:flex; justify-content:flex-end; margin-top:16px; }
-  #viewChat .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.18); padding:6px 0; }
+  #viewChat .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:6px; padding:6px 0; }
   #viewChat .cmenu .vrow { display:flex; align-items:center; gap:12px; width:100%; min-height:var(--tap); padding:0 18px; border:0; border-radius:0; background:transparent; font-size:16px; color:var(--fg); text-align:left; cursor:pointer; }
   #viewChat .cmenu .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
   #viewChat .cmenu .vsep { border-top:.5px solid var(--line); margin:6px 0; }
@@ -1654,6 +1662,12 @@
       <button type="button" class="sec" id="ouNo">No, restore</button>
       <button type="button" class="primary" id="ouYes">Yes, as owner</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="dlgMapStart">
+  <form method="dialog">
+    <div id="mapStartBody"></div>
   </form>
 </dialog>
 
@@ -7329,7 +7343,7 @@ function setView(v) {
   // The text of the chat tab is the text of the open chat, that of the map tab the open map.
   if (v === "text" && lastTab === "chat" && curChat()) textJ = curChat();
   if (v === "text" && lastTab === "map" && curMap()) textJ = curMap();
-  if (view === "map" && v !== "map") { MAP.menu = false; MAP.start = false; MAP.renaming = false; }
+  if (view === "map" && v !== "map") { MAP.menu = false; MAP.renaming = false; }
   view = v;
   $("viewAgenda").classList.toggle("hidden", v !== "agenda");
   $("viewChat").classList.toggle("hidden", v !== "chat");
@@ -7472,7 +7486,7 @@ function mayRenameChat(j) { const k = withJ(j, () => S.keys); return !readOnly(j
 function renderChatInner(v) {
   const js = chatJournals(), j = curChat();
   const invs = chatInvitations();
-  const invHtml = invs.map(x => `<div class="creq"><div><b>${esc(x.from)}</b> invites you to the chat <b>${esc(x.name)}</b> · ${esc((INVITE_ROLES.find(r => r[0] === x.role) || [, x.role])[1])}</div><div class="cbtns"><button type="button" class="sec" data-iacc="${x.token}">Accept</button><button type="button" class="ghost" data-idec="${x.token}">Decline</button></div></div>`).join("");
+  const invHtml = invs.map(x => `<div class="creq"><div><b>${esc(x.from)}</b> invites you to the chat <b>${esc(x.name)}</b> · ${esc((INVITE_ROLES.find(r => r[0] === x.role) || [, x.role])[1])}</div><div class="cbtns"><button type="button" class="sec" data-iacc="${x.token}">Accept</button><button type="button" class="sec" data-idec="${x.token}">Decline</button></div></div>`).join("");
   const wireInv = () => {
     for (const b of v.querySelectorAll("[data-iacc]")) b.onclick = async () => { b.disabled = true; const x = invs.find(i => i.token === b.dataset.iacc); if (x) await acceptInvitation(x); renderChat(); };
     for (const b of v.querySelectorAll("[data-idec]")) b.onclick = () => { const x = invs.find(i => i.token === b.dataset.idec); if (x) declineInvitation(x); renderChat(); };
@@ -7483,7 +7497,7 @@ function renderChatInner(v) {
   }
   const r = v4Read.get(j), me = chatMe(j), mark = CHAT.mark.has(j) ? CHAT.mark.get(j) : chatShown(j), ro = readOnly(j);
   const owner = r && r.owner && r.owner.id === me;
-  let h = `<div class="chead"><button type="button" class="cname" id="chatName" aria-haspopup="true" aria-expanded="${CHAT.menu}">${esc(journalName(j))}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button type="button" class="cmem" id="chatMembers">${chatMembers(j)} member${chatMembers(j) === 1 ? "" : "s"}</button>${owner ? `<button type="button" class="ghost cinv" id="chatInvite">Invite</button>` : ""}`;
+  let h = `<div class="chead"><button type="button" class="cname" id="chatName" aria-haspopup="true" aria-expanded="${CHAT.menu}">${esc(journalName(j))}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button type="button" class="cmem" id="chatMembers">${chatMembers(j)} member${chatMembers(j) === 1 ? "" : "s"}</button>${owner ? `<button type="button" class="quiet cinv" id="chatInvite">Invite</button>` : ""}`;
   if (CHAT.menu) {
     h += `<div class="cmenu" id="chatMenu"><div class="vlbl">Chats</div>`
       + js.map(x => { const n = x === j ? 0 : chatNew(x); return `<button type="button" class="vrow${x === j ? " on" : ""}" data-chat="${esc(x)}">${esc(journalName(x))}<span class="cn">${n ? n + " new" : ""}</span></button>`; }).join("")
@@ -7498,7 +7512,7 @@ function renderChatInner(v) {
   if (owner && r) {
     const refused = refusedJoins(j), label = { "ally-edit": "Can write, invite and remove people", "ally-contribute": "Can write", guest: "Can only read" };
     for (const x of r.joins.filter(x => !r.members.has(x.id) && !refused.has(x.id) && x.id !== me))
-      h += `<div class="creq"><div><b>${esc(x.name)}</b> asks to join · ${label[x.role] || x.role}<div class="mk">Key ${esc(CHAT.prints.get(x.sign) || "…")}: compare it with the person before you admit.</div></div><div class="cbtns"><button type="button" class="sec" data-cadmit="${x.id}">Admit</button><button type="button" class="ghost" data-crefuse="${x.id}">Refuse</button></div></div>`;
+      h += `<div class="creq"><div><b>${esc(x.name)}</b> asks to join · ${label[x.role] || x.role}<div class="mk">Key ${esc(CHAT.prints.get(x.sign) || "…")}: compare it with the person before you admit.</div></div><div class="cbtns"><button type="button" class="sec" data-cadmit="${x.id}">Admit</button><button type="button" class="sec" data-crefuse="${x.id}">Refuse</button></div></div>`;
   }
   if (!msgs.length) h += `<p class="hint cempty">No messages yet.</p>`;
   // The group New stands before the newest messages not shown here before; one not shown that
@@ -7771,7 +7785,7 @@ async function createChatV4(name, myName) {
 // stands in "Journal facet:", which new nodes inherit. Stage 1: the nodes as a list and the
 // Text view; the canvas follows.
 // ---------------------------------------------------------------------------
-const MAP = { menu: false, start: false, renaming: false };
+const MAP = { menu: false, renaming: false };
 const mapJournals = () => journals().filter(j => journalKind(j) === "map");
 function curMap() {
   const js = mapJournals(), c = withJ("", () => LS.getItem(K("mapcur")) || "");
@@ -7916,15 +7930,20 @@ function mapModel(j) {
   for (const ed of edges) for (const [p, o] of [[ed.from, ed.to], [ed.to, ed.from]]) if (p.prop && !o.prop) { if (!props.has(o.id)) props.set(o.id, []); props.get(o.id).push(p); }
   return { nodes, edges: edges.filter(ed => !ed.from.prop && !ed.to.prop), props, sets };
 }
-function mapStartHtml(first) {
+function mapStartHtml() {
   const known = myV4Name();
   return `<div class="mstart">`
-    + `<div class="mlbl">New map</div><div class="mline"><input id="mapNewName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Name of the map" aria-label="Name of the map"><button type="button" class="primary" id="mapCreate">Create</button></div>`
+    + `<div class="msec">New map</div><div class="mline"><input id="mapNewName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Name of the map" aria-label="Name of the map"><button type="button" class="primary" id="mapCreate">Create</button></div>`
     + (known ? "" : `<div class="mline"><input id="mapMyName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Your name" aria-label="Your name"></div>`)
-    + `<div class="mlbl">Load a map</div><div class="mline"><button type="button" class="sec" id="mapLoadFile">From a file</button><input type="file" id="mapLoadInput" accept=".txt,text/plain" class="hidden"></div>`
+    + `<div class="msec">Load a map</div><div class="mline"><button type="button" class="sec" id="mapLoadFile">From a file</button><input type="file" id="mapLoadInput" accept=".txt,text/plain" class="hidden"></div>`
     + `<div class="mline"><input id="mapLoadUrl" type="url" inputmode="url" autocomplete="off" placeholder="From an address: https://…/map.txt" aria-label="Address of a map"><button type="button" class="sec" id="mapLoadGo">Load</button></div>`
-    + (first ? "" : `<div class="mline end"><button type="button" class="ghost" id="mapStartClose">Close</button></div>`)
     + `</div>`;
+}
+function closeMapStart() { if ($("dlgMapStart").open) $("dlgMapStart").close(); }
+function openMapStart() {
+  $("mapStartBody").innerHTML = mapStartHtml();
+  wireMapStart();
+  $("dlgMapStart").showModal();
 }
 function wireMapStart() {
   const create = $("mapCreate");
@@ -7934,12 +7953,12 @@ function wireMapStart() {
     if (!name) { $("mapNewName").focus(); return; }
     if (!mine) { $("mapMyName").focus(); return; }
     create.disabled = true;
-    try { const id = await createMapV4(name, mine); setCurMap(id); MAP.start = false; MAP.menu = false; MAPV.sig = ""; renderMap(); }
+    try { const id = await createMapV4(name, mine); setCurMap(id); closeMapStart(); MAP.menu = false; MAPV.sig = ""; renderMap(); }
     catch (err) { create.disabled = false; showInfo("The map could not be created: " + err.message); }
   };
   create.onclick = go;
   $("mapNewName").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } };
-  const done = r => { MAP.start = false; MAP.menu = false; MAPV.sig = ""; showInfo("Map loaded: " + r.name + " · " + r.n + " lines."); renderMap(); };
+  const done = r => { closeMapStart(); MAP.menu = false; MAPV.sig = ""; showInfo("Map loaded: " + r.name + " · " + r.n + " lines."); renderMap(); };
   const fail = err => showInfo("The map could not be loaded: " + err.message);
   $("mapLoadFile").onclick = () => $("mapLoadInput").click();
   $("mapLoadInput").onchange = async () => { const f = $("mapLoadInput").files[0]; if (!f) return; try { done(await loadMap(await f.text(), f.name)); } catch (err) { fail(err); } };
@@ -7950,29 +7969,27 @@ function wireMapStart() {
   };
   $("mapLoadGo").onclick = load;
   $("mapLoadUrl").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); load(); } };
-  if ($("mapStartClose")) $("mapStartClose").onclick = () => { MAP.start = false; renderMap(); };
 }
 function renderMap() {
   const v = $("viewMap"), js = mapJournals(), j = curMap();
   const keep = ["mapNewName", "mapMyName", "mapRename", "mapLoadUrl", "mapSearch"].map(id => [id, $(id) && $(id).value]).filter(x => x[1] != null);
   const focus = document.activeElement && document.activeElement.id;
   if (!j) {
-    v.innerHTML = `<div class="mhead"><span class="mname">Map</span></div><div class="mempty"><p class="hint">No map yet.</p>${mapStartHtml(true)}</div>`;
+    v.innerHTML = `<div class="mhead"><span class="mname">Map</span></div><div class="mempty"><p class="hint">No map yet.</p>${$("dlgMapStart").open ? "" : mapStartHtml()}</div>`;
     MAPV.sig = "";
   } else {
-    const sig = j + "\n" + withJ(j, () => S.wc) + "\n" + MAP.menu + MAP.start + MAP.renaming;
+    const sig = j + "\n" + withJ(j, () => S.wc) + "\n" + MAP.menu + MAP.renaming;
     if (sig !== MAPV.sig || !$("mapCanvas")) {
       let h = `<div class="mhead"><button type="button" class="mname" id="mapName" aria-haspopup="true" aria-expanded="${MAP.menu}"><span class="mnt">${esc(journalName(j))}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>`
         + `<input id="mapSearch" type="search" autocomplete="off" placeholder="Search" aria-label="Search the map" value="${esc(MAPV.q)}">`
-        + `<span class="msp"></span><button type="button" class="sec small" id="mapStartOpen">+ New or load</button><button type="button" class="ghost small" id="mapJournal">Journal</button>`;
+        + `<span class="msp"></span><button type="button" class="quiet" id="mapStartOpen">+ New or load</button><button type="button" class="quiet" id="mapJournal">Journal</button>`;
       if (MAP.menu) {
         h += `<div class="cmenu" id="mapMenu"><div class="vlbl">Maps</div>`
           + js.map(x => `<button type="button" class="vrow${x === j ? " on" : ""}" data-map="${esc(x)}">${esc(journalName(x))}</button>`).join("")
-          + `<div class="vsep"></div><button type="button" class="vact phone" id="mapStartMenu">+ New or load a map</button><button type="button" class="vact phone" id="mapJournalMenu">Journal</button>`
+          + `<div class="phone"><div class="vsep"></div><button type="button" class="vact" id="mapStartMenu">+ New or load a map</button><button type="button" class="vact" id="mapJournalMenu">Journal</button></div>`
           + (mayRenameChat(j) ? `<div class="vsep"></div>` + (MAP.renaming ? `<div class="mline" style="padding:4px 18px 12px"><input id="mapRename" maxlength="40" autocomplete="off" autocapitalize="words" value="${esc(journalName(j))}" aria-label="Name of this map"><button type="button" class="primary" id="mapRenameOk">Rename</button></div>` : `<button type="button" class="vact" id="mapRenameGo">Rename this map</button>`) : "")
           + `</div>`;
       }
-      if (MAP.start) h += `<div class="cmenu mstartbox">${mapStartHtml(false)}</div>`;
       h += `</div><div class="mcanvas" id="mapCanvas"><div class="mworld" id="mapWorld"><svg class="medges" id="mapEdges" aria-hidden="true"><defs><marker id="mapArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="marrow"/></marker></defs></svg></div>`
         + `<button type="button" class="sec small mfit" id="mapFit">Fit</button></div><div class="mdetail hidden" id="mapDetail"></div>`;
       v.innerHTML = h;
@@ -7982,10 +7999,9 @@ function renderMap() {
   }
   for (const [id, val] of keep) if ($(id)) $(id).value = val;
   if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus();
-  wireMapStart();
-  if (!j) return;
-  $("mapName").onclick = () => { MAP.menu = !MAP.menu; MAP.renaming = false; MAP.start = false; renderMap(); };
-  $("mapStartOpen").onclick = () => { MAP.start = !MAP.start; MAP.menu = false; renderMap(); if (MAP.start && $("mapNewName")) $("mapNewName").focus(); };
+  if (!j) { wireMapStart(); return; }
+  $("mapName").onclick = () => { MAP.menu = !MAP.menu; MAP.renaming = false; renderMap(); };
+  $("mapStartOpen").onclick = () => { MAP.menu = false; renderMap(); openMapStart(); };
   $("mapJournal").onclick = () => openJournal(j);
   $("mapFit").onclick = () => { mapFit(j); };
   $("mapSearch").oninput = () => { MAPV.q = $("mapSearch").value.trim(); MAPV.hi = 0; mapMarkSearch(j, false); };
@@ -7993,7 +8009,7 @@ function renderMap() {
   const menu = $("mapMenu");
   if (!menu) return;
   for (const b of menu.querySelectorAll("[data-map]")) b.onclick = () => { setCurMap(b.dataset.map); MAP.menu = false; MAPV.sel = ""; renderMap(); };
-  if ($("mapStartMenu")) $("mapStartMenu").onclick = () => { MAP.menu = false; MAP.start = true; renderMap(); };
+  if ($("mapStartMenu")) $("mapStartMenu").onclick = () => { MAP.menu = false; renderMap(); openMapStart(); };
   if ($("mapJournalMenu")) $("mapJournalMenu").onclick = () => { MAP.menu = false; renderMap(); openJournal(j); };
   if ($("mapRenameGo")) $("mapRenameGo").onclick = () => { MAP.renaming = true; renderMap(); const f = $("mapRename"); f.focus(); f.select(); };
   const rn = () => { const name = cleanJournalName($("mapRename").value); if (name && name !== journalOwnName(j)) setJournalName(j, name); MAP.renaming = false; MAP.menu = false; renderMap(); };
@@ -8069,7 +8085,7 @@ function mapFit(j) {
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   for (const el of els) { const n = m.nodes.get(el.dataset.nid); x1 = Math.min(x1, n.x - el.offsetWidth / 2); x2 = Math.max(x2, n.x + el.offsetWidth / 2); y1 = Math.min(y1, n.y - el.offsetHeight / 2); y2 = Math.max(y2, n.y + el.offsetHeight / 2); }
   const pad = 32, W = c.clientWidth, H = c.clientHeight;
-  const k = Math.max(0.1, Math.min(1.5, (W - 2 * pad) / Math.max(1, x2 - x1), (H - 2 * pad) / Math.max(1, y2 - y1)));
+  const k = Math.max(0.1, Math.min(1, (W - 2 * pad) / Math.max(1, x2 - x1), (H - 2 * pad) / Math.max(1, y2 - y1)));
   const vw = { k, x: W / 2 - k * (x1 + x2) / 2, y: H / 2 - k * (y1 + y2) / 2 };
   MAPV.view.set(j, vw); mapApply(vw);
 }
