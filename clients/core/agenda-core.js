@@ -1271,7 +1271,7 @@ const JOIN_LINE_RE = /^Join:\s+(ally-edit|ally-contribute|guest)\s+"([^"]*)"\s+e
 // name there, and its code.
 const INVITATION_RE = /^Invitation:\s+([0-9a-f]{32})\s+"([^"]*)"\s+"([^"]*)"\s+(\S.*)$/;
 // Meta lines only the owner writes, and those an ally with edit may write too.
-const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state|Sealed):/;
+const OWNER_META_RE = /^(Journal id|Journal version|Owner|Member|Member removed|Deputy|Location|Place|Retention|Server|Journal upgraded|Journal upgraded for allies|Journal handed over|Files journal|Journal facet|Projection|Message lifetime|Journal state|Sealed|Map layout):/;
 const EDIT_META_RE = /^(Tag|Facet|Facet colour|Set|Set order|Seq floor|Epoch stock|Revoked):/;
 // The stock of an earlier epoch line by line: the fingerprints of the stored lines a stock
 // hash covers, in parts of at most STOCK_PART, so that one line too many costs only itself.
@@ -1645,6 +1645,14 @@ async function readV4(stored, ctx) {
   const isProposal = revs => revs.some(L => get(L.entry, "decision")) && revs.some(L => /^refer-/.test(get(L.entry, "link") || ""));
   // The kind of the journal, from its identity line (only the owner's counts, OWNER_META_RE).
   const chat = out.lines.some(L => L.valid && L.entry && /^Journal id:/.test(L.entry.text) && get(L.entry, "journal") === "chat");
+  // A fixed layout of a map journal (plan 020, stage 5): while the owner's line
+  // Map layout: fixed counts, a #at- written by anybody but the owner is not taken, except as
+  // the first position of a node that has none. Which line counts at a revision: of the owner's
+  // revisions of Map layout: the newest not later than it.
+  const map = out.lines.some(L => L.valid && L.entry && /^Journal id:/.test(L.entry.text) && get(L.entry, "journal") === "map");
+  const layouts = map ? journal.filter(L => L.valid && L.entry && L.entry.rev && /^Map layout:/.test(L.entry.text) && isOwnerAt(L.signer, L.entry.rev))
+    .map(L => ({ rev: L.entry.rev, fixed: /^Map layout:\s*fixed\b/.test(L.entry.text) })).sort((a, b) => a.rev < b.rev ? -1 : 1) : [];
+  const fixedAt = rev => { let f = false; for (const x of layouts) if (x.rev <= rev) f = x.fixed; return f; };
   for (const [id, revs] of byId) {
     const byRev = new Map(revs.map(L => [L.entry.rev, L]));
     const first = firstOf(revs);
@@ -1729,7 +1737,27 @@ async function readV4(stored, ctx) {
     const content = e => e.text + "\u0000" + e.tags.filter(t => !SYS.includes(t.dim)).map(t => t.dim + "-" + t.val).sort().join(" ");
     const sameContent = (a, b) => content(a) === content(b);
     const removedAt = has(win.entry, "removed") ? get(win.entry, "removed") : "";
-    out.entries.set(id, { entry: win.entry, line: win.line, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).filter((L, i, a) => L.entry.rev !== win.entry.rev && a.findIndex(M => M.entry.rev === L.entry.rev) === i && sameContent(L.entry, win.entry) === false).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
+    // The position of a node under a fixed layout: along the chain of revisions up to the one
+    // that counts, a #at- is taken from the owner, from anybody while the layout is free, and
+    // as the first position of a node; otherwise the one before stays.
+    let entry = win.entry, line = win.line, atFrom = "";
+    if (layouts.length && !proposal && !isMeta(win.entry)) {
+      const chain = [];
+      for (let L = win, n = 0; L && n < 10000; n++) { chain.unshift(L); const b = get(L.entry, "base"); L = b ? ok.find(M => M.entry.rev === b) : null; }
+      if (get(chain[0].entry, "base")) { const f = firstOf(ok); if (f && !chain.includes(f)) chain.unshift(f); }
+      let at = "", src = null;
+      for (const L of chain) {
+        const a = get(L.entry, "at");
+        if (a && (!at || isOwnerAt(L.signer, L.entry.rev) || !fixedAt(L.entry.rev))) { at = a; src = L; }
+      }
+      if (src) atFrom = src.entry.rev;
+      if (at && at !== get(win.entry, "at")) {
+        entry = { ...win.entry, tags: win.entry.tags.filter(t => t.dim !== "at").concat([{ dim: "at", val: at }]) };
+        line = /(^| )#at-\S+/.test(win.line) ? win.line.replace(/(^| )#at-\S+/, "$1#at-" + at) : win.line.replace(/ #id-/, " #at-" + at + " #id-");
+        out.layoutKept = (out.layoutKept || 0) + 1;
+      }
+    }
+    out.entries.set(id, { entry, line, atFrom, signer: win.signer, author, validRev: validRev(win).toString(), alternatives: removedAt ? [] : heads.slice(1).filter((L, i, a) => L.entry.rev !== win.entry.rev && a.findIndex(M => M.entry.rev === L.entry.rev) === i && sameContent(L.entry, win.entry) === false).map(L => L.entry), removed: removedAt, changedBy: win.signer !== author ? win.signer : "" });
   }
   // 8. Sequence numbers per stream (member and device) and their floors.
   const floors = new Map(), streams = new Map();
@@ -1856,6 +1884,8 @@ async function compactV4(r, opt) {
     // revision, the first included, goes at once (014, 10 and 13).
     const gone = has(x.entry, "removed") || has(x.entry, "deleted");
     const stay = new Set(gone ? [winner] : [winner, firstOf(revs)]);
+    // Under a fixed layout the revision whose position counts stays too (plan 020, stage 5).
+    if (!gone && x.atFrom) for (const L of revs) if (L.entry.rev === x.atFrom) stay.add(L);
     // Concurrent heads stay until somebody resolves them.
     for (const alt of x.alternatives || []) for (const L of revs) if (L.entry.rev === alt.rev) stay.add(L);
     // A revision held after a removal stays until it is decided.
