@@ -88,7 +88,7 @@
   header h1.hasview .vwrap { display:flex; flex-direction:column; }
   #viewName.changed::after { content:" •"; }
   header .row { position:relative; }
-  #viewMenu { position:absolute; top:100%; left:12px; z-index:30; min-width:260px; max-width:min(340px, calc(100vw - 24px)); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.18); padding:6px 0; }
+  #viewMenu { position:absolute; top:100%; left:12px; z-index:30; min-width:260px; max-width:min(340px, calc(100vw - 24px)); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:6px; padding:6px 0; }
   #viewMenu.hidden { display:none; }
   #viewMenu .vrow, #fpanel .vrow { display:flex; align-items:center; gap:12px; width:100%; min-height:var(--tap); padding:0 18px; border:0; border-radius:0; background:transparent; font-size:16px; color:var(--fg); text-align:left; cursor:pointer; }
   #viewMenu .vrow.on, #fpanel .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
@@ -429,6 +429,8 @@
   button.quiet:hover { background:var(--mist); }
   .msec { font:600 17px "Inter", var(--font, sans-serif); color:var(--fg); margin:28px 0 8px; }
   .mstart .msec:first-child { margin-top:12px; }
+  .msec.mhas { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .msec.mhas .quiet { margin-right:-10px; }
   .mstart .mline { display:flex; align-items:center; gap:8px; margin:6px 0; }
   .mstart .mline input { flex:1; min-width:0; width:auto; font:inherit; font-size:16px; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); }
   .mstart .mline input:focus { outline:none; border-bottom-color:var(--fg); }
@@ -842,7 +844,7 @@
   dialog input, #viewSettings input { width:100%; font:inherit; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); background:transparent; color:var(--fg); outline:none; }
   dialog .primary, #viewSettings .primary, #facetSheet .primary { background:var(--amethyst); border-color:var(--amethyst); color:#fff; }
   /* Button roles: primary (Dark Amethyst), secondary (Wisteria), ghost (text only), danger (Scarlet outline). */
-  button.sec { background:var(--wisteria); border-color:var(--wisteria); color:#1A1A1A; }
+  button.sec, dialog button.ghost { background:var(--wisteria); border-color:var(--wisteria); color:#1A1A1A; }
   button.ghost { border-color:var(--line); background:transparent; color:var(--fg2); }
   button.warn { background:var(--amber); border-color:var(--amber); color:#1A1A1A; }
   .exrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:12px 0 0; padding:8px 0 8px 12px; border-left:3px solid var(--amber); font-size:15px; }
@@ -856,7 +858,7 @@
   button.danger { background:transparent; border:1px solid var(--danger); color:var(--danger); border-radius:6px; }
   input.typedname { flex-basis:100%; margin-top:8px; }
   button.danger[data-armed]:not(:disabled) { background:var(--danger); color:#fff; }
-  @media (prefers-color-scheme: dark) { button.sec { background:transparent; border:1px solid var(--wisteria); color:var(--wisteria); } }
+  @media (prefers-color-scheme: dark) { button.sec, dialog button.ghost { background:transparent; border:1px solid var(--wisteria); color:var(--wisteria); } }
   .jr { display:flex; align-items:center; gap:12px; min-height:52px; padding:14px 0; border-bottom:.5px solid var(--line); }
   .jr:last-child { border-bottom:0; }
   .jr .nm { font-size:16px; font-weight:500; margin-bottom:6px; }
@@ -917,7 +919,8 @@
   details.more summary { cursor:pointer; color:var(--muted); font-size:14px; }
   /* Dialogs: one scale for text, captions, hints and buttons. */
   dialog { padding:20px 22px 18px; font-size:15px; line-height:1.45; }
-  dialog form > strong:first-child, dialog form > .dhead strong { display:block; font-size:17px; font-weight:600; margin:0 32px 4px 0; }
+  dialog form > strong:first-child, dialog form > .dhead strong { display:block; font-size:22px; font-weight:600; line-height:1.3; margin:0 40px 8px 0; }
+  /* ergonoi-design 8: Cancel is a Default button, not a framed white one; no framed white variant exists. */
   dialog label { margin:16px 0 6px; line-height:1.35; }
   dialog .hint { font-size:14px; line-height:1.45; margin:6px 0 0; }
   dialog p { margin:10px 0 0; }
@@ -994,8 +997,8 @@
   label.check input { width:20px; height:20px; min-height:0; flex:none; margin:1px 0 0; }
   #scanVideo { display:block; width:100%; max-height:60vh; margin-top:12px; background:#000; border-radius:6px; object-fit:cover; }
   .phrase { font:18px/1.6 "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace; padding:12px; margin:12px 0; border:.5px solid var(--line); border-radius:6px; word-spacing:.3em; }
-  #pop { position:absolute; z-index:20; background:var(--bg); border:.5px solid var(--line); border-radius:6px; box-shadow:0 8px 28px rgba(0,0,0,.12); width:min(340px, 92vw); max-height:62vh; overflow:auto; }
-  #pop.sheet { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; max-height:70vh; border-radius:8px 8px 0 0; border-width:.5px 0 0; box-shadow:0 -8px 28px rgba(0,0,0,.12); padding-bottom:env(safe-area-inset-bottom); }
+  #pop { position:absolute; z-index:20; background:var(--bg); border:.5px solid var(--line); border-radius:6px; width:min(340px, 92vw); max-height:62vh; overflow:auto; }
+  #pop.sheet { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; max-height:70vh; border-radius:8px 8px 0 0; border-width:.5px 0 0; padding-bottom:env(safe-area-inset-bottom); }
   #pop .head { display:flex; justify-content:space-between; align-items:center; padding:0 0 0 16px; border-bottom:.5px solid var(--line); font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); }
   #pop .head .x { border:0; min-width:var(--tap); font-size:22px; color:var(--fg2); }
   /* The second step of "Add tag" on phones keeps the sheet's height, so its heading stays where the
@@ -1148,7 +1151,7 @@
   .brand .bw { font-family:"Mona Sans Mono", ui-monospace, monospace; font-weight:700; letter-spacing:.025em; margin-right:.12em; }
   :where(html.minimal) button { background:var(--btn); border-color:var(--btn); }
   html.minimal header button:not(.tab), html.minimal #tabFilter, html.minimal #btnMic, html.minimal .fold, html.minimal .more, html.minimal .noteic, html.minimal #pop .opt, html.minimal #pop .x, html.minimal #pop .ok, html.minimal #facetSheet .when .x { background:transparent; border-color:transparent; }
-  html.minimal button.sec, html.minimal .chip.plus, html.minimal .chip.notebtn, html.minimal #sheet .sheetpick, html.minimal #detail .dre .dpick { background:var(--btn); border:.5px solid var(--btn); color:var(--fg); }
+  html.minimal button.sec, html.minimal dialog button.ghost, html.minimal .chip.plus, html.minimal .chip.notebtn, html.minimal #sheet .sheetpick, html.minimal #detail .dre .dpick { background:var(--btn); border:.5px solid var(--btn); color:var(--fg); }
   html.minimal #add > button:last-child, html.minimal .primary, html.minimal dialog .primary, html.minimal #viewSettings .primary, html.minimal #facetSheet .primary, html.minimal .jchoice .primary, html.minimal .mbar .primary, html.minimal #sheet .done:not(.series) { background:var(--btn); border:1px solid var(--fg); color:var(--fg); font-weight:500; }
   html.minimal #sheet .done.series { background:var(--btn); }
   html.minimal #demoBar button { background:transparent; border-color:currentColor; }
@@ -1347,7 +1350,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.143</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.144</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1383,7 +1386,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.143</span>
+    <span class="ver">v0.9.144</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -10121,8 +10124,8 @@ function mapStartHtml() {
   return `<div class="mstart">`
     + `<div class="msec">New map</div><div class="mline"><input id="mapNewName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Name of the map" aria-label="Name of the map"><button type="button" class="primary" id="mapCreate">Create</button></div>`
     + (known ? "" : `<div class="mline"><input id="mapMyName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Your name" aria-label="Your name"></div>`)
-    + `<div class="msec">Load a map</div><div class="mline"><button type="button" class="sec" id="mapLoadFile">From a file</button><input type="file" id="mapLoadInput" accept=".txt,text/plain" class="hidden"></div>`
-    + `<div class="mline"><input id="mapLoadUrl" type="url" inputmode="url" autocomplete="off" placeholder="From an address: https://…/map.txt" aria-label="Address of a map"><button type="button" class="sec" id="mapLoadGo">Load</button></div>`
+    + `<div class="msec mhas">Load a map<button type="button" class="quiet" id="mapLoadFile">Choose a file</button><input type="file" id="mapLoadInput" accept=".txt,text/plain" class="hidden"></div>`
+    + `<div class="mline"><input id="mapLoadUrl" type="url" inputmode="url" autocomplete="off" placeholder="Address of a map: https://…/map.txt" aria-label="Address of a map"><button type="button" class="sec" id="mapLoadGo">Load</button></div>`
     + `</div>`;
 }
 function closeMapStart() { if ($("dlgMapStart").open) $("dlgMapStart").close(); }
@@ -11252,7 +11255,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.143, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.144, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -11813,7 +11816,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.143";
+const APP_VERSION = "0.9.144";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
