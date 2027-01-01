@@ -11,10 +11,10 @@ export default async function ({ svc, b }) {
   await newAccount(A, svc.url); await settled(A);
   const before = await bg(A);
   await A.evaluate(() => { setView("settings"); settingsTab("device"); document.querySelector('#hdrColor [data-hdr="robin"]').click(); }); await sleep(200);
-  check(await bg(A) === "rgb(151, 226, 227)" && before !== await bg(A), "Robin colours the header: " + await bg(A));
+  check(await bg(A) === "rgb(109, 214, 215)" && before !== await bg(A), "Robin colours the header: " + await bg(A));
   check(await A.evaluate(() => document.querySelector('#hdrColor [data-hdr="robin"]').getAttribute("aria-checked") === "true"), "the choice is marked");
   await A.reload(); await sleep(1500); await settled(A);
-  check(await bg(A) === "rgb(151, 226, 227)", "the colour stays after a reload");
+  check(await bg(A) === "rgb(109, 214, 215)", "the colour stays after a reload");
 
   // Lock: at the right end, centred with the other icons.
   check(await A.evaluate(() => !document.getElementById("btnLock").classList.contains("hidden") && document.querySelector("header .hbtns").lastElementChild.id === "btnLock"), "the lock is the last icon of the header");

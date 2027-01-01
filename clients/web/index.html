@@ -1009,7 +1009,7 @@
   #dlgSetup .sh { font-size:22px; font-weight:600; line-height:1.25; margin:0 0 10px; }
   #dlgSetup .shbar { display:none; }
   #dlgSetup.first .shbar { display:flex; align-items:center; position:sticky; top:0; z-index:2; height:56px; padding:0 16px; background:var(--aqua); border-bottom:.5px solid #1A1A1A; color:#1A1A1A; font-size:20px; font-weight:600; }
-  html.minimal #dlgSetup.first .shbar { background:#E2C8E8; border-bottom-color:var(--line); }
+  html.minimal #dlgSetup.first .shbar { background:#D6B1DF; border-bottom-color:var(--line); }
   @media (prefers-color-scheme: dark) { #dlgSetup.first .shbar { background:var(--bg); border-bottom:3px solid var(--aqua); color:#F0F0F0; } html.minimal #dlgSetup.first .shbar { border-bottom-color:var(--wisteria); } }
   #dlgSetup .si { margin:0 0 18px; font-size:15px; line-height:1.5; color:var(--fg2); }
   #dlgSetup .srvrow { display:flex; align-items:center; gap:10px; min-height:52px; border-top:.5px solid var(--line); font-size:15px; }
@@ -1200,12 +1200,15 @@
      set off from the ground by a light grey fill, tags stay unfilled. ===== */
   html.minimal { --btn:#EFEEEE; }
   @media (prefers-color-scheme: dark) { html.minimal { --btn:#2C2C2C; } }
-  /* A light Wisteria (50 % on white) for the header with minimal colours; dark mode keeps
-     the plain surface with a stick of Wisteria below it, as every header. */
-  html.minimal header { background:#E2C8E8; border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676; }
-  /* A header colour of the person's own: the same light tone in both themes;
-     in dark mode a stick of the colour under the plain header instead. */
-  html[data-hdr] header { background:var(--hdrbg); border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#4A4646; --muted:#7A7676; color:#1A1A1A; }
+  /* Wisteria at 70 % on white for the header with minimal colours; dark mode keeps
+     the plain surface with a stick of Wisteria below it, as every header. On the tones at
+     70 % Ink 2 does not reach 4.5 : 1 everywhere (Teal 3.4, Scarlet 3.3): the text of the header
+     is Ink, the muted text a darker grey. */
+  html.minimal header { background:#D6B1DF; border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#1A1A1A; --muted:#2E2A2A; }
+  /* A header colour of the person's own: its tone at 70 % in light mode; in dark mode a stick
+     of the colour under the plain header instead. On Dark Amethyst the text is white. */
+  html[data-hdr] header { background:var(--hdrbg); border-bottom:.5px solid var(--line); --fg:#1A1A1A; --fg2:#1A1A1A; --muted:#2E2A2A; color:#1A1A1A; }
+  html[data-hdr-ink="light"] header { --fg:#FFFFFF; --fg2:#FFFFFF; --muted:#F0F0F0; color:#FFFFFF; }
   @media (prefers-color-scheme: dark) { html.minimal header { background:var(--bg); border-bottom:3px solid var(--wisteria); --fg:#F0F0F0; --fg2:#A8A4A4; --muted:#8A8686; }
     html[data-hdr] header { background:var(--bg); border-bottom:3px solid var(--hdrline); --fg:#F0F0F0; --fg2:#A8A4A4; --muted:#8A8686; color:#F0F0F0; } }
   /* Lock: desktop only, at the right end, on the centre line of the icons. */
@@ -1415,7 +1418,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.149</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.150</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1451,7 +1454,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.149</span>
+    <span class="ver">v0.9.150</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -12154,7 +12157,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.149, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.150, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -12715,7 +12718,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.149";
+const APP_VERSION = "0.9.150";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)
@@ -17580,16 +17583,17 @@ function personChooser() {
   });
 }
 const PIN_PLAIN = new Set(["agenda.personLabel", "agenda.bkAccts", "agenda.compact", "agenda.month", "agenda.fbar.open", "agenda.stab", "agenda.pin", "agenda.pinWait", "agenda.vkeep", "agenda.hdr", "agenda.datefmt", "agenda.panelhide"]);
-// Header colours: key, name, light tone (50 % on white), the colour itself.
+// Header colours: key, name, tone (70 % on white), the colour itself, and whether the text on
+// the tone is white (Dark Amethyst: Ink reaches 2.9 : 1 there, white 6.1 : 1).
 // Without a choice the theme's own header stays.
-const HDR_COLORS = [["", "Wisteria", "#E2C8E8", "#C490D1"], ["amethyst", "Dark Amethyst", "#A385A3", "#460A46"], ["teal", "Teal", "#90C1C0", "#218380"],
-  ["robin", "Robin", "#97E2E3", "#2EC4C6"], ["amber", "Amber", "#FFDA80", "#FFB400"], ["scarlet", "Scarlet", "#FF9780", "#FF2E00"]];
+const HDR_COLORS = [["", "Wisteria", "#D6B1DF", "#C490D1"], ["amethyst", "Dark Amethyst", "#7E547E", "#460A46", "light"], ["teal", "Teal", "#64A8A6", "#218380"],
+  ["robin", "Robin", "#6DD6D7", "#2EC4C6"], ["amber", "Amber", "#FFCA4C", "#FFB400"], ["scarlet", "Scarlet", "#FF6D4C", "#FF2E00"]];
 function applyHdr() {
   const c = HDR_COLORS.find(x => x[0] && x[0] === PS.getItem("agenda.hdr")), r = document.documentElement;
-  if (c) { r.dataset.hdr = c[0]; r.style.setProperty("--hdrbg", c[2]); r.style.setProperty("--hdrline", c[3]); }
-  else { delete r.dataset.hdr; r.style.removeProperty("--hdrbg"); r.style.removeProperty("--hdrline"); }
+  if (c) { r.dataset.hdr = c[0]; r.style.setProperty("--hdrbg", c[2]); r.style.setProperty("--hdrline", c[3]); if (c[4]) r.dataset.hdrInk = c[4]; else delete r.dataset.hdrInk; }
+  else { delete r.dataset.hdr; delete r.dataset.hdrInk; r.style.removeProperty("--hdrbg"); r.style.removeProperty("--hdrline"); }
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = matchMedia("(prefers-color-scheme: dark)").matches ? "#1A1A1A" : c ? c[2] : "#E2C8E8";
+  if (m) m.content = matchMedia("(prefers-color-scheme: dark)").matches ? "#1A1A1A" : c ? c[2] : "#D6B1DF";
 }
 const VAULT = "agv:";          // prefix of the encrypted entries in localStorage
 const PIN_ITER = 600000;       // PBKDF2 rounds: about half a second on a phone
