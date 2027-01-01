@@ -412,6 +412,67 @@
   #viewMap .mrow .nm { flex:1; font-size:16px; color:var(--fg); overflow-wrap:anywhere; }
   #viewMap .mrow .ln { font-size:14px; color:var(--muted); white-space:nowrap; }
   #viewMap .mhint { padding:12px 16px; font-size:14px; color:var(--muted); }
+
+  /* Map (plan 020): the view takes the whole width under the header; the facet column and the
+     entry details of the agenda are not shown. */
+  html.mapview #fpanel, html.mapview #detail, html.mapview #appfoot, html.mapview #fdim { display:none !important; }
+  html.mapview #viewMap { position:fixed; top:var(--hh, 61px); left:0; right:0; bottom:var(--bn, 0px); z-index:5; background:var(--bg); display:flex; flex-direction:column; }
+  #viewMap .mhead { position:relative; display:flex; align-items:center; gap:8px; min-height:52px; padding:0 12px 0 16px; border-bottom:.5px solid var(--line); flex:none; }
+  #viewMap .mname { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font:500 17px "Inter", var(--font, sans-serif); color:var(--fg); min-height:var(--tap); }
+  #viewMap span.mname { cursor:default; }
+  #viewMap .mname:focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
+  #viewMap .msp { flex:1; }
+  #viewMap #mapSearch { font:inherit; font-size:16px; width:min(220px, 30vw); min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); margin-left:12px; }
+  #viewMap #mapSearch:focus { outline:none; border-bottom-color:var(--fg); }
+  #viewMap .mhead button.small { min-height:var(--bs); padding:0 12px; font-size:15px; }
+  #viewMap .cmenu { position:absolute; z-index:30; left:12px; top:52px; min-width:300px; max-width:calc(100vw - 24px); background:var(--bg); color:var(--fg); border:.5px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.12); padding:6px 0; }
+  #viewMap .cmenu.mstartbox { left:auto; right:12px; width:min(440px, calc(100vw - 24px)); padding:8px 18px 14px; }
+  #viewMap .cmenu .vrow { display:flex; align-items:center; gap:12px; width:100%; min-height:var(--tap); padding:0 18px; border:0; border-radius:0; background:transparent; font-size:16px; color:var(--fg); text-align:left; cursor:pointer; }
+  #viewMap .cmenu .vrow.on { background:rgba(127,127,127,.12); font-weight:500; }
+  #viewMap .cmenu .vsep { border-top:.5px solid var(--line); margin:6px 0; }
+  #viewMap .cmenu .vlbl, #viewMap .mlbl { padding:12px 18px 4px; font-size:12px; font-weight:500; letter-spacing:.08em; text-transform:uppercase; color:var(--fg2); }
+  #viewMap .mlbl { padding:14px 0 4px; }
+  #viewMap .mempty { padding:12px 16px; max-width:520px; overflow:auto; }
+  #viewMap .mline { display:flex; align-items:center; gap:8px; margin:6px 0; }
+  #viewMap .mline.end { justify-content:flex-end; margin-top:12px; }
+  #viewMap .mline input { flex:1; min-width:0; font:inherit; font-size:16px; min-height:var(--bm); padding:0 2px; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; color:var(--fg); }
+  #viewMap .mline input:focus { outline:none; border-bottom-color:var(--fg); }
+  #viewMap .mline button { min-height:var(--bm); flex:none; }
+  #viewMap .mcanvas { position:relative; flex:1; overflow:hidden; touch-action:none; cursor:grab; background:var(--bg); }
+  #viewMap .mworld { position:absolute; left:0; top:0; width:0; height:0; transform-origin:0 0; }
+  #viewMap .medges { position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none; }
+  #viewMap .medge { stroke:var(--muted); stroke-width:1.5; fill:none; }
+  #viewMap .medge.dashed { stroke-dasharray:6 5; }
+  #viewMap .medge.sel { stroke:var(--fg); stroke-width:2; }
+  #viewMap .mlabel { font:13px "Inter", var(--font, sans-serif); fill:var(--fg2); paint-order:stroke; stroke:var(--bg); stroke-width:5px; stroke-linejoin:round; }
+  #viewMap .mnode { position:absolute; transform:translate(-50%, -50%); background:var(--bg); border:2px solid var(--nc, var(--line)); border-radius:8px; padding:8px 14px; font-size:15px; line-height:1.3; color:var(--fg); width:max-content; max-width:190px; cursor:pointer; -webkit-user-select:none; user-select:none; }
+  #viewMap .mnode.sel { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--fg); z-index:2; }
+  #viewMap .mnode .mnote { position:absolute; top:-6px; right:-6px; width:12px; height:12px; border-radius:50%; background:var(--fg2); }
+  #viewMap .mprops { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  #viewMap .mprop { display:inline-flex; align-items:center; gap:4px; font-size:12px; line-height:1; padding:3px 6px 3px 4px; border:.5px solid var(--line); border-radius:4px; background:var(--bg); }
+  #viewMap .mprop i { width:4px; height:11px; display:block; }
+  #viewMap .mworld.searching .mnode:not(.hit) { opacity:.25; }
+  #viewMap .mworld.searching .medges { opacity:.3; }
+  #viewMap .mnode.hit { box-shadow:0 0 0 3px rgba(255,180,0,.55); }
+  #viewMap .mnode.hit.cur { box-shadow:0 0 0 4px var(--amber, #ffb400); }
+  #viewMap .mfit { position:absolute; right:16px; bottom:16px; min-height:var(--bs); padding:0 12px; font-size:15px; background:var(--bg); }
+  #viewMap .mdetail { position:absolute; z-index:6; right:0; top:52px; bottom:0; width:min(360px, 100%); overflow:auto; background:var(--side, var(--bg)); border-left:.5px solid var(--line); padding:0 20px 20px; box-sizing:border-box; }
+  @media (max-width: 600px) { #viewMap .mdetail { top:auto; left:0; width:auto; max-height:55%; border-left:0; border-top:.5px solid var(--line); border-radius:8px 8px 0 0; box-shadow:0 -6px 20px rgba(0,0,0,.1); } #viewMap #mapSearch { width:28vw; } }
+  #viewMap .mdh { display:flex; align-items:flex-start; gap:12px; padding:14px 0 8px; }
+  #viewMap .mdh .bar, #viewMap .mdlink .bar { width:6px; align-self:stretch; flex:none; }
+  #viewMap .mdt { flex:1; font:500 17px "Inter", var(--font, sans-serif); color:var(--fg); overflow-wrap:anywhere; padding-top:6px; }
+  #viewMap .mdh .dx { border:0; background:transparent; font-size:24px; min-height:var(--tap); min-width:var(--tap); padding:0; color:var(--fg2); }
+  #viewMap .marrow { fill:var(--muted); }
+  #viewMap .mname { min-width:0; }
+  #viewMap .mname .mnt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #viewMap .cmenu .vact.phone { display:none; }
+  @media (max-width: 600px) { #viewMap .mhead .small { display:none; } #viewMap .cmenu .vact.phone { display:block; } #viewMap #mapSearch { margin-left:auto; } }
+  #viewMap .mdl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:4px 0 8px; font-size:14px; }
+  #viewMap .mdl dt { color:var(--muted); }
+  #viewMap .mdl dd { margin:0; color:var(--fg); }
+  #viewMap .mdnote { font-size:15px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--fg); padding:8px 0; border-top:.5px solid var(--line); }
+  #viewMap .mdlink { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:4px 0; border:0; border-bottom:.5px solid var(--line); border-radius:0; background:transparent; text-align:left; font-size:15px; color:var(--fg); cursor:pointer; }
+  #viewMap .mdlink .ar { width:18px; text-align:center; color:var(--fg2); flex:none; }
   #viewChat { position:relative; }
   html.chatview #appfoot { display:none; }
   html.chatview #detail { visibility:hidden; }
@@ -1278,7 +1339,7 @@
       <div class="btnrow" id="logRow"><button type="button" class="sec" id="btnLogView">View log</button><button type="button" class="sec" id="btnLogCopy">Copy log</button><button type="button" class="sec" id="btnLogSave">Save log</button><button type="button" class="sec" id="btnLogFlush">Flush log</button><span class="hint" id="logCount"></span></div>
       <h3>About</h3>
       <div class="about">
-        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.141</p>
+        <p><strong id="aboutName">ergonoi Techō</strong> · version 0.9.142</p>
         <p>Author: Markus Schatzl</p>
         <p class="am"><span class="one">Technology is potential. Accessibility makes it matter.</span></p>
         <p class="al"><a href="https://ergonoi.github.io/ergonoi-agenda/" target="_blank" rel="noopener">Documentation <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/ergonoi/ergonoi-agenda" target="_blank" rel="noopener">Source code on GitHub <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://ergonoi.com" target="_blank" rel="noopener">ergonoi.com <svg width="8" height="8" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 9L9 1M9 1H3M9 1V7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></p>
@@ -1314,7 +1375,7 @@
     </div>
   </div>
   <footer id="appfoot">
-    <span class="ver">v0.9.141</span>
+    <span class="ver">v0.9.142</span>
   </footer>
 </main>
 <nav id="bnav" aria-label="View">
@@ -9454,12 +9515,13 @@ function setView(v) {
   // The text of the chat tab is the text of the open chat, that of the map tab the open map.
   if (v === "text" && lastTab === "chat" && curChat()) textJ = curChat();
   if (v === "text" && lastTab === "map" && curMap()) textJ = curMap();
-  if (view === "map" && v !== "map") { MAP.menu = false; MAP.naming = false; MAP.renaming = false; }
+  if (view === "map" && v !== "map") { MAP.menu = false; MAP.start = false; MAP.renaming = false; }
   view = v;
   $("viewAgenda").classList.toggle("hidden", v !== "agenda");
   $("viewChat").classList.toggle("hidden", v !== "chat");
   $("viewMap").classList.toggle("hidden", v !== "map");
   document.documentElement.classList.toggle("chatview", v === "chat");
+  document.documentElement.classList.toggle("mapview", v === "map");
   $("viewText").classList.toggle("hidden", v !== "text");
   $("viewSettings").classList.toggle("hidden", v !== "settings");
   $("btnSettings").setAttribute("aria-pressed", String(v === "settings"));
@@ -9895,7 +9957,7 @@ async function createChatV4(name, myName) {
 // stands in "Journal facet:", which new nodes inherit. Stage 1: the nodes as a list and the
 // Text view; the canvas follows.
 // ---------------------------------------------------------------------------
-const MAP = { menu: false, naming: false, renaming: false, loading: false };
+const MAP = { menu: false, start: false, renaming: false };
 const mapJournals = () => journals().filter(j => journalKind(j) === "map");
 function curMap() {
   const js = mapJournals(), c = withJ("", () => LS.getItem(K("mapcur")) || "");
@@ -9986,30 +10048,6 @@ async function loadMapFromAddress(url) {
   const name = decodeURIComponent((new URL(url, location.href).pathname.split("/").pop()) || "");
   return loadMap(await res.text(), name);
 }
-function mapLoadHtml() {
-  return `<div class="cnew" id="mapLoad"><label>Load a map</label><div class="cbtns" style="justify-content:flex-start;margin-top:4px"><button type="button" class="sec" id="mapLoadFile">From a file</button><input type="file" id="mapLoadInput" accept=".txt,text/plain" class="hidden"></div>`
-    + `<label for="mapLoadUrl">From an address</label><input id="mapLoadUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://…/map.txt">`
-    + `<div class="cbtns"><button type="button" class="primary" id="mapLoadGo">Load</button></div></div>`;
-}
-function wireMapLoad() {
-  if (!$("mapLoad")) return;
-  const done = r => { MAP.loading = false; MAP.menu = false; addNotice("Map loaded: " + r.name + " · " + r.n + " lines."); renderMap(); };
-  const fail = err => showInfo("The map could not be loaded: " + err.message);
-  $("mapLoadFile").onclick = () => $("mapLoadInput").click();
-  $("mapLoadInput").onchange = async () => {
-    const f = $("mapLoadInput").files[0]; if (!f) return;
-    try { done(await loadMap(await f.text(), f.name)); } catch (err) { fail(err); }
-  };
-  const go = async () => {
-    const u = $("mapLoadUrl").value.trim(); if (!u) { $("mapLoadUrl").focus(); return; }
-    $("mapLoadGo").disabled = true;
-    try { done(await loadMapFromAddress(u)); } catch (err) { $("mapLoadGo").disabled = false; fail(err); }
-  };
-  $("mapLoadGo").onclick = go;
-  $("mapLoadUrl").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } };
-}
-// The nodes of map j: its current entries that are not meta lines, with the colour of their
-// first set (ergonoi Map: the first set of a node decides) and their number of links.
 function mapNodes(j) {
   const es = withJ(j, () => parseLines(S.wc)).filter(e => !has(e, "done") && !has(e, "removed"));
   const sets = setsOf(es);
@@ -10023,64 +10061,289 @@ function mapFacet(j) {
   const e = withJ(j, () => parseLines(S.wc)).filter(x => /^Journal facet:/.test(x.text) && !has(x, "done")).sort((a, b) => (b.rev || "").localeCompare(a.rev || ""))[0];
   return e ? e.text.replace(/^Journal facet:\s*/, "").trim() || "none" : "none";
 }
-function mapNameField() {
-  const known = myV4Name();
-  return `<div class="cnew"><label for="mapNewName">Name of the map</label><input id="mapNewName" maxlength="40" autocomplete="off" autocapitalize="words">`
-    + (known ? "" : `<label for="mapMyName">Your name</label><input id="mapMyName" maxlength="40" autocomplete="off" autocapitalize="words">`)
-    + `<div class="cbtns"><button type="button" class="primary" id="mapCreate">Create</button></div></div>`;
+// ---- The view Map (plan 020, stage 2): the nodes at their positions, the links between them,
+// labels, dashed lines and arrows, the colour of a node's first set as its frame; the nodes of a
+// set shown as properties (#role-property) as labels on the nodes linked to them. Pan by
+// dragging, zoom with the wheel or two fingers, Fit; a tap on a node shows it in the details.
+// Nothing is changed here yet (stage 3).
+const MAPV = { sig: "", j: "", view: new Map(), sel: "", q: "", hits: [], hi: 0 };
+// The drawing of map j: nodes with position, colour, properties; edges from the links.
+function mapModel(j) {
+  const es = withJ(j, () => parseLines(S.wc)).filter(e => !has(e, "done") && !has(e, "removed"));
+  const sets = setsOf(es);
+  const nodes = new Map();
+  for (const e of es) {
+    if (!e.id || isMeta(e)) continue;
+    const at = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(,pinned)?$/.exec(get(e, "at"));
+    const ss = e.tags.filter(t => t.dim === "set" && sets.has(t.val)).map(t => sets.get(t.val));
+    nodes.set(e.id, { id: e.id, e, x: at ? +at[1] : 0, y: at ? +at[2] : 0, placed: !!at, pinned: !!(at && at[3]), set: ss[0] || null, prop: ss.some(x => x.role === "property"), links: linksOf(e) });
+  }
+  // Nodes without a position stand in a row below the others.
+  const placed = [...nodes.values()].filter(n => n.placed);
+  let maxY = placed.length ? Math.max(...placed.map(n => n.y)) + 160 : 0, minX = placed.length ? Math.min(...placed.map(n => n.x)) : 0, k = 0;
+  for (const n of nodes.values()) if (!n.placed) { n.x = minX + (k % 8) * 200; n.y = maxY + Math.floor(k / 8) * 90; k++; }
+  const edges = [], seen = new Set();
+  const attr = (a, b, what) => { const pre = what + "-" + b.id; return a.e.tags.find(t => t.dim === "edge" && t.val.startsWith(pre)); };
+  for (const a of nodes.values()) for (const l of a.links) {
+    const b = nodes.get(l.id);
+    if (!b || l.kind === "refer") continue;
+    const key = a.id < b.id ? a.id + "|" + b.id : b.id + "|" + a.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const lab = attr(a, b, "label") || attr(b, a, "label");
+    const label = lab ? (/-"(.*)"$/.exec(lab.val) || [, ""])[1] : "";
+    const dashed = !!(attr(a, b, "dashed") || attr(b, a, "dashed"));
+    // Seen from a: to = arrow at b, from = arrow at a, both = at both ends.
+    const from = l.kind === "from" ? b : a, to = l.kind === "from" ? a : b;
+    edges.push({ key, from, to, arrow: l.kind === "to" || l.kind === "from", both: l.kind === "both", dashed, label });
+  }
+  // Properties: a node of a property set is drawn as a label on each node linked to it.
+  const props = new Map();
+  for (const ed of edges) for (const [p, o] of [[ed.from, ed.to], [ed.to, ed.from]]) if (p.prop && !o.prop) { if (!props.has(o.id)) props.set(o.id, []); props.get(o.id).push(p); }
+  return { nodes, edges: edges.filter(ed => !ed.from.prop && !ed.to.prop), props, sets };
 }
-function wireMapName() {
-  const b = $("mapCreate");
-  if (!b) return;
+function mapStartHtml(first) {
+  const known = myV4Name();
+  return `<div class="mstart">`
+    + `<div class="mlbl">New map</div><div class="mline"><input id="mapNewName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Name of the map" aria-label="Name of the map"><button type="button" class="primary" id="mapCreate">Create</button></div>`
+    + (known ? "" : `<div class="mline"><input id="mapMyName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Your name" aria-label="Your name"></div>`)
+    + `<div class="mlbl">Load a map</div><div class="mline"><button type="button" class="sec" id="mapLoadFile">From a file</button><input type="file" id="mapLoadInput" accept=".txt,text/plain" class="hidden"></div>`
+    + `<div class="mline"><input id="mapLoadUrl" type="url" inputmode="url" autocomplete="off" placeholder="From an address: https://…/map.txt" aria-label="Address of a map"><button type="button" class="sec" id="mapLoadGo">Load</button></div>`
+    + (first ? "" : `<div class="mline end"><button type="button" class="ghost" id="mapStartClose">Close</button></div>`)
+    + `</div>`;
+}
+function wireMapStart() {
+  const create = $("mapCreate");
+  if (!create) return;
   const go = async () => {
     const name = cleanJournalName($("mapNewName").value), mine = $("mapMyName") ? $("mapMyName").value.trim() : myV4Name();
     if (!name) { $("mapNewName").focus(); return; }
     if (!mine) { $("mapMyName").focus(); return; }
-    b.disabled = true;
-    try { const id = await createMapV4(name, mine); setCurMap(id); MAP.menu = false; MAP.naming = false; renderMap(); }
-    catch (err) { b.disabled = false; showInfo("The map could not be created: " + err.message); }
+    create.disabled = true;
+    try { const id = await createMapV4(name, mine); setCurMap(id); MAP.start = false; MAP.menu = false; MAPV.sig = ""; renderMap(); }
+    catch (err) { create.disabled = false; showInfo("The map could not be created: " + err.message); }
   };
-  b.onclick = go;
+  create.onclick = go;
   $("mapNewName").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } };
+  const done = r => { MAP.start = false; MAP.menu = false; MAPV.sig = ""; showInfo("Map loaded: " + r.name + " · " + r.n + " lines."); renderMap(); };
+  const fail = err => showInfo("The map could not be loaded: " + err.message);
+  $("mapLoadFile").onclick = () => $("mapLoadInput").click();
+  $("mapLoadInput").onchange = async () => { const f = $("mapLoadInput").files[0]; if (!f) return; try { done(await loadMap(await f.text(), f.name)); } catch (err) { fail(err); } };
+  const load = async () => {
+    const u = $("mapLoadUrl").value.trim(); if (!u) { $("mapLoadUrl").focus(); return; }
+    $("mapLoadGo").disabled = true;
+    try { done(await loadMapFromAddress(u)); } catch (err) { $("mapLoadGo").disabled = false; fail(err); }
+  };
+  $("mapLoadGo").onclick = load;
+  $("mapLoadUrl").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); load(); } };
+  if ($("mapStartClose")) $("mapStartClose").onclick = () => { MAP.start = false; renderMap(); };
 }
 function renderMap() {
   const v = $("viewMap"), js = mapJournals(), j = curMap();
-  // A field being typed in keeps its text over a render.
-  const keep = ["mapNewName", "mapMyName", "mapRename", "mapLoadUrl"].map(id => [id, $(id) && $(id).value]).filter(x => x[1] != null);
+  const keep = ["mapNewName", "mapMyName", "mapRename", "mapLoadUrl", "mapSearch"].map(id => [id, $(id) && $(id).value]).filter(x => x[1] != null);
   const focus = document.activeElement && document.activeElement.id;
   if (!j) {
-    v.innerHTML = `<div class="chead"><span class="cname" style="cursor:default">Map</span></div><div class="cempty"><p class="hint">No map yet.</p>${mapNameField()}${mapLoadHtml()}</div>`;
+    v.innerHTML = `<div class="mhead"><span class="mname">Map</span></div><div class="mempty"><p class="hint">No map yet.</p>${mapStartHtml(true)}</div>`;
+    MAPV.sig = "";
   } else {
-    let h = `<div class="chead"><button type="button" class="cname" id="mapName" aria-haspopup="true" aria-expanded="${MAP.menu}">${esc(journalName(j))}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><button type="button" class="cmem" id="mapJournal">Journal</button>`;
-    if (MAP.menu) {
-      h += `<div class="cmenu" id="mapMenu"><div class="vlbl">Maps</div>`
-        + js.map(x => `<button type="button" class="vrow${x === j ? " on" : ""}" data-map="${esc(x)}">${esc(journalName(x))}</button>`).join("")
-        + `<div class="vsep"></div>`
-        + (MAP.renaming ? `<div class="cnew"><label for="mapRename">Name of this map</label><input id="mapRename" maxlength="40" autocomplete="off" autocapitalize="words" value="${esc(journalName(j))}"><div class="cbtns"><button type="button" class="primary" id="mapRenameOk">Rename</button></div></div>`
-          : mayRenameChat(j) ? `<button type="button" class="vact" id="mapRenameGo">Rename this map</button>` : "")
-        + `${MAP.naming ? mapNameField() : `<button type="button" class="vact" id="mapNew">+ New map</button>`}`
-        + `${MAP.loading ? mapLoadHtml() : `<button type="button" class="vact" id="mapLoadOpen">Load a map</button>`}</div>`;
-    }
-    h += `</div>`;
-    const nodes = mapNodes(j);
-    h += `<p class="mhint">${nodes.length} node${nodes.length === 1 ? "" : "s"} · facet ${esc(mapFacet(j))}. The canvas follows in a later version; Text shows and changes every line.</p>`;
-    for (const n of nodes) h += `<div class="mrow"><span class="bar" style="background:${n.set && n.set.color ? "#" + esc(n.set.color) : "var(--line)"}"></span><span class="nm">${esc(n.e.text)}</span>${n.links ? `<span class="ln">${n.links} link${n.links === 1 ? "" : "s"}</span>` : ""}</div>`;
-    v.innerHTML = h;
+    const sig = j + "\n" + withJ(j, () => S.wc) + "\n" + MAP.menu + MAP.start + MAP.renaming;
+    if (sig !== MAPV.sig || !$("mapCanvas")) {
+      let h = `<div class="mhead"><button type="button" class="mname" id="mapName" aria-haspopup="true" aria-expanded="${MAP.menu}"><span class="mnt">${esc(journalName(j))}</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>`
+        + `<input id="mapSearch" type="search" autocomplete="off" placeholder="Search" aria-label="Search the map" value="${esc(MAPV.q)}">`
+        + `<span class="msp"></span><button type="button" class="sec small" id="mapStartOpen">+ New or load</button><button type="button" class="ghost small" id="mapJournal">Journal</button>`;
+      if (MAP.menu) {
+        h += `<div class="cmenu" id="mapMenu"><div class="vlbl">Maps</div>`
+          + js.map(x => `<button type="button" class="vrow${x === j ? " on" : ""}" data-map="${esc(x)}">${esc(journalName(x))}</button>`).join("")
+          + `<div class="vsep"></div><button type="button" class="vact phone" id="mapStartMenu">+ New or load a map</button><button type="button" class="vact phone" id="mapJournalMenu">Journal</button>`
+          + (mayRenameChat(j) ? `<div class="vsep"></div>` + (MAP.renaming ? `<div class="mline" style="padding:4px 18px 12px"><input id="mapRename" maxlength="40" autocomplete="off" autocapitalize="words" value="${esc(journalName(j))}" aria-label="Name of this map"><button type="button" class="primary" id="mapRenameOk">Rename</button></div>` : `<button type="button" class="vact" id="mapRenameGo">Rename this map</button>`) : "")
+          + `</div>`;
+      }
+      if (MAP.start) h += `<div class="cmenu mstartbox">${mapStartHtml(false)}</div>`;
+      h += `</div><div class="mcanvas" id="mapCanvas"><div class="mworld" id="mapWorld"><svg class="medges" id="mapEdges" aria-hidden="true"><defs><marker id="mapArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="marrow"/></marker></defs></svg></div>`
+        + `<button type="button" class="sec small mfit" id="mapFit">Fit</button></div><div class="mdetail hidden" id="mapDetail"></div>`;
+      v.innerHTML = h;
+      drawMap(j);
+      MAPV.sig = sig;
+    } else mapDetail(j);
   }
   for (const [id, val] of keep) if ($(id)) $(id).value = val;
-  if (focus && $(focus)) $(focus).focus();
-  wireMapName(); wireMapLoad();
+  if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus();
+  wireMapStart();
   if (!j) return;
-  $("mapName").onclick = () => { MAP.menu = !MAP.menu; MAP.naming = false; MAP.renaming = false; MAP.loading = false; renderMap(); };
+  $("mapName").onclick = () => { MAP.menu = !MAP.menu; MAP.renaming = false; MAP.start = false; renderMap(); };
+  $("mapStartOpen").onclick = () => { MAP.start = !MAP.start; MAP.menu = false; renderMap(); if (MAP.start && $("mapNewName")) $("mapNewName").focus(); };
   $("mapJournal").onclick = () => openJournal(j);
+  $("mapFit").onclick = () => { mapFit(j); };
+  $("mapSearch").oninput = () => { MAPV.q = $("mapSearch").value.trim(); MAPV.hi = 0; mapMarkSearch(j, false); };
+  $("mapSearch").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); if (MAPV.hits.length) { MAPV.hi = (MAPV.hi + 1) % MAPV.hits.length; mapMarkSearch(j, true); } } else if (ev.key === "Escape") { $("mapSearch").value = ""; MAPV.q = ""; mapMarkSearch(j, false); } };
   const menu = $("mapMenu");
   if (!menu) return;
-  for (const b of menu.querySelectorAll("[data-map]")) b.onclick = () => { setCurMap(b.dataset.map); MAP.menu = false; renderMap(); };
-  if ($("mapNew")) $("mapNew").onclick = () => { MAP.naming = true; MAP.renaming = false; MAP.loading = false; renderMap(); $("mapNewName").focus(); };
-  if ($("mapLoadOpen")) $("mapLoadOpen").onclick = () => { MAP.loading = true; MAP.naming = false; MAP.renaming = false; renderMap(); };
-  if ($("mapRenameGo")) $("mapRenameGo").onclick = () => { MAP.renaming = true; MAP.naming = false; renderMap(); const f = $("mapRename"); f.focus(); f.select(); };
+  for (const b of menu.querySelectorAll("[data-map]")) b.onclick = () => { setCurMap(b.dataset.map); MAP.menu = false; MAPV.sel = ""; renderMap(); };
+  if ($("mapStartMenu")) $("mapStartMenu").onclick = () => { MAP.menu = false; MAP.start = true; renderMap(); };
+  if ($("mapJournalMenu")) $("mapJournalMenu").onclick = () => { MAP.menu = false; renderMap(); openJournal(j); };
+  if ($("mapRenameGo")) $("mapRenameGo").onclick = () => { MAP.renaming = true; renderMap(); const f = $("mapRename"); f.focus(); f.select(); };
   const rn = () => { const name = cleanJournalName($("mapRename").value); if (name && name !== journalOwnName(j)) setJournalName(j, name); MAP.renaming = false; MAP.menu = false; renderMap(); };
   if ($("mapRenameOk")) { $("mapRenameOk").onclick = rn; $("mapRename").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); rn(); } else if (ev.key === "Escape") { MAP.renaming = false; renderMap(); } }; }
+}
+function drawMap(j) {
+  const m = mapModel(j), world = $("mapWorld"), svg = $("mapEdges");
+  MAPV.model = m; MAPV.j = j;
+  const frag = document.createDocumentFragment();
+  for (const n of m.nodes.values()) {
+    if (n.prop) continue;
+    const el = document.createElement("div");
+    el.className = "mnode" + (n.id === MAPV.sel ? " sel" : "");
+    el.dataset.nid = n.id;
+    el.style.left = n.x + "px"; el.style.top = n.y + "px";
+    if (n.set && n.set.color) el.style.setProperty("--nc", "#" + n.set.color);
+    const props = m.props.get(n.id) || [];
+    el.innerHTML = esc(n.e.text) + (n.e.note ? `<i class="mnote" aria-label="has a note"></i>` : "")
+      + (props.length ? `<span class="mprops">${props.map(p => `<span class="mprop"><i style="background:${p.set && p.set.color ? "#" + esc(p.set.color) : "var(--line)"}"></i>${esc(p.e.text)}</span>`).join("")}</span>` : "");
+    frag.appendChild(el);
+  }
+  world.appendChild(frag);
+  // Sizes, for links from border to border.
+  const size = new Map();
+  for (const el of world.querySelectorAll(".mnode")) size.set(el.dataset.nid, { w: el.offsetWidth, h: el.offsetHeight });
+  const clip = (n, t, pad) => {
+    const z = size.get(n.id) || { w: 90, h: 36 }, dx = t.x - n.x, dy = t.y - n.y;
+    if (!dx && !dy) return { x: n.x, y: n.y };
+    const k = Math.min(dx ? (z.w / 2 + pad) / Math.abs(dx) : Infinity, dy ? (z.h / 2 + pad) / Math.abs(dy) : Infinity, 1);
+    return { x: n.x + dx * k, y: n.y + dy * k };
+  };
+  const NS = "http://www.w3.org/2000/svg";
+  const boxes = [...m.nodes.values()].filter(n => !n.prop).map(n => { const z = size.get(n.id) || { w: 90, h: 36 }; return { x1: n.x - z.w / 2 - 4, y1: n.y - z.h / 2 - 4, x2: n.x + z.w / 2 + 4, y2: n.y + z.h / 2 + 4 }; });
+  const over = (b, list) => list.some(o => b.x1 < o.x2 && b.x2 > o.x1 && b.y1 < o.y2 && b.y2 > o.y1);
+  const placedLabels = [];
+  for (const ed of m.edges) {
+    const p = clip(ed.from, ed.to, ed.both ? 3 : 1), q = clip(ed.to, ed.from, ed.arrow || ed.both ? 3 : 1);
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", `M ${p.x} ${p.y} L ${q.x} ${q.y}`);
+    path.setAttribute("class", "medge" + (ed.dashed ? " dashed" : ""));
+    if (ed.arrow || ed.both) path.setAttribute("marker-end", "url(#mapArrow)");
+    if (ed.both) path.setAttribute("marker-start", "url(#mapArrow)");
+    path.dataset.a = ed.from.id; path.dataset.b = ed.to.id;
+    svg.appendChild(path);
+    if (ed.label) {
+      // The label where it covers no node and no label placed before it, as ergonoi Map does.
+      const a = ed.from, b = ed.to, w = ed.label.length * 7 + 8, hh = 18;
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      let best = null;
+      for (const f of [0.5, 0.4, 0.6, 0.3, 0.7]) { for (const o of [0, 14, -14, 28, -28, 42, -42]) { const cx = a.x + dx * f + nx * o, cy = a.y + dy * f + ny * o, bx = { x1: cx - w / 2, y1: cy - hh / 2, x2: cx + w / 2, y2: cy + hh / 2 }; if (!over(bx, boxes) && !over(bx, placedLabels)) { best = { cx, cy, bx }; break; } } if (best) break; }
+      if (!best) { const cx = a.x + dx / 2, cy = a.y + dy / 2; best = { cx, cy, bx: { x1: cx - w / 2, y1: cy - hh / 2, x2: cx + w / 2, y2: cy + hh / 2 } }; }
+      placedLabels.push(best.bx);
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("class", "mlabel"); t.setAttribute("x", best.cx); t.setAttribute("y", best.cy + 4); t.setAttribute("text-anchor", "middle");
+      t.textContent = ed.label;
+      svg.appendChild(t);
+    }
+  }
+  const vw = MAPV.view.get(j);
+  if (vw && !vw.provisional) mapApply(vw); else mapFit(j);
+  if (!MAPV.view.get(j)) MAPV.view.set(j, { x: 0, y: 0, k: 1, provisional: true });
+  wireMapCanvas(j);
+  mapMarkSearch(j, false);
+  mapDetail(j);
+}
+function mapApply(vw) { const w = $("mapWorld"); if (w) w.style.transform = `translate(${vw.x}px, ${vw.y}px) scale(${vw.k})`; }
+function mapFit(j) {
+  const c = $("mapCanvas"), m = MAPV.model;
+  if (!c || !m) return;
+  const els = [...$("mapWorld").querySelectorAll(".mnode")];
+  // An empty map, or a canvas not shown yet, keeps no view: the first drawing with nodes fits.
+  if (!els.length || !c.clientWidth) { MAPV.view.delete(j); mapApply({ x: c.clientWidth / 2, y: c.clientHeight / 2, k: 1 }); return; }
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const el of els) { const n = m.nodes.get(el.dataset.nid); x1 = Math.min(x1, n.x - el.offsetWidth / 2); x2 = Math.max(x2, n.x + el.offsetWidth / 2); y1 = Math.min(y1, n.y - el.offsetHeight / 2); y2 = Math.max(y2, n.y + el.offsetHeight / 2); }
+  const pad = 32, W = c.clientWidth, H = c.clientHeight;
+  const k = Math.max(0.1, Math.min(1.5, (W - 2 * pad) / Math.max(1, x2 - x1), (H - 2 * pad) / Math.max(1, y2 - y1)));
+  const vw = { k, x: W / 2 - k * (x1 + x2) / 2, y: H / 2 - k * (y1 + y2) / 2 };
+  MAPV.view.set(j, vw); mapApply(vw);
+}
+function mapZoom(j, f, cx, cy) {
+  const vw = MAPV.view.get(j); if (!vw) return;
+  const k = Math.max(0.1, Math.min(3, vw.k * f)), r = k / vw.k;
+  vw.x = cx - (cx - vw.x) * r; vw.y = cy - (cy - vw.y) * r; vw.k = k;
+  mapApply(vw);
+}
+function wireMapCanvas(j) {
+  const c = $("mapCanvas"), pts = new Map();
+  let start = null, moved = false, pinch = null;
+  const local = ev => { const r = c.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  c.onpointerdown = ev => {
+    if (ev.target.closest("button")) return;
+    c.setPointerCapture(ev.pointerId);
+    pts.set(ev.pointerId, local(ev));
+    const vw = MAPV.view.get(j);
+    if (pts.size === 1) { start = { p: local(ev), x: vw.x, y: vw.y, node: ev.target.closest(".mnode") }; moved = false; }
+    else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: vw.k }; moved = true; }
+  };
+  c.onpointermove = ev => {
+    if (!pts.has(ev.pointerId)) return;
+    pts.set(ev.pointerId, local(ev));
+    const vw = MAPV.view.get(j);
+    if (pts.size === 2 && pinch) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      mapZoom(j, (pinch.k * d / pinch.d) / vw.k, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    } else if (start) {
+      const p = local(ev), dx = p.x - start.p.x, dy = p.y - start.p.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      if (moved) { vw.x = start.x + dx; vw.y = start.y + dy; mapApply(vw); }
+    }
+  };
+  const up = ev => {
+    if (!pts.has(ev.pointerId)) return;
+    pts.delete(ev.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (!pts.size) {
+      if (start && !moved) { const n = start.node; MAPV.sel = n ? n.dataset.nid : ""; mapSelect(j); }
+      start = null;
+    }
+  };
+  c.onpointerup = up; c.onpointercancel = up;
+  c.onwheel = ev => {
+    ev.preventDefault();
+    const p = local(ev), vw = MAPV.view.get(j);
+    // A pinch on a trackpad comes as the wheel with ctrl; two fingers on it move the map.
+    if (ev.ctrlKey || ev.deltaMode) mapZoom(j, Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.01)), p.x, p.y);
+    else if (ev.shiftKey || Math.abs(ev.deltaX) > 0 || Math.abs(ev.deltaY) < 50) { vw.x -= ev.deltaX; vw.y -= ev.deltaY; mapApply(vw); }
+    else mapZoom(j, Math.exp(-ev.deltaY * 0.002), p.x, p.y);
+  };
+}
+function mapSelect(j) {
+  for (const el of document.querySelectorAll("#mapWorld .mnode")) el.classList.toggle("sel", el.dataset.nid === MAPV.sel);
+  for (const el of document.querySelectorAll("#mapEdges .medge")) el.classList.toggle("sel", !!MAPV.sel && (el.dataset.a === MAPV.sel || el.dataset.b === MAPV.sel));
+  mapDetail(j);
+}
+function mapCenter(j, id) {
+  const c = $("mapCanvas"), n = MAPV.model && MAPV.model.nodes.get(id), vw = MAPV.view.get(j);
+  if (!c || !n || !vw) return;
+  vw.x = c.clientWidth / 2 - vw.k * n.x; vw.y = c.clientHeight / 2 - vw.k * n.y; mapApply(vw);
+}
+function mapMarkSearch(j, center) {
+  const q = MAPV.q.toLowerCase(), m = MAPV.model;
+  MAPV.hits = q && m ? [...m.nodes.values()].filter(n => !n.prop && (n.e.text.toLowerCase().includes(q) || (n.e.note || "").toLowerCase().includes(q))).map(n => n.id) : [];
+  $("mapWorld") && $("mapWorld").classList.toggle("searching", !!q);
+  for (const el of document.querySelectorAll("#mapWorld .mnode")) {
+    const i = MAPV.hits.indexOf(el.dataset.nid);
+    el.classList.toggle("hit", i >= 0); el.classList.toggle("cur", i >= 0 && i === MAPV.hi);
+  }
+  if (center && MAPV.hits.length) mapCenter(j, MAPV.hits[MAPV.hi]);
+}
+function mapDetail(j) {
+  const box = $("mapDetail"), m = MAPV.model;
+  if (!box) return;
+  const n = MAPV.sel && m && m.nodes.get(MAPV.sel);
+  box.classList.toggle("hidden", !n);
+  if (!n) { box.innerHTML = ""; return; }
+  const arrow = { to: "→", from: "←", both: "↔", with: "—" };
+  const links = n.links.filter(l => l.kind !== "refer" && m.nodes.has(l.id)).map(l => ({ l, o: m.nodes.get(l.id) }));
+  const bar = x => x.set && x.set.color ? "#" + esc(x.set.color) : "var(--line)";
+  box.innerHTML = `<div class="mdh"><span class="bar" style="background:${bar(n)}"></span><div class="mdt">${esc(n.e.text)}</div><button type="button" class="dx" id="mapDetailClose" aria-label="Close" title="Close">×</button></div>`
+    + `<dl class="mdl">${n.set ? `<dt>Set</dt><dd>${esc(n.set.name)}</dd>` : ""}<dt>Facet</dt><dd>${esc(facetsOf(n.e).join(", ") || "none")}</dd></dl>`
+    + (n.e.note ? `<div class="mdnote">${esc(n.e.note)}</div>` : "")
+    + (links.length ? `<div class="mlbl">Links</div>` + links.map(x => `<button type="button" class="mdlink" data-go="${esc(x.o.id)}"><span class="ar">${arrow[x.l.kind] || "—"}</span><span class="bar" style="background:${bar(x.o)}"></span>${esc(x.o.e.text)}</button>`).join("") : "");
+  $("mapDetailClose").onclick = () => { MAPV.sel = ""; mapSelect(j); };
+  for (const b of box.querySelectorAll("[data-go]")) b.onclick = () => { MAPV.sel = b.dataset.go; mapSelect(j); mapCenter(j, MAPV.sel); };
 }
 
 $("tabAgenda").onclick = () => setView("agenda");
@@ -10973,7 +11236,7 @@ $("logViewCopy").onclick = async () => {
 };
 $("logViewClose").onclick = () => $("dlgLog").close();
 $("btnLogFlush").onclick = () => { LS.removeItem("agenda.log"); log("log flushed"); renderLogRow(); };
-function appInfo() { return "version 0.9.141, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
+function appInfo() { return "version 0.9.142, " + location.origin + ", PIN " + (Vault.mode || "not chosen") + ", " + navigator.userAgent; }
 function renderLogRow() {
   $("cfgLog").checked = logOn();
   // The experiment may have been switched on on another device: then this browser does
@@ -11534,7 +11797,7 @@ $("dlgNote").addEventListener("close", () => {
 // older than that only reads the journal.
 // ---------------------------------------------------------------------------
 
-const APP_VERSION = "0.9.141";
+const APP_VERSION = "0.9.142";
 const NOTE_FORMAT = "0.2.0"; // entries with {{…}}
 const FACETS_FORMAT = "0.3.0"; // entries with more than one facet or topic
 const BINDING_FORMAT = "0.4.0"; // #type, #skip, "Journal type:" (older clients would carry fixed entries or show skipped ones)

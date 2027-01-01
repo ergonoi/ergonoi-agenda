@@ -30,8 +30,18 @@ export default async function ({ svc, b }) {
   await A.evaluate(() => { setView("agenda"); render(); }); await sleep(200);
   check(!(await A.evaluate(() => $("viewAgenda").textContent.includes("Pack the tent"))), "the node does not show in the List");
   await A.evaluate(() => setView("map")); await sleep(200);
-  const rows = await A.evaluate(() => [...document.querySelectorAll("#viewMap .mrow")].map(r => r.textContent));
-  check(rows.length === 2 && rows.some(r => /Pack the tent/.test(r)) && rows.some(r => /Summer trip1 link/.test(r)), "the Map tab lists the nodes with their links " + JSON.stringify(rows));
+  const drawn = await A.evaluate(() => ({ nodes: [...document.querySelectorAll("#mapWorld .mnode")].map(r => r.textContent), edges: document.querySelectorAll("#mapEdges .medge").length, dashed: document.querySelectorAll("#mapEdges .medge.dashed").length, arrows: document.querySelectorAll("#mapEdges .medge[marker-end]").length, labels: [...document.querySelectorAll("#mapEdges .mlabel")].map(t => t.textContent) }));
+  check(drawn.nodes.length === 2 && drawn.edges === 1 && drawn.dashed === 1 && drawn.arrows === 1 && drawn.labels[0] === "Before July", "the Map tab draws the nodes, the link with arrow, dashed line and label " + JSON.stringify(drawn));
+  // A tap on a node shows it in the details, with its note and links; dragging moves the map.
+  const box = await A.evaluate(() => { const el = [...document.querySelectorAll("#mapWorld .mnode")].find(e => e.textContent.startsWith("Pack the tent")); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await A.mouse.click(box.x, box.y); await sleep(200);
+  const det = await A.evaluate(() => ({ shown: !$("mapDetail").classList.contains("hidden"), t: $("mapDetail").textContent }));
+  check(det.shown && /Pack the tent/.test(det.t) && /bring the pegs/.test(det.t) && /Summer trip/.test(det.t), "the node in the details with note and link " + JSON.stringify(det.t.slice(0, 120)));
+  const t0 = await A.evaluate(() => $("mapWorld").style.transform);
+  const c = await A.evaluate(() => { const r = $("mapCanvas").getBoundingClientRect(); return { x: r.x + 20, y: r.y + 20 }; });
+  await A.mouse.move(c.x, c.y); await A.mouse.down(); await A.mouse.move(c.x + 60, c.y + 40, { steps: 5 }); await A.mouse.up(); await sleep(100);
+  check(await A.evaluate(t0 => $("mapWorld").style.transform !== t0, t0), "dragging the canvas moves the map");
+  check(await A.evaluate(() => getComputedStyle($("fpanel")).display === "none" && getComputedStyle($("detail")).display === "none"), "the facet column and the entry details are not shown in the map view");
   // The text of the map tab is the map; it can be edited.
   await A.evaluate(() => setView("text")); await sleep(200);
   check(await A.evaluate(j => textJ === j && $("wcKind").classList.contains("hidden") && !$("btnManual").classList.contains("hidden"), j), "Text shows the map and offers the manual edit");

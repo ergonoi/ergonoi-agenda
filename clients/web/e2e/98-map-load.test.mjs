@@ -33,8 +33,8 @@ export default async function ({ svc, b }) {
   check(st.wc.includes('Pack the tent {{bring the pegs}}') && !st.wc.includes("Pack the tnet") && !st.wc.includes("Old idea"), "the newest revision of each node, closed lines left out");
   check(/#edge-label-0388092781282164739-"before July"/.test(st.wc) && st.wc.includes(`#id-${ID(41)}`) && new RegExp(`^Set: Places .*#set-${ID(36)}`, "m").test(st.wc), "ids, labels and sets kept");
   check(!st.wc.includes("5d1f0c4e-9a7b") && (st.wc.match(/^Journal facet:/mg) || []).length === 1, "the identity of the file stays behind; one facet line");
-  const rows = await A.evaluate(() => [...document.querySelectorAll("#viewMap .mrow")].length);
-  check(rows === 2, "two nodes listed, got " + rows);
+  const rows = await A.evaluate(() => [...document.querySelectorAll("#mapWorld .mnode")].length);
+  check(rows === 2, "two nodes drawn, got " + rows);
   // From an address: an https address whose server allows reading from elsewhere (answered here
   // by the test in place of a real server).
   const url = "https://maps.example.test/winter-trip.txt";
@@ -42,8 +42,7 @@ export default async function ({ svc, b }) {
   A.on("request", r => r.url() === url
     ? r.respond({ status: 200, contentType: "text/plain", headers: { "Access-Control-Allow-Origin": "*" }, body: text.replace(/Summer trip #type-meta/, "Winter trip #type-meta") })
     : r.continue());
-  await A.evaluate(() => { $("mapName").click(); }); await sleep(100);
-  await A.evaluate(() => $("mapLoadOpen").click()); await sleep(100);
+  await A.evaluate(() => $("mapStartOpen").click()); await sleep(100);
   await A.evaluate(u => { $("mapLoadUrl").value = u; $("mapLoadGo").click(); }, url);
   for (let i = 0; i < 40 && (await A.evaluate(() => mapJournals().length)) < 2; i++) await sleep(200);
   await settled(A);
